@@ -146,9 +146,9 @@ types['sqrt-basic'] = {
 types['log-basic'] = {
   name: 'log の超基本', level: 0,
   gen: function (R) {
-    const a = R.pick([2, 3, 5, 10]);
+    const a = R.pick([2, 3, 5, 10, 6, 7]);
     let k = R.int(-2, 4);
-    while (k !== 0 && (pw(a, Math.abs(k)) > 1000 || (a === 5 && Math.abs(k) > 3))) k += k > 0 ? -1 : 1;
+    while (k !== 0 && (pw(a, Math.abs(k)) > 1000 || (a >= 5 && a <= 7 && Math.abs(k) > (a === 5 ? 3 : 2)))) k += k > 0 ? -1 : 1;
     const big = pw(a, Math.abs(k)), arg = k < 0 ? '{1/' + big + '}' : String(big), ans = String(k), mis = [];
     if (k > 1 && big % a === 0) mis.push({ answers: [String(big / a)], tag: 'log-div', msg: 'log は割り算ではないよ。「' + a + ' を何乗すると ' + big + ' か」を考えよう' });
     if (k < 0) mis.push({ answers: [String(-k)], tag: 'log-neg', msg: '真数が分数(1 より小さい)のとき、log は負になるよ' });
@@ -218,10 +218,11 @@ types['add-value'] = {
 types['double-value'] = {
   name: 'sin α から sin 2α・cos 2α', level: 3,
   gen: function (R) {
-    const t = R.pick(TRI), a = t[0], b = t[1], c = t[2], q2 = R.chance(0.5), sg = q2 ? -1 : 1, isSin = R.chance(0.5);
-    const alpha = q2 ? Math.PI - Math.asin(a / c) : Math.asin(a / c);
-    const text = 'sin α = ' + am(F(a, c)) + '(α は第' + (q2 ? 2 : 1) + '象限の角)のとき、つぎの値を求めよ。';
-    const cosLine = 'cos^2 α = 1 - sin^2 α より cos α = ' + am(F(sg * b, c)) + '(第' + (q2 ? 2 : 1) + '象限)';
+    /* 象限 1〜4。第3・第4象限では sin α が負(プリントの「第3象限、sin α = -{3/5}」の形) */
+    const t = R.pick(TRI), a0 = t[0], b = t[1], c = t[2], q = R.pick([1, 2, 3, 4]), a = q <= 2 ? a0 : -a0, sg = q === 1 || q === 4 ? 1 : -1, isSin = R.chance(0.5);
+    const alpha = Math.atan2(a / c, sg * b / c);
+    const text = 'sin α = ' + am(F(a, c)) + '(α は第' + q + '象限の角)のとき、つぎの値を求めよ。';
+    const cosLine = 'cos^2 α = 1 - sin^2 α より cos α = ' + am(F(sg * b, c)) + '(第' + q + '象限)';
     if (isSin) {
       const ans = F(sg * 2 * a * b, c * c);
       return {
@@ -231,7 +232,7 @@ types['double-value'] = {
         mistakes: U.mistakes([ans], [
           { answers: [F(sg * a * b, c * c)], tag: 'double-2', msg: '2 sin α cos α の 2 を忘れていないかな?' },
           { answers: [F(2 * a, c)], tag: 'double-linear', msg: 'sin 2α は 2 sin α ではないよ。2 sin α cos α を使おう' },
-          q2 ? { answers: [F(2 * a * b, c * c)], tag: 'quadrant-sign', msg: '第2象限では cos α は負だよ' } : null])
+          { answers: [F(-sg * 2 * a * b, c * c)], tag: 'quadrant-sign', msg: '第' + q + '象限では cos α は ' + (sg > 0 ? '正' : '負') + 'だよ' }])
       };
     }
     const ans = F(c * c - 2 * a * a, c * c);
@@ -242,6 +243,74 @@ types['double-value'] = {
       mistakes: U.mistakes([ans], [
         { answers: [F(2 * a * a - c * c, c * c)], tag: 'double-cos-sign', msg: 'cos 2α = 1 - 2 sin^2 α。引く順番を確かめよう' },
         { answers: [F(c * c - a * a, c * c)], tag: 'double-2', msg: '1 - 2 sin^2 α の 2 を忘れていないかな?' }])
+    };
+  }
+};
+
+/* 公式を 関数名まで 見分ける(対策プリント 1)。[左辺, 右辺, 左辺の値, 右辺の値](α = 0.3、β = 0.5 で 確かめる) */
+const FX = [
+  ['sin(α + β)', 'sin α cos β + cos α sin β', function (a, b) { return Math.sin(a + b); }, function (a, b) { return Math.sin(a) * Math.cos(b) + Math.cos(a) * Math.sin(b); }],
+  ['sin(α - β)', 'sin α cos β - cos α sin β', function (a, b) { return Math.sin(a - b); }, function (a, b) { return Math.sin(a) * Math.cos(b) - Math.cos(a) * Math.sin(b); }],
+  ['cos(α + β)', 'cos α cos β - sin α sin β', function (a, b) { return Math.cos(a + b); }, function (a, b) { return Math.cos(a) * Math.cos(b) - Math.sin(a) * Math.sin(b); }],
+  ['cos(α - β)', 'cos α cos β + sin α sin β', function (a, b) { return Math.cos(a - b); }, function (a, b) { return Math.cos(a) * Math.cos(b) + Math.sin(a) * Math.sin(b); }],
+  ['tan(α + β)', '{tan α + tan β/1 - tan α tan β}', function (a, b) { return Math.tan(a + b); }, function (a, b) { return (Math.tan(a) + Math.tan(b)) / (1 - Math.tan(a) * Math.tan(b)); }],
+  ['tan(α - β)', '{tan α - tan β/1 + tan α tan β}', function (a, b) { return Math.tan(a - b); }, function (a, b) { return (Math.tan(a) - Math.tan(b)) / (1 + Math.tan(a) * Math.tan(b)); }],
+  ['sin 2α', '2 sin α cos α', function (a) { return Math.sin(2 * a); }, function (a) { return 2 * Math.sin(a) * Math.cos(a); }],
+  ['cos 2α', 'cos^2 α - sin^2 α = 1 - 2 sin^2 α = 2 cos^2 α - 1', function (a) { return Math.cos(2 * a); }, function (a) { return 1 - 2 * Math.pow(Math.sin(a), 2); }]];
+const FX_DOUBLE = { 6: [['2 sin α', 'double-linear', 'sin 2α は 2 sin α ではないよ'], ['sin^2 α - cos^2 α', 'double-func', 'それは -cos 2α。sin 2α = 2 sin α cos α'], ['sin α cos α', 'double-2', '2 を 忘れていないかな']],
+  7: [['sin^2 α - cos^2 α = 2 sin^2 α - 1 = 1 - 2 cos^2 α', 'double-cos-sign', 'cos 2α = cos^2 α - sin^2 α。引く順番が 逆だよ'], ['cos^2 α + sin^2 α', 'double-cos-sign', 'cos^2 α + sin^2 α = 1。cos 2α は 引き算'], ['2 cos α', 'double-linear', 'cos 2α は 2 cos α ではないよ']] };
+types['formula-pick'] = {
+  name: '加法定理・2倍角の公式を 選ぶ(関数名まで)', level: 1,
+  gen: function (R) {
+    const i = R.int(0, 7), f = FX[i];
+    let wrongs;
+    if (i >= 6) wrongs = FX_DOUBLE[i];
+    else {
+      const same = i ^ 1, others = [0, 1, 2, 3, 4, 5].filter(function (k) { return k !== i && k !== same && (i < 4 ? k < 4 : true); });
+      const pickO = R.shuffle(others).slice(0, 2);
+      wrongs = [same].concat(pickO).map(function (k) {
+        return [FX[k][1], k === same ? f[0].slice(0, 3) + '-sign' : 'add-func', k === same ? (f[0].slice(0, 3) === 'sin' ? 'sin の加法定理は 符号が そのまま' : f[0].slice(0, 3) === 'cos' ? 'cos の加法定理は 符号が 逆' : 'tan は 分子が そのまま、分母が 逆の符号') + '。それは ' + FX[k][0] + ' の式だよ' : 'それは ' + FX[k][0] + ' の式だよ'];
+      });
+    }
+    return {
+      text: f[0] + ' に 等しい式を 選べ。', choices: ch(f[1], wrongs),
+      verify: function () { return [[0.3, 0.5], [1.1, -0.4]].every(function (v) { return close(f[2](v[0], v[1]), f[3](v[0], v[1])); }); },
+      hint: 'sin の加法定理は「sin cos ・ cos sin」で 符号そのまま、cos は「cos cos ・ sin sin」で 符号が逆',
+      explain: [f[0] + ' = ' + f[1], i < 6 ? '加法定理:sin は 符号そのまま、cos は 逆、tan は 分子そのまま・分母が逆' : '2倍角の公式は、加法定理で β = α とおくと 出る']
+    };
+  }
+};
+function ch(right, wrongs) { return [{ text: right, ok: true }].concat(wrongs.map(function (w) { return { text: w[0], tag: w[1], msg: w[2] }; })); }
+/* 2倍角を使う 三角方程式(対策プリント 15)。0 ≦ θ < 2π。set: [sin か cos, 値] の組(どれかが 成り立つ θ が 解) */
+const DEQ = [
+  ['cos 2θ - sin θ = 0', function (t) { return Math.cos(2 * t) - Math.sin(t); }, '1 - 2 sin^2 θ - sin θ = 0', '(2 sin θ - 1)(sin θ + 1) = 0', [['s', 0.5], ['s', -1]], 'sin θ = {1/2}, -1'],
+  ['cos 2θ + sin θ = 0', function (t) { return Math.cos(2 * t) + Math.sin(t); }, '1 - 2 sin^2 θ + sin θ = 0', '(2 sin θ + 1)(sin θ - 1) = 0', [['s', -0.5], ['s', 1]], 'sin θ = -{1/2}, 1'],
+  ['cos 2θ + cos θ = 0', function (t) { return Math.cos(2 * t) + Math.cos(t); }, '2 cos^2 θ - 1 + cos θ = 0', '(2 cos θ - 1)(cos θ + 1) = 0', [['c', 0.5], ['c', -1]], 'cos θ = {1/2}, -1'],
+  ['cos 2θ - cos θ = 0', function (t) { return Math.cos(2 * t) - Math.cos(t); }, '2 cos^2 θ - 1 - cos θ = 0', '(2 cos θ + 1)(cos θ - 1) = 0', [['c', -0.5], ['c', 1]], 'cos θ = -{1/2}, 1'],
+  ['sin 2θ - sin θ = 0', function (t) { return Math.sin(2 * t) - Math.sin(t); }, '2 sin θ cos θ - sin θ = 0', 'sin θ(2 cos θ - 1) = 0', [['s', 0], ['c', 0.5]], 'sin θ = 0 または cos θ = {1/2}'],
+  ['sin 2θ + sin θ = 0', function (t) { return Math.sin(2 * t) + Math.sin(t); }, '2 sin θ cos θ + sin θ = 0', 'sin θ(2 cos θ + 1) = 0', [['s', 0], ['c', -0.5]], 'sin θ = 0 または cos θ = -{1/2}'],
+  ['sin 2θ - cos θ = 0', function (t) { return Math.sin(2 * t) - Math.cos(t); }, '2 sin θ cos θ - cos θ = 0', 'cos θ(2 sin θ - 1) = 0', [['c', 0], ['s', 0.5]], 'cos θ = 0 または sin θ = {1/2}'],
+  ['cos 2θ + 3 sin θ - 2 = 0', function (t) { return Math.cos(2 * t) + 3 * Math.sin(t) - 2; }, '1 - 2 sin^2 θ + 3 sin θ - 2 = 0', '(2 sin θ - 1)(sin θ - 1) = 0', [['s', 0.5], ['s', 1]], 'sin θ = {1/2}, 1'],
+  ['cos 2θ - 3 cos θ + 2 = 0', function (t) { return Math.cos(2 * t) - 3 * Math.cos(t) + 2; }, '2 cos^2 θ - 1 - 3 cos θ + 2 = 0', '(2 cos θ - 1)(cos θ - 1) = 0', [['c', 0.5], ['c', 1]], 'cos θ = {1/2}, 1']];
+function trigSolve(set) {        // [sin/cos, 値] の組 → 0 ≦ θ < 2π の解(π/12 単位、小さい順)
+  const out = [];
+  for (let u = 0; u < 24; u++) { const t = u * Math.PI / 12; if (set.some(function (sv) { return close((sv[0] === 's' ? Math.sin : Math.cos)(t), sv[1]) || Math.abs((sv[0] === 's' ? Math.sin : Math.cos)(t) - sv[1]) < 1e-12; })) out.push(u); }
+  return out;
+}
+types['double-eq'] = {
+  name: '2倍角の公式を使う 三角方程式', level: 3,
+  gen: function (R) {
+    const d = R.pick(DEQ), us = trigSolve(d[4]), ans = us.map(p12), n = ans.length, idx = ans.map(function (_, i) { return i; });
+    const wus = trigSolve(d[4].map(function (sv) { return [sv[0], -sv[1]]; })), mis = [];
+    if (wus.length === n) mis.push({ answers: wus.map(p12), tag: 'factor-sign', msg: '因数分解の 符号を 確かめよう(' + d[3] + ')' });
+    if (us[0] === 0) mis.push({ answers: ['2π'].concat(ans.slice(1)), tag: 'range-end', msg: '0 ≦ θ < 2π なので、2π は 入らず 0 が 解だよ' });
+    return {
+      text: '0 ≦ θ < 2π のとき、つぎの方程式を解け。', expr: d[0], form: 'θ = ' + ans.map(function () { return '□'; }).join(', '), answers: ans, unordered: [idx], keys: ['π', '分数'],
+      partialMsg: '解は ' + n + ' 個 あるよ。単位円で 全部 さがそう',
+      verify: function (vals) { return vals.length === n && vals.every(function (x, i) { return x > -1e-9 && x < 2 * Math.PI - 1e-9 && Math.abs(d[1](x)) < 1e-9 && vals.every(function (y, j) { return i === j || !close(x, y); }); }); },
+      hint: d[0].indexOf('sin 2θ') === 0 ? 'sin 2θ = 2 sin θ cos θ を使って、共通因数で くくろう' : 'cos 2θ を ' + (d[4][0][0] === 's' ? '1 - 2 sin^2 θ' : '2 cos^2 θ - 1') + ' にして、' + (d[4][0][0] === 's' ? 'sin θ' : 'cos θ') + ' の 2次方程式に しよう',
+      explain: [d[2] + ' より ' + d[3], d[5], 'θ = ' + ans.map(am).join(', ')],
+      mistakes: U.mistakes(ans, mis, [idx])
     };
   }
 };
@@ -362,6 +431,17 @@ types['root'] = {
   name: '累乗根', level: 1,
   gen: function (R) {
     const pr = R.pick([[3, 2], [3, 3], [3, 4], [3, 5], [3, 10], [4, 2], [4, 3], [5, 2], [5, 3], [6, 2]]), n = pr[0], b = pr[1], rad = pw(b, n), mis = [];
+    if (R.chance(0.3)) {        // 根号の中が 分数(プリントの [6]√{1/64} の形)
+      const ans = F(1, b);
+      if (rad % n === 0) mis.push({ answers: [F(n, rad)], tag: 'root-div', msg: n + ' 乗根は ' + n + ' で割ることではないよ。' + n + ' 乗して {1/' + rad + '} になる数を探そう' });
+      mis.push({ answers: [String(b)], tag: 'root-frac', msg: '中身は 分数 {1/' + rad + '}。答えも 分数になるよ' });
+      return {
+        text: 'つぎの値を求めよ。', expr: '[' + n + ']√{{1/' + rad + '}}', form: '□', answers: [ans], keys: ['分数'], num: [Math.pow(1 / rad, 1 / n)],
+        hint: n + ' 乗すると {1/' + rad + '} になる 正の数を探そう',
+        explain: ['[' + n + ']√{{1/' + rad + '}} は「' + n + ' 乗して {1/' + rad + '} になる 正の数」', '({1/' + b + '})^' + n + ' = {1/' + rad + '} より', '[' + n + ']√{{1/' + rad + '}} = ' + am(ans)],
+        mistakes: U.mistakes([ans], mis)
+      };
+    }
     if (rad % n === 0) mis.push({ answers: [String(rad / n)], tag: 'root-div', msg: n + ' 乗根は ' + n + ' で割ることではないよ。' + n + ' 乗して中身になる数を探そう' });
     const sq = Math.round(Math.sqrt(rad));
     if (sq * sq === rad) mis.push({ answers: [String(sq)], tag: 'root-index', msg: '何乗根か(左肩の小さい数字)を確かめよう。これは ' + n + ' 乗根だよ' });
@@ -376,7 +456,7 @@ types['root'] = {
 types['exp-rational'] = {
   name: '有理数の指数', level: 2,
   gen: function (R) {
-    const v0 = pickUntil(function () { return [R.pick([2, 3, 5]), R.int(2, 4), R.pick([1, 2, 3, -1, -2, -3])]; },
+    const v0 = pickUntil(function () { return [R.pick([2, 3, 5]), R.int(2, 4), R.pick([1, 2, 3, 4, 5, -1, -2, -3])]; },        // 16^{5/4}、8^{4/3} なども 出る
       function (v) { return U.gcd(v[2], v[1]) === 1 && pw(v[0], v[1]) <= 125 && pw(v[0], Math.abs(v[2])) <= 125; }, [2, 3, 2]);
     const p = v0[0], n = v0[1], m = v0[2];
     const base = pw(p, n), am_ = Math.abs(m), val = pw(p, am_), ans = m > 0 ? String(val) : F(1, val);
@@ -398,8 +478,8 @@ types['exp-rational'] = {
 types['exp-eq'] = {
   name: '指数方程式', level: 3,
   gen: function (R) {
-    const v0 = pickUntil(function () { return [R.pick([2, 3]), R.int(1, 3), R.int(-3, 5)]; },
-      function (v) { return v[2] !== 0 && v[1] !== v[2] && pw(v[0], v[1]) <= 27 && pw(v[0], Math.abs(v[2])) <= 243; }, [2, 2, 3]);
+    const v0 = pickUntil(function () { return [R.pick([2, 3, 5]), R.int(1, 5), R.int(-3, 7)]; },              // 25^x = {1/125}、32^x = 128 なども 出る
+      function (v) { return v[2] !== 0 && v[1] !== v[2] && pw(v[0], v[1]) <= 32 && pw(v[0], Math.abs(v[2])) <= 243; }, [2, 2, 3]);
     const p = v0[0], i = v0[1], j = v0[2];
     const A = pw(p, i), big = pw(p, Math.abs(j)), rhs = j < 0 ? '{1/' + big + '}' : String(big), ans = F(j, i), mis = [];
     if (j > 0 && big % A === 0) mis.push({ answers: [String(big / A)], tag: 'exp-eq-div', msg: '割り算ではなく、底を ' + p + ' にそろえて 指数を比べよう' });
@@ -412,6 +492,85 @@ types['exp-eq'] = {
       explain: i === 1 ? [rhs + ' = ' + p + '^{' + j + '} より ' + p + '^x = ' + p + '^{' + j + '}', '指数を比べて', 'x = ' + am(ans)]
         : [A + ' = ' + p + '^' + i + '、' + rhs + ' = ' + p + '^{' + j + '} より ' + p + '^{' + i + 'x} = ' + p + '^{' + j + '}', '指数を比べて ' + i + 'x = ' + j, 'x = ' + am(ans)],
       mistakes: U.mistakes([ans], mis)
+    };
+  }
+};
+
+/* 指数法則・累乗根の計算(対策プリント 7)。答えは a^e の値。指数は 12 分の いくつ で 計算する */
+function powStr(a, e) { return e >= 0 ? String(pw(a, e)) : F(1, pw(a, -e)); }
+function rootTerm(a, m, n) { const inner = m === 1 ? String(a) : a + '^' + m; return n === 2 ? '√{' + inner + '}' : '[' + n + ']√{' + inner + '}'; }
+types['exp-law'] = {
+  name: '指数法則・累乗根の計算', level: 2,
+  gen: function (R) {
+    const k = R.int(0, 4), a = R.pick([2, 3]);
+    let expr, e, steps, wrong = [];
+    if (k === 0) {            // a^m × a^n
+      const v = pickUntil(function () { return [R.int(2, 9), R.int(-7, -1)]; }, function (v) { return v[0] + v[1] >= -3 && v[0] + v[1] <= 5 && pw(a, v[0] + v[1]) <= 243; }, [8, -5]);
+      e = v[0] + v[1]; expr = a + '^{' + v[0] + '} × ' + a + '^{' + v[1] + '}'; steps = ['a^m × a^n = a^{m + n}', '= ' + a + '^{' + v[0] + ' + (' + v[1] + ')} = ' + a + '^{' + e + '}'];
+      if (Math.abs(v[0] * v[1]) <= 8) wrong.push([v[0] * v[1], 'pow-mult', 'かけ算のときは 指数を たすよ(a^m × a^n = a^{m + n})']);
+      if (Math.abs(v[0] - v[1]) <= 8) wrong.push([v[0] - v[1], 'pow-mult', 'a^m × a^n = a^{m + n}。指数を 引いていないかな']);
+    } else if (k === 1) {     // a^p × (a^{-1})^q ÷ a^r
+      const p = R.int(2, 4), q = R.int(1, 3), r = R.int(1, 2); e = p - q - r;
+      expr = a + '^' + p + ' × (' + a + '^{-1})^' + q + ' ÷ ' + a; if (r === 2) expr = a + '^' + p + ' × (' + a + '^{-1})^' + q + ' ÷ ' + a + '^2';
+      steps = ['(a^{-1})^q = a^{-q}、÷ a^r = × a^{-r}', '= ' + a + '^{' + p + ' - ' + q + ' - ' + r + '} = ' + a + '^{' + e + '}'];
+      wrong.push([p + q - r, 'pow-neg', '(' + a + '^{-1})^' + q + ' = ' + a + '^{-' + q + '}。マイナスを 忘れていないかな']);
+    } else if (k === 2) {     // A^{p/n} ÷ A^{-r/n}(9^{3/4} ÷ 9^{-1/4} = 9)
+      const v = pickUntil(function () { return [R.pick([4, 8, 9, 16, 25, 27]), R.pick([2, 3, 4]), R.int(1, 5), R.int(1, 3)]; }, function (v) { return (v[2] + v[3]) % v[1] === 0 && (v[2] + v[3]) / v[1] <= 2 && pw(v[0], (v[2] + v[3]) / v[1]) <= 729 && v[2] % v[1] !== 0; }, [9, 4, 3, 1]);
+      const A = v[0], n = v[1], p = v[2], r = v[3], t = (p + r) / n;
+      expr = A + '^{' + am(F(p, n)) + '} ÷ ' + A + '^{-' + am(F(r, n)) + '}'; e = null;
+      const val = String(pw(A, t));
+      return {
+        text: 'つぎの計算をせよ。', expr: expr, form: '□', answers: [val], keys: ['分数'], num: [Math.pow(A, p / n) / Math.pow(A, -r / n)],
+        hint: '割り算は 指数を 引く。a^m ÷ a^{-n} = a^{m + n}',
+        explain: ['a^m ÷ a^n = a^{m - n}', '= ' + A + '^{' + am(F(p, n)) + ' - (-' + am(F(r, n)) + ')} = ' + A + '^' + t, '= ' + val],
+        mistakes: U.mistakes([val], [(p - r) % n === 0 ? { answers: [powStr(A, (p - r) / n)], tag: 'exp-div', msg: '-' + am(F(r, n)) + ' を 引くと たし算になるよ' } : null, { answers: [String(A * t)], tag: 'pow-mult', msg: A + '^' + t + ' は ' + A + ' × ' + t + ' ではないよ' }])
+      };
+    } else if (k === 3) {     // [4]√{3^3} × √{3^3} ÷ [4]√3 = 3^2
+      const v = pickUntil(function () { return [R.pick([2, 3, 4]), R.int(1, 5), R.pick([2, 3, 4]), R.int(1, 5), R.pick([2, 3, 4]), R.int(1, 3)]; },
+        function (v) { const s = 12 * v[1] / v[0] + 12 * v[3] / v[2] - 12 * v[5] / v[4]; return s % 12 === 0 && s >= 12 && s <= 36 && pw(a, s / 12) <= 27 && v[1] % v[0] !== 0 && v[3] % v[2] !== 0 && v[5] % v[4] !== 0; }, [4, 3, 2, 3, 4, 1]);
+      e = (12 * v[1] / v[0] + 12 * v[3] / v[2] - 12 * v[5] / v[4]) / 12;
+      expr = rootTerm(a, v[1], v[0]) + ' × ' + rootTerm(a, v[3], v[2]) + ' ÷ ' + rootTerm(a, v[5], v[4]);
+      steps = ['[n]√{a^m} = a^{{m/n}} として 指数を 計算する', '= ' + a + '^{' + am(F(v[1], v[0])) + ' + ' + am(F(v[3], v[2])) + ' - ' + am(F(v[5], v[4])) + '} = ' + a + '^' + e];
+      const s3 = (12 * v[1] / v[0] + 12 * v[3] / v[2] + 12 * v[5] / v[4]) / 12; if (Number.isInteger(s3) && s3 <= 5) wrong.push([s3, 'exp-div', '÷ は 指数を 引くよ']);
+    } else {                  // [3]√{√{3^6}} = 3
+      const v = pickUntil(function () { return [R.pick([2, 3]), R.pick([2, 3]), R.int(1, 2)]; }, function (v) { return pw(a, v[0] * v[1] * v[2]) <= 4096; }, [3, 2, 1]);
+      const m = v[0], n = v[1], t = v[2], kk = m * n * t; e = t;
+      expr = (m === 2 ? '√{' : '[' + m + ']√{') + (n === 2 ? '√{' : '[' + n + ']√{') + a + '^{' + kk + '}}}';
+      steps = ['[m]√{[n]√{a^k}} = a^{{k/mn}}(根号の中の根号は 指数を かける)', '= ' + a + '^{{' + kk + '/' + (m * n) + '}} = ' + a + '^' + t];
+      if (kk % (m + n) === 0) wrong.push([kk / (m + n), 'root-nest', '根号の中の根号は、指数の分母を かけるよ(たすのではない)']);
+    }
+    const ans = powStr(a, e);
+    const mis = wrong.filter(function (w) { return Math.abs(w[0]) <= 8; }).map(function (w) { return { answers: [powStr(a, w[0])], tag: w[1], msg: w[2] }; });
+    mis.push({ answers: [String(a * e)], tag: 'pow-mult', msg: a + '^{' + e + '} は ' + a + ' × ' + e + ' ではないよ' });
+    return {
+      text: 'つぎの計算をせよ。', expr: expr, form: '□', answers: [ans], keys: ['分数'], num: [Math.pow(a, e)],
+      hint: '累乗根は 分数の指数に なおし、かけ算は 指数を たす、割り算は 引く',
+      explain: steps.concat(['= ' + am(ans)]),
+      mistakes: U.mistakes([ans], mis)
+    };
+  }
+};
+/* 3つの数の大小(対策プリント 12 (1))。order は 小さい順 */
+const EXS = [[-3, 4], [-1, 2], [-1, 3], [1, 3], [1, 2], [2, 3], [3, 4], [1, 1], [3, 2], [5, 4], [4, 3]];      // 指数 [分子, 分母]
+types['exp-compare'] = {
+  name: '指数で表された 3つの数の大小', level: 3,
+  gen: function (R) {
+    const k = R.int(0, 1), up = k === 1 || R.chance(0.6), b = up ? R.pick([2, 3, 5, 6]) : R.pick([2, 3]);
+    const es = R.shuffle(EXS.slice()).slice(0, 3).sort(function (x, y) { return x[0] / x[1] - y[0] / y[1]; });          // 指数の 小さい順
+    const show = function (e) {
+      if (k === 1) return e[1] === 1 ? (e[0] === 1 ? String(b) : b + '^' + e[0]) : (e[0] < 0 ? '{1/' + rootTerm(b, -e[0], e[1]) + '}' : rootTerm(b, e[0], e[1]));
+      return (up ? String(b) : '({1/' + b + '})') + '^{' + (e[0] < 0 ? '-' : '') + am(F(Math.abs(e[0]), e[1])) + '}';
+    };
+    const val = function (e) { return Math.pow(up ? b : 1 / b, e[0] / e[1]); };
+    const sorted = up ? es : es.slice().reverse(), items = sorted.map(show);
+    return {
+      text: '3つの数を 小さい順に 並べよ。' + (k === 1 ? '' : '(不等号 < で 表すときの 左から 順)'), order: items,
+      verify: function () { return val(sorted[0]) < val(sorted[1]) && val(sorted[1]) < val(sorted[2]); },
+      hint: (k === 1 ? '累乗根を ' + b + ' の 分数の指数に なおそう。' : '') + (up ? '底が 1 より大きいとき、指数が 大きいほど 大きい' : '底が 1 より小さいとき、指数が 大きいほど 小さい'),
+      explain: [k === 1 ? items.map(function (s, i) { return s + ' = ' + b + '^{' + (sorted[i][0] < 0 ? '-' : '') + am(F(Math.abs(sorted[i][0]), sorted[i][1])) + '}'; }).join('、')
+        : '底が どれも ' + (up ? b : '{1/' + b + '}') + ' なので、指数 ' + sorted.map(function (e) { return (e[0] < 0 ? '-' : '') + am(F(Math.abs(e[0]), e[1])); }).join('、') + ' を くらべる',
+        up ? '底 ' + b + ' は 1 より大きいので、指数が 大きいほど 大きい' : '底 {1/' + b + '} は 1 より小さいので、指数が 大きいほど 小さい', items.join(' < ')],
+      mistakes: [{ order: [2, 1, 0], tag: up ? 'ineq-noflip' : 'ineq-flip', msg: up ? '底が 1 より大きいので、指数が 大きいほど 大きいよ' : '底が 1 より小さいので、指数が 大きいほど 小さくなるよ' }]
     };
   }
 };
@@ -482,6 +641,18 @@ const LPS = [[6, 2, 3, 1], [6, 4, 9, 2], [6, 2, 18, 2], [6, 3, 12, 2], [10, 2, 5
 types['log-prop'] = {
   name: '対数の性質を使う計算', level: 2,
   gen: function (R) {
+    if (R.chance(0.3)) {         // 3つの項と係数: log_a A + 2 log_a B - log_a C(A = a^k·g·B、C = g·B^3 なら A·B^2/C = a^k)
+      const v = pickUntil(function () { const a = R.pick([2, 3, 5]), k = R.int(1, 3), B = R.pick([2, 3, 5, 7].filter(function (x) { return x !== a; })), g = R.pick([2, 3, 5, 7].filter(function (x) { return x !== a && x !== B; })); return [a, k, B, g]; },
+        function (v) { const A = pw(v[0], v[1]) * v[3] * v[2], C = v[3] * pw(v[2], 3); return A <= 400 && C <= 400 && A !== C; }, [2, 3, 3, 5]);
+      const a = v[0], k = v[1], B = v[2], g = v[3], A = pw(a, k) * g * B, C = g * pw(B, 3), lg = 'log_{' + a + '} ', ans = String(k);
+      return {
+        text: 'つぎの式を計算せよ。', expr: lg + A + ' + 2 ' + lg + B + ' - ' + lg + C, form: '□', answers: [ans], num: [(Math.log(A) + 2 * Math.log(B) - Math.log(C)) / Math.log(a)],
+        hint: '係数は 真数の指数へ(2 log B = log B^2)。足し算は かけ算、引き算は 割り算で 1つの log に まとめよう',
+        explain: ['2 ' + lg + B + ' = ' + lg + pw(B, 2) + ' だから 与式 = ' + lg + '{' + A + '×' + pw(B, 2) + '/' + C + '}', '{' + A + '×' + pw(B, 2) + '/' + C + '} = ' + pw(a, k) + ' = ' + a + '^' + k + ' より', '= ' + k],
+        mistakes: U.mistakes([ans], [{ answers: [String(pw(a, k))], tag: 'log-forget', msg: lg + pw(a, k) + ' まで来たら もう一歩。' + a + ' を何乗すると ' + pw(a, k) + ' かな?' },
+          Number.isInteger(A * 2 * B / C) ? { answers: [String(A * 2 * B / C)], tag: 'log-coef', msg: '2 log B は log 2B ではなく log B^2。係数は 真数の指数になるよ' } : null])
+      };
+    }
     if (R.chance(0.5)) {
       const v = R.pick(LPS), a = v[0], sw = R.chance(0.5), m = sw ? v[2] : v[1], n = sw ? v[1] : v[2], k = v[3], lg = 'log_{' + a + '} ';
       return {
@@ -508,8 +679,33 @@ types['log-eq'] = {
   name: '対数方程式(真数条件)', level: 3,
   gen: function (R) {
     function xm(d) { return d > 0 ? 'x - ' + d : 'x + ' + (-d); }
-    if (R.chance(0.45)) {
-      const a = R.pick([2, 3]), k = R.int(1, 3), c = R.pick([-3, -2, -1, 1, 2, 3, 4, 5]), N = pw(a, k), ans = String(N + c);
+    const kind = R.int(0, 9);
+    if (kind <= 1) {             // 真数が kx: log_2 2x = 3 → 2x = 8 → x = 4
+      const a = R.pick([2, 3, 5]), m = R.pick([2, 3, 4, 5].filter(function (x) { return x !== a; })), n = R.int(a === 5 ? 1 : 2, a === 5 ? 3 : 4), N = pw(a, n), ans = F(N, m);
+      return {
+        text: 'つぎの方程式を解け。', expr: 'log_' + a + ' ' + m + 'x = ' + n, form: 'x = □', answers: [ans], keys: ['分数'],
+        verify: function (v) { return v[0] > 0 && close(Math.log(m * v[0]) / Math.log(a), n); },
+        hint: 'log_a M = k ⇔ M = a^k。真数 ' + m + 'x > 0 も確かめよう',
+        explain: ['真数は正より x > 0', 'log_' + a + ' ' + m + 'x = ' + n + ' より ' + m + 'x = ' + a + '^' + n + ' = ' + N, 'x = ' + am(ans) + '(x > 0 を満たす)'],
+        mistakes: U.mistakes([ans], [{ answers: [String(N)], tag: 'log-eq-shift', msg: m + 'x = ' + N + '。' + m + ' で割り忘れていないかな?' }, { answers: [F(a * n, m)], tag: 'log-def', msg: 'log_a M = k は M = a^k だよ(a × k ではない)' }])
+      };
+    }
+    if (kind <= 3) {             // 真数が 両方 ずれる: log_3 (x - 2) + log_3 (x - 8) = 3 → (x - 2)(x - 8) = 27
+      const v = pickUntil(function () { const a = R.pick([2, 3, 5]), k = R.int(1, 3), Nn = pw(a, k), fs = []; for (let w = 1; w * w < Nn; w++) if (Nn % w === 0) fs.push([Nn / w, w]); const f = R.pick(fs.length ? fs : [[Nn, 1]]); return [a, k, f[0], f[1], R.int(-2, 5)]; },
+        function (v) { const d1 = v[4] - v[2], d2 = v[4] - v[3]; return v[2] !== v[3] && d1 !== 0 && d2 !== 0 && Math.abs(d1) <= 9 && Math.abs(d2) <= 9 && pw(v[0], v[1]) <= 27; }, [3, 3, 9, 3, 11]);
+      const a = v[0], k = v[1], Nn = pw(a, k), p = v[4] + 0, d1 = p - v[2], d2 = p - v[3], q = d1 + d2 - p, lg = 'log_{' + a + '} ', ans = String(p);
+      const fx = function (d) { return d > 0 ? '(x - ' + d + ')' : '(x + ' + (-d) + ')'; };
+      return {
+        text: 'つぎの方程式を解け。', expr: lg + fx(d1) + ' + ' + lg + fx(d2) + ' = ' + k, form: 'x = □', answers: [ans],
+        verify: function (vv) { const x = vv[0]; return x - d1 > 0 && x - d2 > 0 && close((Math.log(x - d1) + Math.log(x - d2)) / Math.log(a), k); },
+        hint: 'まず 真数条件(' + fx(d1).slice(1, -1) + ' > 0、' + fx(d2).slice(1, -1) + ' > 0)を書こう。それから log を 1つにまとめる',
+        explain: ['真数は正より x > ' + Math.max(d1, d2), lg + fx(d1) + fx(d2) + ' = ' + k + ' より ' + fx(d1) + fx(d2) + ' = ' + Nn + '、(x - ' + p + ')' + (q === 0 ? 'x' : q > 0 ? '(x - ' + q + ')' : '(x + ' + (-q) + ')') + ' = 0',
+          'x > ' + Math.max(d1, d2) + ' より x = ' + p],
+        mistakes: U.mistakes([ans], [{ answers: [String(q)], tag: 'log-domain', msg: '真数は正。条件(x > ' + Math.max(d1, d2) + ')を満たすか 確かめよう' }])
+      };
+    }
+    if (kind <= 6) {
+      const a = R.pick([2, 3, 5]), k = R.int(1, a === 5 ? 2 : 3), c = R.pick([-3, -2, -1, 1, 2, 3, 4, 5]), N = pw(a, k), ans = String(N + c);
       return {
         text: 'つぎの方程式を解け。', expr: 'log_' + a + ' (' + xm(c) + ') = ' + k, form: 'x = □', answers: [ans],
         verify: function (v) { return v[0] - c > 0 && close(Math.log(v[0] - c) / Math.log(a), k); },
@@ -533,6 +729,104 @@ types['log-eq'] = {
       mistakes: U.mistakes([String(p)], [
         { answers: [String(-m)], tag: 'log-domain', msg: '真数は正。条件(x > ' + lo + ')を満たすか 確かめよう' },
         { answers: [String(m)], tag: 'factor-sign', msg: '(x - ' + p + ')(x + ' + m + ') = 0 の解は x = ' + p + ', -' + m + '。符号を確かめよう' }])
+    };
+  }
+};
+
+/* 底の変換(対策プリント 10 (3)(4)) */
+types['log-change'] = {
+  name: '底の変換を使う計算', level: 3,
+  gen: function (R) {
+    if (R.chance(0.5)) {      // log_a b · log_b c(c = a^n)= n
+      const a = R.pick([2, 3, 5]), b = R.pick([3, 5, 7, 2].filter(function (x) { return x !== a; })), n = R.int(2, a === 5 ? 3 : a === 3 ? 4 : 5), c = pw(a, n), ans = String(n);
+      return {
+        text: 'つぎの式を計算せよ。', expr: 'log_{' + a + '} ' + b + ' · log_{' + b + '} ' + c, form: '□', answers: [ans], keys: ['分数'], num: [Math.log(b) / Math.log(a) * Math.log(c) / Math.log(b)],
+        hint: '底を ' + a + ' に そろえよう(log_b c = {log_a c/log_a b})',
+        explain: ['log_{' + b + '} ' + c + ' = {log_{' + a + '} ' + c + '/log_{' + a + '} ' + b + '}(底の変換)', 'log_{' + a + '} ' + b + ' · {log_{' + a + '} ' + c + '/log_{' + a + '} ' + b + '} = log_{' + a + '} ' + c, '= log_{' + a + '} ' + a + '^' + n + ' = ' + n],
+        mistakes: U.mistakes([ans], [{ answers: [F(1, n)], tag: 'log-change', msg: '底の変換で 分母と分子が 逆に なっていないかな(log_b c = {log_a c/log_a b})' }, { answers: [String(c)], tag: 'log-forget', msg: 'log_{' + a + '} ' + c + ' まで来たら もう一歩。' + a + ' を何乗すると ' + c + ' かな?' }])
+      };
+    }
+    // log_a M - log_{a^2} N^2 = log_a {M/N}(M = a^n·N)
+    const v = pickUntil(function () { const a = R.pick([2, 3, 5]); return [a, R.pick([3, 5, 7, 11].filter(function (x) { return x !== a; })), R.int(1, 3)]; }, function (v) { return pw(v[0], v[2]) * v[1] <= 300 && v[1] * v[1] <= 200; }, [3, 7, 2]);
+    const a = v[0], Nn = v[1], n = v[2], Mm = pw(a, n) * Nn, ans = String(n);
+    return {
+      text: 'つぎの式を計算せよ。', expr: 'log_{' + a + '} ' + Mm + ' - log_{' + a * a + '} ' + Nn * Nn, form: '□', answers: [ans], num: [Math.log(Mm) / Math.log(a) - Math.log(Nn * Nn) / Math.log(a * a)],
+      hint: '底を ' + a + ' に そろえよう。log_{' + a * a + '} ' + Nn * Nn + ' = {log_{' + a + '} ' + Nn * Nn + '/log_{' + a + '} ' + a * a + '}',
+      explain: ['log_{' + a * a + '} ' + Nn * Nn + ' = {log_{' + a + '} ' + Nn + '^2/log_{' + a + '} ' + a + '^2} = {2 log_{' + a + '} ' + Nn + '/2} = log_{' + a + '} ' + Nn, '与式 = log_{' + a + '} ' + Mm + ' - log_{' + a + '} ' + Nn + ' = log_{' + a + '} ' + pw(a, n), '= ' + n],
+      mistakes: U.mistakes([ans], [{ answers: [String(pw(a, n))], tag: 'log-forget', msg: 'log_{' + a + '} ' + pw(a, n) + ' まで来たら もう一歩' }, { answers: [String(n - 1 > 0 ? n - 1 : n + 1)], tag: 'log-change', msg: 'log_{' + a * a + '} ' + Nn * Nn + ' は log_{' + a + '} ' + Nn + ' と 同じ(底も 真数も 2乗)。底を そろえて 確かめよう' }])
+    };
+  }
+};
+/* 対数の大小(対策プリント 12 (2))。k log_b m = log_b m^k に なおして くらべる */
+types['log-compare'] = {
+  name: '対数で表された 3つの数の大小', level: 3,
+  gen: function (R) {
+    const inv = R.chance(0.6), b = R.pick([2, 3]), bs = inv ? 'log_{{1/' + b + '}} ' : 'log_{' + b + '} ';
+    const v = pickUntil(function () { const out = []; for (let i = 0; i < 3; i++) out.push([R.int(1, 4), R.pick([3, 4, 5, 6, 7])]); return out; },
+      function (v) { const w = v.map(function (q) { return pw(q[1], q[0]); }); return new Set(w).size === 3 && w.every(function (x) { return x <= 400 && x !== b; }) && new Set(v.map(function (q) { return q[0]; })).size >= 2; }, [[2, 5], [3, 4], [4, 3]]);
+    const val = function (q) { return q[0] * Math.log(q[1]) / Math.log(inv ? 1 / b : b); };
+    const sorted = v.slice().sort(function (x, y) { return val(x) - val(y); });
+    const show = function (q) { return (q[0] === 1 ? '' : q[0] + ' ') + bs + q[1]; }, items = sorted.map(show);
+    return {
+      text: '3つの数を 小さい順に 並べよ。', order: items,
+      verify: function () { return val(sorted[0]) < val(sorted[1]) && val(sorted[1]) < val(sorted[2]); },
+      hint: 'k log M = log M^k で 真数を くらべる。底が ' + (inv ? '1 より小さいので、真数が 大きいほど 小さい' : '1 より大きいので、真数が 大きいほど 大きい'),
+      explain: [items.map(function (s, i) { return s + ' = ' + bs + pw(sorted[i][1], sorted[i][0]); }).join('、'), inv ? '底 {1/' + b + '} は 1 より小さいので、真数が 大きいほど 小さい' : '底 ' + b + ' は 1 より大きいので、真数が 大きいほど 大きい', items.join(' < ')],
+      mistakes: [{ order: [2, 1, 0], tag: inv ? 'ineq-flip' : 'ineq-noflip', msg: inv ? '底が 1 より小さいので、真数が 大きいほど 小さくなるよ' : '底が 1 より大きいので、真数が 大きいほど 大きいよ' }]
+    };
+  }
+};
+/* 常用対数表を読む(対策プリント 13)。表の値は log_{10} を 小数第4位まで(四捨五入) */
+types['log-table'] = {
+  name: '常用対数表を使って 値を求める', level: 3,
+  gen: function (R) {
+    const r0 = R.int(11, 95), c0 = R.int(0, 7), rows = [r0, r0 + 1, r0 + 2], cols = [c0, c0 + 1, c0 + 2];
+    const tv = function (r, c) { return Math.log10((r * 10 + c) / 100).toFixed(4); };
+    const fig = { type: 'table', head: ['数'].concat(cols.map(String)), rows: rows.map(function (r) { return [(r / 10).toFixed(1)].concat(cols.map(function (c) { return tv(r, c); })); }) };
+    const r = R.pick(rows), c = R.pick(cols), t = tv(r, c), kind = R.int(0, 2), m = r * 10 + c;             // 例: 1.74 → m = 174
+    const sh = kind === 0 ? 0 : kind === 1 ? R.int(1, 2) : -R.int(1, 2), x = m / 100 * Math.pow(10, sh);      // 求める数 = 1.74 × 10^{sh}
+    const xs = String(parseFloat(x.toFixed(4))), base = String(parseFloat((m / 100).toFixed(2)));
+    const ans = String(parseFloat((parseFloat(t) + sh).toFixed(4))), shs = sh > 0 ? ' + ' + sh : ' - ' + (-sh);
+    const mis = [];
+    if (sh !== 0) mis.push({ answers: [String(parseFloat(t))], tag: 'log-char', msg: xs + ' = ' + base + ' × 10^{' + sh + '}。log_{10} 10^{' + sh + '} = ' + sh + ' を 足し忘れていないかな' });
+    if (sh < 0) mis.push({ answers: [String(parseFloat((-(parseFloat(t) - sh)).toFixed(4)))], tag: 'log-char', msg: 'log_{10} ' + xs + ' = log_{10} ' + base + ' + (' + sh + ')。符号を 確かめよう' });
+    if (sh > 0) mis.push({ answers: [String(parseFloat((parseFloat(t) + sh + 1).toFixed(4)))], tag: 'log-char', msg: xs + ' = ' + base + ' × 10^{' + sh + '}。10 の 何乗かを 数えなおそう' });
+    if (sh === 0) mis.push({ answers: [String(parseFloat((parseFloat(t) + 1).toFixed(4)))], tag: 'log-char', msg: base + ' は 1 と 10 の間の数。そのまま 表の値を 読もう' });
+    return {
+      text: '常用対数表(一部)を用いて、log_{10} ' + xs + ' の値を求めよ。', fig: fig, form: '□', answers: [ans], keys: ['.'],
+      verify: function (vv) { return Math.abs(vv[0] - Math.log10(x)) < 6e-5; },
+      hint: sh === 0 ? '表の ' + (r / 10).toFixed(1) + ' の行と ' + c + ' の列が 交わる ところを 読もう' : xs + ' = ' + base + ' × 10^{' + sh + '} として、log_{10} ' + base + shs,
+      explain: sh === 0 ? ['表の ' + (r / 10).toFixed(1) + ' の行、' + c + ' の列を 読む', 'log_{10} ' + xs + ' = ' + t]
+        : [xs + ' = ' + base + ' × 10^{' + sh + '} より log_{10} ' + xs + ' = log_{10} ' + base + shs, 'log_{10} ' + base + ' = ' + t + '(表の ' + (r / 10).toFixed(1) + ' の行、' + c + ' の列)', '= ' + t + shs + ' = ' + ans],
+      mistakes: U.mistakes([ans], mis)
+    };
+  }
+};
+/* グラフを見て 関数を選ぶ(対策プリント 14)。指数関数か 対数関数の グラフと、通る点 */
+types['graph-pick'] = {
+  name: '指数関数・対数関数の グラフを 見分ける', level: 2,
+  gen: function (R) {
+    const pr = R.pick([[2, 4], [2, 3], [3, 4]]), sw = R.chance(0.5), b = sw ? pr[1] : pr[0], o = sw ? pr[0] : pr[1], isExp = R.chance(0.5), items = [];
+    let view;
+    if (isExp) {
+      const x1 = Math.log(b + 1.3) / Math.log(b), pts = []; for (let i = 0; i <= 60; i++) { const x = -2.6 + (x1 + 2.6) * i / 60; pts.push([x, Math.pow(b, x)]); }
+      view = [-2.8, -0.9, Math.max(1.8, x1 + 0.4), b + 1.6];
+      items.push({ t: 'axis', x: [-2.6, view[2] - 0.3], y: [-0.6, b + 1.3] }, { t: 'curve', pts: pts, color: 'acc' }, { t: 'seg', a: [1, 0], b: [1, b], dash: true, color: 'dim' }, { t: 'seg', a: [0, b], b: [1, b], dash: true, color: 'dim' },
+        { t: 'point', p: [1, b], dot: true }, { t: 'text', p: [-0.3, b], s: String(b) }, { t: 'text', p: [1, -0.45], s: '1' }, { t: 'text', p: [-0.3, 1.15], s: '1' });
+    } else {
+      const pts = []; for (let i = 0; i <= 80; i++) { const x = 0.06 + (b + 1.4 - 0.06) * i / 80; pts.push([x, Math.log(x) / Math.log(b)]); }
+      view = [-0.9, -2.4, b + 1.8, 2.0];
+      items.push({ t: 'axis', x: [-0.6, b + 1.5], y: [-2.2, 1.7] }, { t: 'curve', pts: pts, color: 'acc' }, { t: 'seg', a: [b, 0], b: [b, 1], dash: true, color: 'dim' }, { t: 'seg', a: [0, 1], b: [b, 1], dash: true, color: 'dim' },
+        { t: 'point', p: [b, 1], dot: true }, { t: 'text', p: [b, -0.35], s: String(b) }, { t: 'text', p: [1, -0.35], s: '1' }, { t: 'text', p: [-0.3, 1], s: '1' });
+    }
+    const right = isExp ? 'y = ' + b + '^x' : 'y = log_' + b + ' x';
+    const wrongs = isExp ? [['y = ' + o + '^x', 'graph-base', 'x = 1 のとき y = ' + b + ' に なる関数だよ(' + o + '^1 = ' + o + ')'], ['y = log_' + b + ' x', 'graph-kind', '対数関数のグラフは 点 (1, 0) を通り、x > 0 の部分だけ。このグラフは 点 (0, 1) を 通るよ'], ['y = log_' + o + ' x', 'graph-kind', '対数関数のグラフは 点 (1, 0) を通る。このグラフは 指数関数']]
+      : [['y = log_' + o + ' x', 'graph-base', 'x = ' + b + ' のとき y = 1 に なる関数だよ(log_' + o + ' ' + o + ' = 1)'], ['y = ' + b + '^x', 'graph-kind', '指数関数のグラフは 点 (0, 1) を通る。このグラフは 点 (1, 0) を 通る 対数関数'], ['y = ' + o + '^x', 'graph-kind', '指数関数のグラフは 点 (0, 1) を通る。このグラフは 対数関数']];
+    return {
+      text: 'つぎの グラフは、どの関数の グラフか。', fig: { type: 'geo', view: view, items: items }, choices: ch(right, wrongs), cols: 2,
+      verify: function () { return isExp ? close(Math.pow(b, 1), b) && close(Math.pow(b, 0), 1) : close(Math.log(b) / Math.log(b), 1) && Math.abs(Math.log(1)) < 1e-12; },
+      hint: '指数関数 y = a^x は 点 (0, 1)、対数関数 y = log_a x は 点 (1, 0) を通る。もう1つの 点で 底を 決めよう',
+      explain: [isExp ? 'グラフは 点 (0, 1) を通るので 指数関数' : 'グラフは 点 (1, 0) を通り、x > 0 の部分だけなので 対数関数', isExp ? '点 (1, ' + b + ') を通るので 底は ' + b : '点 (' + b + ', 1) を通るので 底は ' + b, right]
     };
   }
 };
@@ -592,37 +886,34 @@ types['maou-gousei-range'] = {
 types['maou-exp-ineq'] = {
   name: '指数不等式', level: 4,
   gen: function (R) {
-    const v0 = pickUntil(function () { return [R.pick([2, 3]), R.pick(['p', 'p2', 'inv']), R.int(-3, 4)]; },
-      function (v) { return v[2] !== 0 && pw(v[0], Math.abs(v[2])) <= 81 && !(v[1] === 'p2' && v[2] % 2 === 0); }, [2, 'p', 3]);
-    const p = v0[0], kind = v0[1], j = v0[2];
-    const s = R.pick(['<', '>']), e = kind === 'p' ? 1 : kind === 'p2' ? 2 : -1, A = kind === 'inv' ? 1 / p : pw(p, e);
-    const base = kind === 'inv' ? '({1/' + p + '})^x' : A + '^x', big = pw(p, Math.abs(j)), rhs = j < 0 ? '{1/' + big + '}' : String(big), rn = j < 0 ? 1 / big : big;
-    const sa = e < 0 ? flip(s) : s, val = F(j, e), ans = [sa, val], mis = [];
-    mis.push(e < 0 ? { answers: [s, val], tag: 'ineq-flip', msg: '底が 1 より小さいとき(または 負の数で割るとき)、不等号の向きが 逆になるよ' }
-      : { answers: [flip(s), val], tag: 'ineq-noflip', msg: '底が 1 より大きいときは、不等号の向きは そのままだよ' });
-    mis.push({ answers: [sa, F(-j, e)], tag: 'neg-exp', msg: '指数の符号を 確かめよう(' + rhs + ' = ' + p + '^{' + j + '})' });
-    if (e === 2) mis.push({ answers: [sa, String(j)], tag: 'exp-base', msg: A + ' = ' + p + '^2 だから 左辺は ' + p + '^{2x}。2 で割り忘れていないかな?' });
-    const lhs = p + '^{' + (e === 1 ? '' : e === 2 ? '2' : '-') + 'x}';
+    /* 底 A = p^e(e = -1 は ({1/p})^x)。32^x ≧ 128 のような ≧・≦ も出す(答えは 不等式の入力) */
+    const v0 = pickUntil(function () { const p = R.pick([2, 3]); return [p, R.pick(p === 2 ? [1, 2, 3, 5, -1] : [1, 2, 3, -1]), R.int(-3, 7)]; },
+      function (v) { return v[2] !== 0 && v[2] !== v[1] && pw(v[0], Math.abs(v[2])) <= 243; }, [2, 5, 7]);
+    const p = v0[0], e = v0[1], j = v0[2], s = R.pick(['<', '>', '≦', '≧']), eq = s === '≦' || s === '≧', up = s === '>' || s === '≧';
+    const A = e < 0 ? 1 / p : pw(p, e), base = e < 0 ? '({1/' + p + '})^x' : A + '^x', big = pw(p, Math.abs(j)), rhs = j < 0 ? '{1/' + big + '}' : String(big), rn = j < 0 ? 1 / big : big;
+    const val = F(j, e), kind = (up === (e > 0)) ? 'gt' : 'lt', sol = { kind: kind, eq: eq, a: val }, other = kind === 'gt' ? 'lt' : 'gt';
+    const lhs = p + '^{' + (e === 1 ? '' : e === -1 ? '-' : e) + 'x}', ex = (e === 1 ? '' : e === -1 ? '-' : e) + 'x';
+    const mis = [e < 0 ? { sol: { kind: other, eq: eq, a: val }, tag: 'ineq-flip', msg: '負の数で 割ると(底が 1 より小さいと)、不等号の向きが 逆になるよ' }
+      : { sol: { kind: other, eq: eq, a: val }, tag: 'ineq-noflip', msg: '底が 1 より大きいときは、不等号の向きは そのままだよ' },
+      { sol: { kind: kind, eq: !eq, a: val }, tag: 'ineq-eq', msg: '等号(≦・≧)が つくかどうかを、問題の不等号で 確かめよう' },
+      { sol: { kind: kind, eq: eq, a: F(-j, e) }, tag: 'neg-exp', msg: '指数の符号を 確かめよう(' + rhs + ' = ' + p + '^{' + j + '})' }];
+    if (e >= 2) mis.push({ sol: { kind: kind, eq: eq, a: String(j) }, tag: 'exp-base', msg: A + ' = ' + p + '^' + e + ' だから 左辺は ' + p + '^{' + e + 'x}。' + e + ' で割り忘れていないかな?' });
     return {
-      text: 'つぎの不等式を解け。', expr: base + ' ' + s + ' ' + rhs, form: 'x □ □', answers: ans, keys: ['<', '>', '分数'],
-      verify: function (v, raws) {
-        const b = v[1], want = raws[0] === '>';
-        function holds(x) { const l = Math.pow(A, x); return s === '<' ? l < rn : l > rn; }
-        return holds(b + 1) === want && holds(b - 1) === !want;
-      },
-      hint: '両辺を 底 ' + p + ' の累乗で表そう。底 ' + p + ' は 1 より大きいので 指数の大小は そのまま',
+      text: 'つぎの不等式を解け。', expr: base + ' ' + s + ' ' + rhs, sol: sol, solVar: 'x', shapes: ['gt', 'lt'], keys: ['分数'],
+      inside: function (x) { let d = Math.pow(A, x) - rn; if (Math.abs(d) < 1e-9 * rn) d = 0; return s === '<' ? d < 0 : s === '>' ? d > 0 : s === '≦' ? d <= 0 : d >= 0; },      // もとの不等式に 代入して 確かめる
+      hint: '両辺を 底 ' + p + ' の累乗で表そう。底 ' + p + ' は 1 より大きいので 指数の大小は そのまま' + (e < 0 ? '(左辺は ' + lhs + ')' : ''),
       explain: [(e === 1 ? '' : base + ' = ' + lhs + '、') + rhs + ' = ' + p + '^{' + j + '} より ' + lhs + ' ' + s + ' ' + p + '^{' + j + '}',
-        '底 ' + p + ' は 1 より大きいから ' + (e === 1 ? '' : e === 2 ? '2' : '-') + 'x ' + s + ' ' + j, 'x ' + sa + ' ' + am(val)],
-      mistakes: U.mistakes(ans, mis, [])
+        '底 ' + p + ' は 1 より大きいから ' + ex + ' ' + s + ' ' + j + (e < 0 ? '(負の数で割ると 向きが変わる)' : ''), M.sol.markup(sol, 'x')],
+      mistakes: mis
     };
   }
 };
 types['maou-log-ineq'] = {
   name: '対数不等式(真数条件)', level: 4,
   gen: function (R) {
-    const a = R.pick([2, 3]), k = R.int(1, 3), c = R.pick([-3, -2, -1, 1, 2, 3, 4]), inv = R.chance(0.4), N = pw(a, k), lo = c, hi = c + N;
-    const xm = c > 0 ? 'x - ' + c : 'x + ' + (-c), bs = inv ? 1 / a : a;
-    const expr = inv ? 'log_{{1/' + a + '}} (' + xm + ') > -' + k : 'log_{' + a + '} (' + xm + ') < ' + k, ans = [String(lo), String(hi)];
+    const a = R.pick([2, 3, 2, 3, 10]), k = R.int(1, 3), c = a === 10 ? 0 : R.pick([-3, -2, -1, 1, 2, 3, 4]), inv = a !== 10 && R.chance(0.4), N = pw(a, k), lo = c, hi = c + N;      // log_{10} x < 3 の形も 出す
+    const xm = c > 0 ? 'x - ' + c : c === 0 ? 'x' : 'x + ' + (-c), bs = inv ? 1 / a : a;
+    const arg = c === 0 ? 'x' : '(' + xm + ')', expr = inv ? 'log_{{1/' + a + '}} ' + arg + ' > -' + k : 'log_{' + a + '} ' + arg + ' < ' + k, ans = [String(lo), String(hi)];
     const mis = [{ answers: ['0', String(hi)], tag: 'log-domain', msg: '真数は正:' + xm + ' > 0、つまり x > ' + lo + ' だよ' },
       { answers: [String(lo), String(N)], tag: 'log-eq-shift', msg: xm + ' < ' + N + '。移項を 忘れていないかな?' },
       { answers: [String(lo), String(c + a * k)], tag: 'log-def', msg: 'log_a M < k は M < a^k だよ(a × k ではない)' }];
@@ -704,11 +995,25 @@ types['wa-seki'] = {
 };
 
 /* ==================== 隠し:深淵の塔(章末問題レベル) ==================== */
-types['shin-exp-sub'] = {
-  name: '置き換えを使う指数方程式', level: 5,
+/* 置き換えの指数方程式と 桁数は 考査範囲(対策プリント 16・18)なので 通常の型にした(もとは shin-exp-sub・shin-digits) */
+types['exp-sub'] = {
+  name: '置き換えを使う指数方程式', level: 3,
   gen: function (R) {
     const p = R.pick([2, 3]), P = p * p, px = p + '^x';
     function ok(b, c) { return function (v) { return v.every(function (x) { return Math.abs(Math.pow(P, x) + b * Math.pow(p, x) + c) < 1e-6; }); }; }
+    if (R.chance(0.35)) {      // 4^x - 5·2^{x+2} + 64 = 0 の形(係数が 2^{x+2} の中に かくれている)
+      const v = pickUntil(function () { return [R.int(0, 2), R.int(1, 4), R.int(1, 2)]; }, function (v) { const S = pw(p, v[0]) + pw(p, v[1]); return v[0] < v[1] && S % pw(p, v[2]) === 0 && pw(p, v[1]) <= 81 && S / pw(p, v[2]) > 1; }, [2, 4, 2]);
+      const u = v[0], w = v[1], sh = v[2], r1 = pw(p, u), r2 = pw(p, w), S = r1 + r2, c = r1 * r2, ps = pw(p, sh), m = S / ps;
+      const mid = ' - ' + (m === 1 ? '' : m + '·') + p + '^{x + ' + sh + '}', ans = [String(u), String(w)];
+      return {
+        text: 'つぎの方程式を解け。', expr: P + '^x' + mid + term(c) + ' = 0', form: 'x = □, □', answers: ans, unordered: [[0, 1]],
+        verify: function (vals) { return vals[0] !== vals[1] && ok(-S, c)(vals); },
+        hint: p + '^{x + ' + sh + '} = ' + ps + '·' + px + '、' + P + '^x = (' + px + ')^2。' + px + ' = t(t > 0)と おいてみよう',
+        explain: [p + '^{x + ' + sh + '} = ' + ps + '·' + px + ' だから、' + px + ' = t(t > 0)とおくと t^2' + term(-S, 't', false, '') + term(c) + ' = 0',
+          '(t - ' + r1 + ')(t - ' + r2 + ') = 0 より t = ' + r1 + ', ' + r2, px + ' = ' + r1 + ', ' + r2 + ' より x = ' + u + ', ' + w],
+        mistakes: U.mistakes(ans, [{ answers: [String(r1), String(r2)], tag: 'sub-back', msg: 'それは t の値。t = ' + px + ' に戻して x を求めよう' }], [[0, 1]])
+      };
+    }
     if (R.chance(0.5)) {
       const u = R.int(0, 2), v = R.int(u + 1, 3), r1 = pw(p, u), r2 = pw(p, v), b = -(r1 + r2), c = r1 * r2, ans = [String(u), String(v)];
       return {
@@ -729,8 +1034,8 @@ types['shin-exp-sub'] = {
     };
   }
 };
-types['shin-digits'] = {
-  name: '常用対数と桁数', level: 5,
+types['log-digits'] = {
+  name: '常用対数と桁数', level: 3,
   gen: function (R) {
     const base = R.pick([2, 3]), L = base === 2 ? 3010 : 4771, n = R.pick([20, 25, 30, 40, 50, 60, 70, 80, 100]), v = n * L, k = Math.floor(v / 10000), dec = String(v / 10000);
     const lt = 'log_{10} ' + base + ' = 0.' + L, ans = String(k + 1);
@@ -831,10 +1136,10 @@ const enemies = {
   kinoko: zako('ログきのこ', 'kinoko', ['log-basic']),
   hato: zako('ゼロじょうバト', 'hato', [{ type: 'pow-basic', opt: { zero: true } }, 'log-basic']),
   // 加法定理の洞窟
-  kani: zako('プラマイがに', 'kani', ['add-formula'], { level: 3, hp: 1, atk: 1 }),
+  kani: zako('プラマイがに', 'kani', ['add-formula', 'formula-pick'], { level: 3, hp: 1, atk: 1 }),
   kahoubat: zako('かほうコウモリ', 'bat', ['add-value', 'add-formula'], { level: 4, hp: 1.2, atk: 1, swap: { p: 'O', v: 'r' } }),
-  hebi: zako('ダブルアングルへび', 'hebi', ['double-value'], { level: 5, hp: 1.3, atk: 1 }),
-  kahou: { name: '洞窟の主 カホウドラゴン', sprite: 'b_dragon', boss: true, level: 6, hp: 6, atk: 1.2, line: 'わが加法定理を 見破れるか!', types: ['add-value', 'double-value', 'add-formula'] },
+  hebi: zako('ダブルアングルへび', 'hebi', ['double-value', 'maou-add-two', 'double-eq'], { level: 5, hp: 1.3, atk: 1 }),
+  kahou: { name: '洞窟の主 カホウドラゴン', sprite: 'b_dragon', boss: true, level: 6, hp: 6, atk: 1.2, line: 'わが加法定理を 見破れるか!', types: ['add-value', 'double-value', 'add-formula', 'formula-pick', 'maou-add-two', 'double-eq'] },
   // 合成の塔
   ghost: zako('なみなみゴースト', 'ghost', ['gousei'], { level: 8, hp: 1, atk: 1 }),
   knight: zako('アルファ騎士', 'knight', ['gousei', 'gousei-max'], { level: 9, hp: 1.2, atk: 1 }),
@@ -842,28 +1147,29 @@ const enemies = {
   harmo: { name: '合成王ハーモニクス', sprite: 'b_king', boss: true, level: 11, hp: 6, atk: 1.2, line: 'sin と cos、ひとつに 束ねてみせよ!', types: ['gousei', 'gousei-max', 'gousei-eq'] },
   // 指数の森
   risu: zako('マイナスじょうリス', 'risu', ['exp-neg'], { level: 3, hp: 1, atk: 1 }),
-  ki: zako('るいじょう根の木', 'ki', ['root', 'exp-rational'], { level: 4, hp: 1.2, atk: 1 }),
-  fukurou: zako('ゆうりすうフクロウ', 'fukurou', ['exp-rational', 'exp-eq'], { level: 5, hp: 1.3, atk: 1 }),
-  expo: { name: '森の主 エクスポネンタ', sprite: 'b_forest', boss: true, level: 6, hp: 6, atk: 1.2, line: '指数の森は 急に 深くなるぞ……!', types: ['exp-neg', 'exp-rational', 'exp-eq'] },
+  ki: zako('るいじょう根の木', 'ki', ['root', 'exp-rational', 'exp-law'], { level: 4, hp: 1.2, atk: 1 }),
+  fukurou: zako('ゆうりすうフクロウ', 'fukurou', ['exp-rational', 'exp-eq', 'exp-compare', 'maou-exp-ineq', 'exp-sub'], { level: 5, hp: 1.3, atk: 1 }),
+  expo: { name: '森の主 エクスポネンタ', sprite: 'b_forest', boss: true, level: 6, hp: 6, atk: 1.2, line: '指数の森は 急に 深くなるぞ……!', types: ['exp-neg', 'exp-rational', 'exp-eq', 'exp-law', 'exp-compare', 'maou-exp-ineq', 'exp-sub', 'graph-pick'] },
   // 対数の塔
   heishi: zako('ログ兵士', 'heishi', ['log-value'], { level: 10, hp: 1, atk: 1 }),
-  pierrot: zako('ていへんかんピエロ', 'pierrot', ['log-prop-form', 'log-value'], { level: 11, hp: 1.2, atk: 1 }),
-  robo: zako('じょうよう対数ロボ', 'robo', ['log-prop', 'log-eq'], { level: 12, hp: 1.3, atk: 1 }),
-  loga: { name: '対数の魔術師ロガリズ', sprite: 'b_mage', boss: true, level: 14, hp: 7, atk: 1.2, line: '真数は 正……それを 忘れた者から 消えてゆく。', types: ['log-value', 'log-prop', 'log-eq'] },
+  pierrot: zako('ていへんかんピエロ', 'pierrot', ['log-prop-form', 'log-value', 'log-change'], { level: 11, hp: 1.2, atk: 1 }),
+  robo: zako('じょうよう対数ロボ', 'robo', ['log-prop', 'log-eq', 'log-compare', 'log-table', 'log-digits', 'maou-log-ineq'], { level: 12, hp: 1.3, atk: 1 }),
+  loga: { name: '対数の魔術師ロガリズ', sprite: 'b_mage', boss: true, level: 14, hp: 7, atk: 1.2, line: '真数は 正……それを 忘れた者から 消えてゆく。',
+    types: ['log-value', 'log-prop', 'log-eq', 'log-change', 'log-compare', 'log-table', 'log-digits', 'maou-log-ineq', 'graph-pick'] },
   // 魔王の城(各エリアの上位種)
-  g_hebi: zako('城の衛兵・ツインヘッド', 'hebi', ['double-value', 'maou-add-two'], { level: 20, hp: 1.2, atk: 1, swap: { l: 'r', L: 'R' } }),
+  g_hebi: zako('城の衛兵・ツインヘッド', 'hebi', ['double-value', 'maou-add-two', 'formula-pick', 'double-eq'], { level: 20, hp: 1.2, atk: 1, swap: { l: 'r', L: 'R' } }),
   g_knight: zako('城の衛兵・ブラックアルファ', 'knight', ['gousei-eq', 'maou-gousei-range'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'g', g: 'K', R: 'Y', b: 'R' } }),
-  g_fukurou: zako('城の衛兵・ミッドナイトオウル', 'fukurou', ['exp-eq', 'maou-exp-ineq'], { level: 21, hp: 1.3, atk: 1, swap: { N: 'v', n: 'K', E: 'p' } }),
-  g_robo: zako('城の衛兵・ログマシンMk2', 'robo', ['log-eq', 'maou-log-ineq'], { level: 21, hp: 1.4, atk: 1, swap: { G: 'R', g: 'r', T: 'Y' } }),
+  g_fukurou: zako('城の衛兵・ミッドナイトオウル', 'fukurou', ['exp-eq', 'maou-exp-ineq', 'exp-law', 'exp-compare', 'exp-sub'], { level: 21, hp: 1.3, atk: 1, swap: { N: 'v', n: 'K', E: 'p' } }),
+  g_robo: zako('城の衛兵・ログマシンMk2', 'robo', ['log-eq', 'maou-log-ineq', 'log-change', 'log-compare', 'log-digits'], { level: 21, hp: 1.4, atk: 1, swap: { G: 'R', g: 'r', T: 'Y' } }),
   maou: { name: '関数魔王グラフィード', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'すべての関数は わが手の中に ある!',
-    types: ['add-value', 'double-value', 'gousei-eq', 'exp-eq', 'log-prop', 'log-eq'],
-    phase2: { name: '真・関数魔王グラフィード', line: 'ここからが 本当の 考査だ……!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['maou-add-two', 'maou-gousei-range', 'maou-exp-ineq', 'maou-log-ineq'] } },
+    types: ['add-value', 'double-value', 'gousei-eq', 'exp-eq', 'log-prop', 'log-eq', 'graph-pick'],
+    phase2: { name: '真・関数魔王グラフィード', line: 'ここからが 本当の 考査だ……!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['maou-add-two', 'maou-gousei-range', 'maou-exp-ineq', 'maou-log-ineq', 'double-eq', 'exp-sub', 'log-digits'] } },
   // 隠し
   lich: zako('ハーフアングル・リッチ', 'lich', ['half-angle'], { level: 25, hp: 1.2, atk: 1 }),
   kage: zako('さんばいかくの影', 'kage', ['triple', 'wa-seki'], { level: 26, hp: 1.3, atk: 1 }),
   twin: { name: '和積と積和の双子竜', sprite: 'b_twin', boss: true, level: 28, hp: 7, atk: 1.2, line: '和は積に、積は和に。われらは 二つで 一つ!', types: ['half-angle', 'triple', 'wa-seki'] },
-  banpei: zako('深淵の番兵', 'banpei', ['shin-exp-sub', 'shin-digits'], { level: 26, hp: 1.3, atk: 1 }),
-  infinity: { name: '深淵の王 インフィニティ', sprite: 'b_abyss', boss: true, level: 30, hp: 8, atk: 1.25, line: '……おまえの 限界は、どこに ある?', types: ['shin-exp-sub', 'shin-digits', 'shin-log-max'] }
+  banpei: zako('深淵の番兵', 'banpei', ['shin-log-max'], { level: 26, hp: 1.3, atk: 1 }),
+  infinity: { name: '深淵の王 インフィニティ', sprite: 'b_abyss', boss: true, level: 30, hp: 8, atk: 1.25, line: '……おまえの 限界は、どこに ある?', types: ['shin-log-max'] }
 };
 
 /* ==================== マップ ==================== */
