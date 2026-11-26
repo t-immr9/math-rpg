@@ -1260,6 +1260,16 @@ M.registerCourse({
   id: 'suu2-2gakki-kimatsu',
   /* 育成ゲーム(pet.js)用: 草原の型が どの単元(ダンジョン)の 基本問題か。RPG では 使わない */
   pet: { basic: { 'trig-value': ['cave', 'tower'], 'deg-rad': ['cave', 'tower'], 'sqrt-basic': 'forest', 'pow-basic': ['forest', 'logtower'], 'log-basic': 'logtower' } },
+  /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
+  scrolls: [
+    { id: 'cave', name: '加法定理の巻物', price: 300, lines: ['sin(α ± β) = sin α cos β ± cos α sin β', 'cos(α ± β) = cos α cos β ∓ sin α sin β', 'tan(α ± β) = {tan α ± tan β/1 ∓ tan α tan β}(複号同順)',
+      'sin 2α = 2 sin α cos α', 'cos 2α = cos^2 α - sin^2 α = 1 - 2 sin^2 α = 2 cos^2 α - 1'] },
+    { id: 'tower', name: '合成の巻物', price: 300, lines: ['a sin θ + b cos θ = r sin(θ + α)', 'r = √{a^2 + b^2}、cos α = {a/r}、sin α = {b/r}', 'α は -π < α ≦ π の範囲で 決める',
+      '最大値は r、最小値は -r(θ の範囲が あるときは θ + α の範囲で 考える)'] },
+    { id: 'forest', name: '指数の巻物', price: 300, lines: ['a^0 = 1、a^{-n} = {1/a^n}', 'a^m × a^n = a^{m + n}、a^m ÷ a^n = a^{m - n}、(a^m)^n = a^{mn}', 'a^{{m/n}} = [n]√{a^m}',
+      'a > 1 のとき a^p < a^q ⇔ p < q', '0 < a < 1 のとき a^p < a^q ⇔ p > q(向きが 逆)'] },
+    { id: 'logtower', name: '対数の巻物', price: 300, lines: ['a^p = M ⇔ p = log_a M(a > 0、a ≠ 1、M > 0)', 'log_a MN = log_a M + log_a N、log_a {M/N} = log_a M - log_a N', 'log_a M^k = k log_a M',
+      '底の変換:log_a b = {log_c b/log_c a}', 'N が n 桁の整数 ⇔ n - 1 ≦ log_{10} N < n'] }],
   title: '数学II 2学期期末クエスト',
   subtitle: '加法定理 〜 指数関数・対数関数',
   start: { map: 'town', x: 7, y: 9 },

@@ -1160,11 +1160,17 @@ function bossIds(course) { return Object.keys(course.enemies).filter(function (i
 /* ===== 6. 記録のことば(ひらがなの復活用パスワード) ===== */
 const PW = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ';
 function hashStr(s) { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 4093; return h; }
+/* 版 2(29文字): 公式の巻物・服の色・ひらめきの書・まもりの札 を 持っているときだけ、うしろに 12 ビット 足す。持っていなければ これまでどおり 27文字(版 1) */
+function pwExtra(course, st) {
+  const sc = course.scrolls || [], it = st.items || {};
+  let m = 0; sc.slice(0, 5).forEach(function (s, i) { if (st.scrolls && st.scrolls[s.id]) m |= 1 << i; });
+  return { scrolls: m, color: Math.min(st.color || 0, 7), book: Math.min(it.book || 0, 3), charm: Math.min(it.charm || 0, 3) };
+}
 function pwEncode(course, st) {
-  const bits = [], sp = course.titles.special, bosses = bossIds(course);
+  const bits = [], sp = course.titles.special, bosses = bossIds(course), ex = pwExtra(course, st), v2 = ex.scrolls || ex.color || ex.book || ex.charm;
   function put(v, n) { for (let i = n - 1; i >= 0; i--) bits.push((v >> i) & 1); }
   const nm = Array.from(st.name).slice(0, 6);
-  put(1, 3); put(nm.length, 3);
+  put(v2 ? 2 : 1, 3); put(nm.length, 3);
   for (let i = 0; i < 6; i++) put(i < nm.length ? Math.max(0, Math.min(255, nm[i].charCodeAt(0) - 0x3040)) : 0, 8);
   put(st.gender ? 1 : 0, 1); put(Math.max(0, JOBS.findIndex(function (j) { return j.id === st.job; })), 3);
   put(st.lv, 6); put(Math.min(st.xp, 16383), 14); put(Math.min(st.gold, 16383), 14);
@@ -1173,6 +1179,7 @@ function pwEncode(course, st) {
   let tm = 0; sp.forEach(function (t, i) { if (st.titles.indexOf(t.id) >= 0) tm |= 1 << i; }); put(tm, 16);
   put(st.title ? sp.findIndex(function (t) { return t.id === st.title; }) + 1 : 0, 5);
   put(Math.min(st.days.streak, 7), 3); put(Math.min(st.stats.maxCombo, 127), 7);
+  if (v2) { put(ex.scrolls, 5); put(ex.color, 3); put(ex.book, 2); put(ex.charm, 2); }
   while (bits.length % 6) bits.push(0);
   const vals = [];
   for (let i = 0; i < bits.length; i += 6) vals.push(bits.slice(i, i + 6).reduce(function (a, b) { return a * 2 + b; }, 0));
@@ -1183,14 +1190,15 @@ function pwEncode(course, st) {
 }
 function pwDecode(course, text) {
   const vals = Array.from(String(text)).map(function (c) { return PW.indexOf(c); }).filter(function (v) { return v >= 0; });
-  if (vals.length !== 27) return null;
-  const body = vals.slice(0, -2);
+  if (vals.length !== 27 && vals.length !== 29) return null;
+  const body = vals.slice(0, -2), L = vals.length;
   let sum = hashStr(course.id);
   body.forEach(function (v, i) { sum = (sum * 31 + v + i) % 4096; });
-  if ((sum >> 6) !== vals[25] || (sum & 63) !== vals[26]) return null;
+  if ((sum >> 6) !== vals[L - 2] || (sum & 63) !== vals[L - 1]) return null;
   const bits = []; body.forEach(function (v) { for (let i = 5; i >= 0; i--) bits.push((v >> i) & 1); });
   let p = 0; function get(n) { let v = 0; for (let i = 0; i < n; i++) v = v * 2 + bits[p++]; return v; }
-  if (get(3) !== 1) return null;
+  const ver = get(3);
+  if (!((ver === 1 && L === 27) || (ver === 2 && L === 29))) return null;
   const len = get(3); let name = '';
   for (let i = 0; i < 6; i++) { const c = get(8); if (i < len) name += String.fromCharCode(c + 0x3040); }
   const sp = course.titles.special, bosses = bossIds(course), o = { name: name };
@@ -1200,6 +1208,11 @@ function pwDecode(course, text) {
   const tm = get(16); o.titles = sp.filter(function (_, i) { return tm & (1 << i); }).map(function (t) { return t.id; });
   const ti = get(5); o.title = ti && sp[ti - 1] ? sp[ti - 1].id : null;
   o.streak = get(3); o.maxCombo = get(7);
+  o.scrolls = []; o.color = 0; o.book = 0; o.charm = 0;
+  if (ver === 2) {
+    const sm = get(5); o.scrolls = (course.scrolls || []).slice(0, 5).filter(function (_, i) { return sm & (1 << i); }).map(function (s) { return s.id; });
+    o.color = get(3); if (!COLORS[o.color]) o.color = 0; o.book = get(2); o.charm = get(2);
+  }
   return o;
 }
 
@@ -1294,8 +1307,8 @@ M.BASE_LEGEND = {
   '^': { tile: 'mountain', solid: true }, 'h': { tile: 'house', solid: true }
 };
 M.newState = function (c) {
-  return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0 },
-    flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
+  return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0, book: 0, charm: 0 },
+    scrolls: {}, color: 0, flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
     stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false };
 };
 
@@ -1331,7 +1344,16 @@ const THEMES = {
 const JEST = ['{n}は 三角じょうぎで 背中を かいている。', '{n}は コンパスで きれいな円を かいて 満足した。', '{n}は 「サイン、コサイン、しんこきゅう〜」と 歌っている。',
   '{n}は 電卓を さがしている。……ない。', '{n}は ノートのすみに パラパラまんがを かいた。'];
 const RANDOM_NAMES = ['ソラ', 'ミナト', 'ハル', 'ユズ', 'カナタ', 'リコ', 'アオイ', 'つむぎ', 'れん', 'ひなた'];
-const ITEMS = { herb: { name: 'やくそう', price: 10, desc: 'HPを 最大の半分 回復' }, bell: { name: 'もどりの鈴', price: 25, desc: 'ダンジョンから 町へ もどる' } };
+/* 道具。battle: true は 戦闘中だけ使え、1回の戦闘で 1つまで(ボスの「怒りの波動」には 効かない) */
+const ITEMS = { herb: { name: 'やくそう', price: 10, desc: 'HPを 最大の半分 回復' }, bell: { name: 'もどりの鈴', price: 25, desc: 'ダンジョンから 町へ もどる' },
+  book: { name: 'ひらめきの書', price: 60, battle: true, desc: '戦闘中に ひらめき(ヒント)が 1回 ふえる' },
+  charm: { name: 'まもりの札', price: 80, battle: true, desc: '次に まちがえたときの 反撃を 半分にする' } };
+/* ゴールドの使い道(2026年11月): にがて特訓・公式の巻物(コースの scrolls)・服の色 */
+const SHOP_RULES = { trainPrice: function (lv) { return 20 + 3 * lv; }, trainTypes: 5, trainHp: 2.2, colorPrice: 200 };
+/* 服の色(主人公の服 = パレットの 1 番を 入れかえる)。0 は 職業の もとの色。並び順は 記録のことばに 入るので 足すときは 末尾に */
+const COLORS = [{ name: 'もとの色', c: null }, { name: 'あか', c: 'R' }, { name: 'みどり', c: 'l' }, { name: 'ピンク', c: 'P' }, { name: 'きいろ', c: 'Y' }, { name: 'みずいろ', c: 'C' }, { name: 'くろ', c: 'K' }, { name: 'しろ', c: 'W' }];
+/* 特訓の まと(にがて特訓の 相手)。わら人形ではなく、的(まと)の形 */
+const TRAIN_SPRITE = { mirror: true, rows: ['........', '.....RRR', '...RRWWW', '..RWWRRR', '.RWRRWWW', '.RWRWWRR', 'RWRWRRYY', 'RWRWRYKK', 'RWRWRYKK', 'RWRWRRYY', '.RWRWWRR', '.RWRRWWW', '..RWWRRR', '...RRNNN', '.....NNn', '....nnnn'] };
 
 M.start = function (courseId, mount, host) {
   const course = M.courses[courseId];
@@ -1443,9 +1465,10 @@ M.start = function (courseId, mount, host) {
     if (sp.width === 8) { g.drawImage(sp, 0, 0); g.drawImage(sp, 8, 0); g.drawImage(sp, 0, 8); g.drawImage(sp, 8, 8); } else g.drawImage(sp, 0, 0);
     return (cache[key] = c);
   }
-  function heroCanvas(jobId, gender) {
-    const key = 'h:' + jobId + gender; if (cache[key]) return cache[key];
-    return (cache[key] = makeSprite({ rows: heroRows(jobId, gender) }, heroPal(jobId, gender)));
+  function heroCanvas(jobId, gender, color) {
+    const cc = color && COLORS[color] ? COLORS[color].c : null, key = 'h:' + jobId + gender + ':' + (cc || ''); if (cache[key]) return cache[key];
+    const pal = heroPal(jobId, gender); if (cc) pal[1] = cc;           // 服の色(パレットの 1 番)を 入れかえる
+    return (cache[key] = makeSprite({ rows: heroRows(jobId, gender) }, pal));
   }
   function npcCanvas(npc) {
     const key = 'n:' + JSON.stringify(npc); if (cache[key]) return cache[key];
@@ -1453,7 +1476,7 @@ M.start = function (courseId, mount, host) {
   }
   function enemyCanvas(E, phase2) {
     const sw = phase2 && E.phase2 ? E.phase2.swap : E.swap, key = 'e:' + E.sprite + JSON.stringify(sw || 0); if (cache[key]) return cache[key];
-    return (cache[key] = makeSprite(course.sprites[E.sprite], sw));
+    return (cache[key] = makeSprite(E.sprite === '#train' ? TRAIN_SPRITE : course.sprites[E.sprite], sw));      // #train は にがて特訓の まと(エンジンの絵)
   }
 
   /* ---------- セーブ ---------- */
@@ -1464,7 +1487,8 @@ M.start = function (courseId, mount, host) {
       if (!d || !d.v) return null;
       const base = M.newState({ name: d.name || 'ゆうしゃ', gender: d.gender, job: d.job || 'hero' });   // 版が上がって項目が増えても消えないよう補う
       const st = Object.assign(base, d);
-      st.stats = Object.assign(base.stats, d.stats || {}); st.items = Object.assign({ herb: 0, bell: 0 }, d.items || {});
+      st.stats = Object.assign(base.stats, d.stats || {}); st.items = Object.assign({ herb: 0, bell: 0, book: 0, charm: 0 }, d.items || {});
+      st.scrolls = d.scrolls && typeof d.scrolls === 'object' ? d.scrolls : {}; st.color = Number.isInteger(d.color) && COLORS[d.color] ? d.color : 0;
       st.v = 1; return st;
     } catch (e) { return null; }
   }
@@ -1857,7 +1881,7 @@ M.start = function (courseId, mount, host) {
       });
     }
     const bob = P.moving && P.t > 0.5 ? 1 : 0;
-    ctx.drawImage(heroCanvas(S.job, S.gender), Math.round(P.px) - camx, Math.round(P.py) - camy - 2 - bob);
+    ctx.drawImage(heroCanvas(S.job, S.gender, S.color), Math.round(P.px) - camx, Math.round(P.py) - camy - 2 - bob);
   }
 
   /* ---------- 町の施設・メニュー ---------- */
@@ -1873,17 +1897,76 @@ M.start = function (courseId, mount, host) {
     }
     showMsg('');
   }
+  /* 道具屋: 道具・にがて特訓・公式の巻物(コースに scrolls が あるとき)・服の色 */
   async function shop() {
     for (;;) {
+      const tp = SHOP_RULES.trainPrice(S.lv), sc = course.scrolls || [];
+      const menu = ['道具を 買う', 'にがて特訓(' + tp + 'G)'].concat(sc.length ? ['公式の巻物'] : [], ['服の色を かえる', 'やめる']);
+      const c = await choose(menu, { cols: 2, prompt: '道具屋「いらっしゃい。なにに するかい?」 所持金 ' + S.gold + 'G\nにがて特訓:今まで まちがえた問題だけで 特訓できる' });
+      const pick = menu[c];
+      if (c < 0 || pick === 'やめる') break;
+      if (pick === '道具を 買う') await buyItems();
+      else if (pick === '公式の巻物') await buyScroll();
+      else if (pick === '服の色を かえる') await buyColor();
+      else if (await training(tp) === 'done') break;
+    }
+    showMsg('');
+  }
+  async function buyItems() {
+    for (;;) {
       const ids = Object.keys(ITEMS);
-      const c = await choose(ids.map(function (id) { return ITEMS[id].name + ' ' + ITEMS[id].price + 'G(もっている数 ' + S.items[id] + ')'; }).concat(['やめる']),
-        { prompt: '道具屋「なにを 買うかい?」 所持金 ' + S.gold + 'G\nやくそう:HPを 半分回復 / もどりの鈴:ダンジョンから 町へ' });
-      if (c < 0 || c >= ids.length) break;
+      const c = await choose(ids.map(function (id) { return ITEMS[id].name + ' ' + ITEMS[id].price + 'G(' + S.items[id] + ')'; }).concat(['もどる']),
+        { cols: 2, prompt: '所持金 ' + S.gold + 'G\n' + ids.map(function (id) { return ITEMS[id].name + ':' + ITEMS[id].desc; }).join('\n') });
+      if (c < 0 || c >= ids.length) return;
       const it = ITEMS[ids[c]];
       if (S.gold < it.price) { await say('道具屋「お金が 足りないようだね」'); continue; }
       S.gold -= it.price; S.items[ids[c]]++; sfx('chest'); hud(); save();
     }
-    showMsg('');
+  }
+  async function buyScroll() {
+    const sc = course.scrolls || [];
+    for (;;) {
+      const c = await choose(sc.map(function (s) { return s.name + (S.scrolls[s.id] ? '(持っている)' : ' ' + s.price + 'G'); }).concat(['もどる']),
+        { prompt: '道具屋「公式の巻物は、メニューの『どうぐ』から いつでも 読めるよ」 所持金 ' + S.gold + 'G' });
+      if (c < 0 || c >= sc.length) return;
+      const s = sc[c];
+      if (S.scrolls[s.id]) { await readScroll(s); continue; }
+      if (S.gold < s.price) { await say('道具屋「お金が 足りないようだね」'); continue; }
+      S.gold -= s.price; S.scrolls[s.id] = 1; sfx('chest'); hud(); save();
+      await say(s.name + 'を 手に入れた!\n(メニューの「どうぐ」→「公式の巻物」で 読める)');
+    }
+  }
+  async function buyColor() {
+    const p = SHOP_RULES.colorPrice;
+    const c = await choose(COLORS.map(function (o, i) { return o.name + (i === S.color ? '(いま)' : i === 0 ? '(無料)' : ' ' + p + 'G'); }).concat(['もどる']), { cols: 2, prompt: '道具屋「服を そめて あげよう。強さは 変わらないよ」 所持金 ' + S.gold + 'G' });
+    if (c < 0 || c >= COLORS.length || c === S.color) return;
+    if (c > 0 && S.gold < p) { await say('道具屋「お金が 足りないようだね」'); return; }
+    if (c > 0) S.gold -= p;
+    S.color = c; sfx('heal'); hud(); save();
+    await say('服の色が「' + COLORS[c].name + '」に なった!');
+  }
+  /* にがて特訓: まちがえた回数の多い型(と 最近まちがえた型)だけで「特訓の まと」と戦う。反撃なし・ゴールドなし */
+  function weakTypes() {
+    const sc = {};
+    Object.keys(S.stats.types || {}).forEach(function (t) { const v = S.stats.types[t]; if (course.types[t] && v && v[1] > 0) sc[t] = v[1] * 2 - v[0] * 0.5; });
+    (S.review || []).forEach(function (t) { if (course.types[t]) sc[t] = (sc[t] || 0) + 3; });
+    return Object.keys(sc).filter(function (t) { return sc[t] > 0; }).sort(function (a, b) { return sc[b] - sc[a]; }).slice(0, SHOP_RULES.trainTypes);
+  }
+  async function training(price) {
+    const ts = weakTypes();
+    if (!ts.length) { await say('道具屋「まだ まちがえた問題が ないようだね。冒険で まちがえた問題が、ここで 特訓できるよ」'); return null; }
+    if (S.gold < price) { await say('道具屋「お金が 足りないようだね」'); return null; }
+    if (await choose(['特訓する', 'やめる'], { cols: 2, prompt: '道具屋「にがての 問題 ' + ts.length + ' 種類で 特訓しよう。まちがえても 反撃は ないよ。' + price + 'ゴールドだ」' }) !== 0) return null;
+    S.gold -= price; hud(); save();
+    await battle('#train', { name: '特訓の まと', sprite: '#train', level: S.lv, hp: SHOP_RULES.trainHp, atk: 1, xp: rules.xpOf({ level: S.lv, hp: 1 }), training: true, types: ts });
+    return 'done';
+  }
+  /* 公式の巻物を 読む(コースの scrolls: { id, name, price, lines }) */
+  function readScroll(s) {
+    return new Promise(function (res) {
+      ov('<div class="crt"><h2>' + escH(s.name) + '</h2><div class="scroll">' + s.lines.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div><button id="clb" class="big">とじる</button></div>');
+      ovEl.onclick = function (e) { if (e.target.id === 'clb') { ovClose(); res(); } };
+    });
   }
   async function church() {
     const c = await choose(['きろくする(セーブ)', '記録のことばを きく', 'やめる'], { prompt: '教会「ここまでの 旅を 記録しますか?」' });
@@ -1893,7 +1976,26 @@ M.start = function (courseId, mount, host) {
   }
   function useHerb() { const mh = maxHp(), heal = Math.min(mh - S.hp, Math.ceil(mh / 2)); S.items.herb--; S.hp += heal; sfx('heal'); hud(); return heal; }
   async function itemMenu(inBattle) {
-    const c = await choose(['やくそう ×' + S.items.herb, 'もどりの鈴 ×' + S.items.bell, 'やめる'], { prompt: 'どの道具を 使う?' });
+    const owned = (course.scrolls || []).filter(function (s) { return S.scrolls[s.id]; });
+    const c = await choose(['やくそう ×' + S.items.herb, 'もどりの鈴 ×' + S.items.bell, 'ひらめきの書 ×' + S.items.book, 'まもりの札 ×' + S.items.charm].concat(!inBattle && owned.length ? ['公式の巻物'] : [], ['やめる']), { cols: 2, prompt: 'どの道具を 使う?' });
+    if (c === 2 || c === 3) {           // 戦闘で使う道具(1回の戦闘で 1つまで)
+      const id = c === 2 ? 'book' : 'charm', it = ITEMS[id];
+      if (S.items[id] <= 0) await say(it.name + 'を 持っていない!');
+      else if (!inBattle || !bt) await say('戦いの中で 使う道具だ。');
+      else if (bt['used_' + id]) await say('この戦いでは もう 使った!(1回の戦いで 1つまで)');
+      else {
+        S.items[id]--; bt['used_' + id] = true; sfx('chest');
+        if (id === 'book') { bt.hints++; await say(it.name + 'を 読んだ! ひらめきが 1回 ふえた。(のこり ' + bt.hints + ')'); }
+        else { bt.charm = true; await say(it.name + 'を かかげた! 次に まちがえたとき、反撃が 半分になる。'); }
+        save(); return id;
+      }
+      return null;
+    }
+    if (c === 4 && !inBattle && owned.length) {
+      const k = await choose(owned.map(function (s) { return s.name; }).concat(['もどる']), { prompt: 'どの巻物を 読む?' });
+      if (k >= 0 && k < owned.length) await readScroll(owned[k]);
+      return null;
+    }
     if (c === 0) {
       if (S.items.herb <= 0) await say('やくそうを 持っていない!');
       else if (S.hp >= maxHp()) await say('HPは 満タンだ。');
@@ -2215,8 +2317,8 @@ M.start = function (courseId, mount, host) {
     await say(bt.name + 'の こうげき! ' + S.name + 'は ' + dmg + 'の ダメージを うけた!');
     return S.hp <= 0;
   }
-  async function battle(eid) {
-    const E = course.enemies[eid], boss = !!E.boss;
+  async function battle(eid, Eo) {
+    const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
       spr: enemyCanvas(E), blink: 0, gone: false, bg: cur.bg, lastType: null };
     S.stats.battles++;
@@ -2234,7 +2336,7 @@ M.start = function (courseId, mount, host) {
       if (job().jest && Math.random() < 0.18) await say(JEST[Math.floor(Math.random() * JEST.length)].replace('{n}', S.name));
       let acted = false;
       while (!acted && !result) {
-        const c = await choose(['とく', 'ひらめき(のこり' + bt.hints + ')', 'どうぐ', 'にげる'], { cols: 2, cancel: false, html: qHTML(q, '') });
+        const c = await choose(['とく', 'ひらめき(のこり' + bt.hints + ')', 'どうぐ', E.training ? '特訓を やめる' : 'にげる'], { cols: 2, cancel: false, html: qHTML(q, '') });
         if (c === 0) {
           const r = await askAnswer(q, bt);
           if (!r) continue;
@@ -2260,7 +2362,11 @@ M.start = function (courseId, mount, host) {
             sfx('ng'); hud();
             await say('ざんねん、不正解……。' + (mk ? '\n💡 ' + mk.msg : ''));
             await showExplain(q);
-            if (await enemyAttack(1)) { result = 'lose'; break; }
+            if (E.training) await say('まとは びくとも しない。解説を 見直して、もう一度!');      // 特訓では 反撃しない
+            else {
+              const half = !!bt.charm; if (half) { bt.charm = false; await say('まもりの札が 光った! 反撃が 半分に なる。'); }
+              if (await enemyAttack(half ? 0.5 : 1)) { result = 'lose'; break; }
+            }
           }
           if (boss && bt.turn % 3 === 0) {
             await say(bt.name + 'は 力を ためている……怒りの波動!');
@@ -2272,7 +2378,8 @@ M.start = function (courseId, mount, host) {
           else { bt.hints--; q.hintShown = true; sfx('chest'); await say('💡 ひらめいた!\n' + q.hint); }
         } else if (c === 2) { await itemMenu(true); }
         else if (c === 3) {
-          if (boss) await say('ボスからは にげられない!');
+          if (E.training) { await say('特訓を おわりにした。'); result = 'flee'; }
+          else if (boss) await say('ボスからは にげられない!');
           else if (Math.random() < 0.7) { sfx('flee'); await say(S.name + 'は にげだした!'); result = 'flee'; }
           else { await say('にげ道を ふさがれた!'); acted = true; if (await enemyAttack(1)) result = 'lose'; }
         }
@@ -2286,7 +2393,7 @@ M.start = function (courseId, mount, host) {
   async function winBattle(E, eid) {
     bt.gone = true; playBgm(null); sfx('win');
     await say(bt.name + 'を たおした!');
-    const xp = Math.round(rules.xpOf(E) * (job().xp || 1)), gold = Math.round(rules.goldOf(E) * (job().gold || 1));
+    const xp = Math.round(rules.xpOf(E) * (job().xp || 1)), gold = E.training ? 0 : Math.round(rules.goldOf(E) * (job().gold || 1));      // 特訓は ゴールドなし
     S.gold += gold; const cap = rules.levelCap(course, S.flags);
     if (S.lv < cap) S.xp += xp;
     await say(xp + 'の 経験値と ' + gold + 'ゴールドを 手に入れた!');
@@ -2386,7 +2493,7 @@ M.start = function (courseId, mount, host) {
           }).join('') + '</div><div class="lab">特別称号(タップで 名前の横に 付ける)</div><div class="tlist">' +
           (S.titles.length ? S.titles.map(function (id) { return '<button data-t="' + id + '" class="' + (S.title === id ? 'sel' : '') + '">' + escH(titleName(id)) + '</button>'; }).join('') : '<span class="note">まだ ありません。ボスを たおすと 手に入ります。</span>') +
           '</div><div class="cfoot">' + escH(course.title) + '</div><button id="clb" class="big">とじる</button></div>');
-        drawTo($('scv'), heroCanvas(S.job, S.gender));
+        drawTo($('scv'), heroCanvas(S.job, S.gender, S.color));
         Array.from(ovEl.querySelectorAll('canvas[data-b]')).forEach(function (c) { drawTo(c, enemyCanvas(course.enemies[c.getAttribute('data-b')])); });
       }
       render();
@@ -2400,13 +2507,13 @@ M.start = function (courseId, mount, host) {
   function passwordShow() {
     return new Promise(function (res) {
       const pw = pwEncode(course, S), g = pw.match(/.{1,5}/g).join(' ');
-      ov('<div class="crt"><h2>記録のことば</h2><p class="note">ノートに 書き写しておくと、機種変更や 別の端末でも つづきから 遊べます。(レベル・ゴールド・たおしたボス・称号を 記録。場所は 町から)</p><div class="pw">' + g + '</div><button id="clb" class="big">とじる</button></div>');
+      ov('<div class="crt"><h2>記録のことば</h2><p class="note">ノートに 書き写しておくと、機種変更や 別の端末でも つづきから 遊べます。(レベル・ゴールド・たおしたボス・称号・公式の巻物・服の色を 記録。場所は 町から)</p><div class="pw">' + g + '</div><button id="clb" class="big">とじる</button></div>');
       ovEl.onclick = function (e) { if (e.target.id === 'clb') { ovClose(); res(); } };
     });
   }
   function passwordInput() {
     return new Promise(function (res) {
-      ov('<div class="crt"><h2>記録のことばを いれる</h2><p class="note">ひらがな 27文字を 入力してください(空白は あっても なくても よい)。</p><textarea id="pwi" rows="4"></textarea><div class="err" id="er"></div><div class="row"><button id="okb" class="big">けってい</button><button id="ccb" class="big sub">もどる</button></div></div>');
+      ov('<div class="crt"><h2>記録のことばを いれる</h2><p class="note">ひらがな 27文字(公式の巻物などを 持っているときは 29文字)を 入力してください(空白は あっても なくても よい)。</p><textarea id="pwi" rows="4"></textarea><div class="err" id="er"></div><div class="row"><button id="okb" class="big">けってい</button><button id="ccb" class="big sub">もどる</button></div></div>');
       ovEl.onclick = function (e) {
         if (e.target.id === 'ccb') { ovClose(); return res(null); }
         if (e.target.id !== 'okb') return;
@@ -2415,6 +2522,7 @@ M.start = function (courseId, mount, host) {
         const st = M.newState({ name: o.name, gender: o.gender, job: o.job });
         st.lv = Math.min(o.lv, 40); st.xp = o.xp; st.gold = o.gold; st.items.herb = o.herb; st.items.bell = o.bell; st.titles = o.titles; st.title = o.title;
         o.bosses.forEach(function (id) { st.flags['boss:' + id] = 1; });
+        o.scrolls.forEach(function (id) { st.scrolls[id] = 1; }); st.color = o.color; st.items.book = o.book; st.items.charm = o.charm;
         st.days.streak = o.streak; st.stats.maxCombo = o.maxCombo; st.hp = rules.maxHp(st.lv, st.job);
         ovClose(); res(st);
       };
@@ -2447,7 +2555,9 @@ M.start = function (courseId, mount, host) {
     S = M.newState({ name: 'ソラ', gender: params.get('g') === '1' ? 1 : 0, job: params.get('job') || 'hero' });
     S.lv = parseInt(params.get('lv') || '5', 10); S.hp = maxHp(); S.gold = 123; S.days.streak = 3; S.pos = Object.assign({}, course.start);
     mode = 'map'; setStage('map'); loadMap(); hud(); setPad(params.get('pad') === '1');
+    if (params.get('rich') === '1') { S.gold = 9999; S.items.book = 2; S.items.charm = 2; S.stats.types = { [Object.keys(course.types)[0]]: [1, 3] }; hud(); }     // 買い物・道具・特訓の 確認用
     if (a[0] === 'tap') { tapTile(parseInt(a[1], 10), parseInt(a[2], 10)); }
+    else if (a[0] === 'shop') { busy = true; await shop(); busy = false; }
     else if (a[0] === 'sprites') {
       const list = [];
       JOBS.forEach(function (j) { list.push(heroCanvas(j.id, 0)); list.push(heroCanvas(j.id, 1)); });
@@ -2620,6 +2730,14 @@ M.start = function (courseId, mount, host) {
           log.push('ボス部屋 isBoss=' + cur.isBoss + ' 奥のマス=' + (cur.cell(6, 1).k || 'かべ'));
           await openChest();
         }
+        /* にがて特訓: まちがえた型で「特訓の まと」と戦う。反撃なし・ゴールドなし */
+        S.stats.types = {}; Object.keys(course.types).slice(0, 3).forEach(function (t) { S.stats.types[t] = [0, 2]; });
+        const wt = weakTypes(), g0 = S.gold, h0 = S.hp, x0 = S.xp + S.lv * 1000;
+        wrongMode = 2; const tr = await battle('#train', { name: '特訓の まと', sprite: '#train', level: S.lv, hp: SHOP_RULES.trainHp, atk: 1, xp: rules.xpOf({ level: S.lv, hp: 1 }), training: true, types: wt });
+        log.push('にがて特訓(' + wt.join(',') + ')正解と不正解を まぜる → ' + tr + ' / ゴールド ' + g0 + '→' + S.gold + '(変わらない=' + (g0 === S.gold) + ') HP ' + h0 + '→' + S.hp + '(へらない=' + (S.hp >= h0) + ') 経験値ふえた=' + (S.xp + S.lv * 1000 > x0 || S.lv >= rules.levelCap(course, S.flags)));
+        S.scrolls = {}; (course.scrolls || []).forEach(function (s, i) { if (i % 2 === 0) S.scrolls[s.id] = 1; }); S.color = 3; S.items.book = 2; S.items.charm = 1;
+        const pw2 = pwEncode(course, S), o2 = pwDecode(course, pw2);
+        log.push('記録のことば(巻物・服の色・道具つき)' + pw2.length + '文字 → 巻物 ' + (o2 && o2.scrolls.join(',')) + ' 服の色 ' + (o2 && o2.color) + ' 書 ' + (o2 && o2.book) + ' 札 ' + (o2 && o2.charm));
         await inn(); await church(); log.push('宿屋・教会 OK hp=' + S.hp);
         const st = pwDecode(course, pwEncode(course, S)); log.push('記録のことば → ' + (st && st.name + ' Lv' + st.lv));
         log.push('review=' + S.review.join(',') + ' / 完了');
