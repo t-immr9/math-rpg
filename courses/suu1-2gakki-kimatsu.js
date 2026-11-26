@@ -1565,6 +1565,16 @@ M.registerCourse({
   id: 'suu1-2gakki-kimatsu',
   /* 育成ゲーム(pet.js)用: 草原の型が どの単元(ダンジョン)の 基本問題か。RPG では 使わない */
   pet: { basic: { 'eq-factor': 'cave', 'disc': 'cave', 'axis-pts': 'cave', 'ineq-fact': 'tower', 'ineq-sq': 'tower', 'freq-basic': 'forest', 'rep-val': 'forest', 'range-iqr': 'chirabari', 'deviation': 'chirabari', 'r-range': 'chirabari' } },
+  /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
+  scrolls: [
+    { id: 'cave', name: '解の公式の巻物', price: 300, lines: ['ax^2 + bx + c = 0 の解は x = {-b ± √{b^2 - 4ac}/2a}', "b = 2b' のときは x = {-b' ± √{b'^2 - ac}/a}", '判別式 D = b^2 - 4ac',
+      'D > 0 ⇔ 異なる 2つの実数解(グラフは x軸と 2点で交わる)', 'D = 0 ⇔ 重解(x軸に接する)、D < 0 ⇔ 実数解なし(共有点なし)'] },
+    { id: 'forest', name: '代表値の巻物', price: 300, lines: ['平均値 x̄ = {x_1 + x_2 + … + x_n/n}', '度数分布表の平均値 = {(階級値 × 度数)の合計/度数の合計}',
+      '中央値:小さい順に並べた まん中の値(偶数個なら まん中 2つの平均)', '最頻値:度数が いちばん多い 階級の 階級値'] },
+    { id: 'tower', name: '2次不等式の巻物', price: 300, lines: ['a > 0、α < β のとき', 'a(x - α)(x - β) > 0 ⇔ x < α, β < x', 'a(x - α)(x - β) < 0 ⇔ α < x < β',
+      'D < 0 のとき ax^2 + bx + c > 0 は すべての実数、ax^2 + bx + c < 0 は 解なし', 'すべての実数で ax^2 + bx + c > 0 ⇔ a > 0 かつ D < 0'] },
+    { id: 'chirabari', name: '散らばりの巻物', price: 300, lines: ['四分位範囲 = Q_3 - Q_1、四分位偏差 = {Q_3 - Q_1/2}', '外れ値:Q_1 - 1.5(Q_3 - Q_1) 以下、または Q_3 + 1.5(Q_3 - Q_1) 以上',
+      '分散 s^2 = {(x_1 - x̄)^2 + … + (x_n - x̄)^2/n} = (x^2 の平均) - (x̄)^2', '標準偏差 s = √{分散}', '相関係数 r = {偏差の積の和/√{(x の偏差の2乗の和) × (y の偏差の2乗の和)}}'] }],
   title: '数学I 2学期期末クエスト',
   subtitle: '2次方程式・2次不等式・データの分析',
   start: { map: 'town', x: 7, y: 9 },

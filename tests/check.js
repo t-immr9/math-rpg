@@ -759,6 +759,16 @@ ids.forEach(function (cid) {
   })();
 
   section('コースのデータ');
+  /* 公式の巻物(なくてもよい)。記録のことばに 入るのは 5つまで */
+  if (C.scrolls !== undefined) {
+    ok(Array.isArray(C.scrolls) && C.scrolls.length >= 1 && C.scrolls.length <= 5, '公式の巻物は 1〜5 個');
+    ok(new Set(C.scrolls.map(s => s.id)).size === C.scrolls.length, '公式の巻物の id が 重ならない');
+    C.scrolls.forEach(s => {
+      ok(typeof s.id === 'string' && s.id && typeof s.name === 'string' && s.name && Number.isInteger(s.price) && s.price > 0, '巻物 ' + s.id + ': id・name・price がある');
+      ok(Array.isArray(s.lines) && s.lines.length >= 1, '巻物 ' + s.id + ': lines がある');
+      (s.lines || []).forEach((l, k) => renderOk('巻物 ' + s.id + ' の ' + (k + 1) + ' 行目', l));
+    });
+  }
   const legendOf = m => Object.assign({}, M.BASE_LEGEND, C.legend || {}, m.legend || {});
   const tileOk = name => !!(M.art.TILES[name] || (C.tiles && C.tiles[name]));
   const entrances = {};
@@ -898,12 +908,17 @@ ids.forEach(function (cid) {
     M.bossIds(C).forEach(b => { if (r.chance(0.5)) st.flags['boss:' + b] = 1; });
     st.titles = C.titles.special.filter(() => r.chance(0.5)).map(t => t.id); st.title = st.titles[0] || null;
     st.days.streak = r.int(0, 7); st.stats.maxCombo = r.int(0, 127);
+    /* 版 2: 公式の巻物・服の色・ひらめきの書・まもりの札(半分の回だけ 持たせる) */
+    const extra = i % 2 === 1;
+    if (extra) { (C.scrolls || []).forEach(s => { if (r.chance(0.5)) st.scrolls[s.id] = 1; }); st.color = r.int(0, 7); st.items.book = r.int(0, 3); st.items.charm = r.int(0, 3); }
+    const hasEx = Object.keys(st.scrolls).length > 0 || st.color > 0 || st.items.book > 0 || st.items.charm > 0;
     const pw = M.password.encode(C, st), o = M.password.decode(C, pw);
-    ok(pw.length === 27, '記録のことばは 27文字');
+    ok(pw.length === (hasEx ? 29 : 27), '記録のことばは 27文字(巻物などを 持つときは 29文字)');
+    ok(o && JSON.stringify(o.scrolls) === JSON.stringify((C.scrolls || []).filter(s => st.scrolls[s.id]).map(s => s.id)) && o.color === st.color && o.book === st.items.book && o.charm === st.items.charm, '記録のことばで 巻物・服の色・道具も 元にもどる #' + i);
     ok(o && o.name === st.name && o.gender === st.gender && o.job === st.job && o.lv === st.lv && o.xp === st.xp && o.gold === st.gold && o.herb === st.items.herb && o.bell === st.items.bell &&
       JSON.stringify(o.titles) === JSON.stringify(st.titles) && o.title === st.title && o.streak === st.days.streak && o.maxCombo === st.stats.maxCombo &&
       JSON.stringify(o.bosses) === JSON.stringify(M.bossIds(C).filter(b => st.flags['boss:' + b])), '記録のことばで 元にもどる #' + i);
-    const ch = Array.from(pw), k = r.int(0, 26); ch[k] = M.password.alphabet[(M.password.alphabet.indexOf(ch[k]) + 1 + r.int(0, 62)) % 64];
+    const ch = Array.from(pw), k = r.int(0, pw.length - 1); ch[k] = M.password.alphabet[(M.password.alphabet.indexOf(ch[k]) + 1 + r.int(0, 62)) % 64];
     if (i < 100) ok(M.password.decode(C, ch.join('')) === null || i < 0, '1文字 ちがうと 受けつけない #' + i);
   }
 });
