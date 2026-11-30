@@ -1137,7 +1137,9 @@ const P = require('../pet.js');
       if (!ok(!!back && core(back) === core(S), cid + ': 記録のことばで 元にもどる #' + i)) continue;
       ok(units.every(u => (back.units[u.id] === false) === (S.units[u.id] === false)), cid + ': えらんだ単元も 引きつぐ #' + i);
       ok(back.pets.every((p, j) => P.stageOf(p) === P.stageOf(S.pets[j])), cid + ': 段階は そのまま #' + i);
-      if (i < 60) { const k = r.int(0, chars.length - 1), ch = chars.slice(); ch[k] = M.password.alphabet[(M.password.alphabet.indexOf(ch[k]) + 1 + r.int(0, 62)) % 64]; ok(P.password.decode(C, ch.join(''), day(0)) === null, cid + ': 1文字 ちがうと 受けつけない #' + i); ok(P.password.decode(other, pw, day(0)) === null, 'ほかのコースの ことばは 受けつけない'); }
+      if (i < 60) { const k = r.int(0, chars.length - 1), ch = chars.slice(); ch[k] = M.password.alphabet[(M.password.alphabet.indexOf(ch[k]) + 1 + r.int(0, 62)) % 64]; ok(P.password.decode(C, ch.join(''), day(0)) === null, cid + ': 1文字 ちがうと 受けつけない #' + i);
+        // ほかのコースの ことばは 受けつけない(ただし pet.from で 引き継ぐ 前のコースの ことばは 受けつける。下の「前のコースからの引き継ぎ」で 調べる)
+        if (P.petFrom(other) !== cid) ok(P.password.decode(other, pw, day(0)) === null, 'ほかのコースの ことばは 受けつけない'); }
       // セーブ: 保存 → 読み直しで 同じ。項目が 欠けた古い記録・新しい版の記録でも、なかま・成長・コインは 消えない
       const json = JSON.stringify(S), again = P.restore(json, cid);
       ok(!!again && core(again) === core(S) && again.days.streak === S.days.streak && again.days.best === S.days.best && JSON.stringify(again.stats) === JSON.stringify(S.stats) && again.sound === S.sound && again.figChoice === S.figChoice && again.room.placed.length === S.room.placed.length, cid + ': 保存 → 読み直しで 同じ #' + i);
@@ -1167,6 +1169,80 @@ const P = require('../pet.js');
     });
     const bad = { removeItem: () => { throw new Error('x'); } };
     ok(tryDo('消せない端末でも 止まらない', () => P.wipeSave(bad, 'a')).length === 3, '消せない端末でも 止まらない');
+  })();
+  section('育成ゲーム: 前のコースからの引き継ぎ(pet.from)');
+  (function () {
+    const mem = function () { const d = {}; return { d: d, getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: k => { delete d[k]; } }; };
+    const ids = Object.keys(M.courses), withFrom = ids.filter(id => P.petFrom(M.courses[id]));
+    ok(withFrom.length >= 1, '引き継ぎ(pet.from)を 使うコースが ある(' + withFrom.join(', ') + ')');
+    ids.forEach(function (cid) {
+      const C = M.courses[cid], f = C.pet && C.pet.from;
+      if (f !== undefined) ok(typeof f === 'string' && !!M.courses[f] && f !== cid && P.units(M.courses[f]).length === 4 && P.units(C).length === 4, cid + ': pet.from は 実在する ほかのコース(どちらも 単元 4つ)');
+      if (!P.petFrom(C)) { const st = mem(); ids.forEach(id => st.setItem('mathpet:' + id, JSON.stringify(randomState(mainCourses[0], U.makeRng(3))))); const n = Object.keys(st.d).length;
+        ok(P.migrateSave(st, C, day(0)) === null && Object.keys(st.d).length === n, cid + ': pet.from の ないコースは 引き継がない・何も 書かない'); }
+    });
+    // 引き継がれる 項目の 中身(なかま・成長・コイン・品物・部屋・ずかん・称号・日数・今日のごはん・設定・合計)
+    const kept = S => JSON.stringify([core(S), S.days, S.today, S.rewards, S.owned, S.room, S.zukan, S.titles, S.title, S.sound, S.figChoice, S.seen, S.stats.correct, S.stats.wrong, S.stats.maxCombo,
+      S.pets.map(p => [p.gp, p.lg, p.legend, p.branch, p.born, p.acc])]);
+    withFrom.forEach(function (cid) {
+      const C = M.courses[cid], fid = P.petFrom(C), F = M.courses[fid], fu = P.units(F), units = P.units(C);
+      for (let i = 0; i < 120; i++) {
+        const r = U.makeRng(5000 + i), src = randomState(fid, r);
+        // 前のコースの コースごとの記録(単元ID・型ID)。cave・tower のように 名前が同じ単元の 正解数も 入れておく
+        src.stats.units = {}; fu.forEach(u => { src.stats.units[u.id] = [r.int(1, 99), r.int(0, 9)]; }); src.stats.units.cave = [77, 1]; src.stats.units.tower = [55, 2];
+        src.stats.mistakes = { 'tc-central': 3 }; src.review = [P.typeId(fu[0].basic[0]), P.typeId(fu[1].standard[0])]; src.combo = 4;
+        src.pets.forEach(p => { p.unitOk = {}; fu.forEach(u => { p.unitOk[u.id] = r.int(0, 30); }); p.unitOk.cave = 99; p.unitOk.tower = 88; });
+        src.today = { date: P.dayKey(day(0)), fed: r.int(0, P.MEAL), done: false, snack: r.int(0, 5) }; src.seen = { tip: 1 };
+        const st = mem(), oldJson = JSON.stringify(src);
+        st.setItem('mathpet:' + fid, oldJson); st.setItem('mathpet:' + fid + ':bak', oldJson); st.setItem('mathrpg:' + fid, 'rpg'); st.setItem('mathrpg:' + cid, 'rpg2');
+        const before = Object.keys(st.d).length, S = tryDo(cid + ': 引き継ぎ #' + i, () => P.migrateSave(st, C, day(0)));
+        if (!ok(!!S, cid + ': 前のコース(' + fid + ')の 記録を 引き継ぐ #' + i)) continue;
+        ok(kept(S) === kept(P.restore(oldJson, fid)), cid + ': なかま・成長・コイン・品物・部屋・ずかん・称号・日数・今日のごはん・設定は そのまま #' + i);
+        ok(S.course === cid && JSON.stringify(S.units) === '{}' && JSON.stringify(S.stats.types) === '{}' && JSON.stringify(S.stats.units) === '{}' && JSON.stringify(S.stats.mistakes) === '{}' && S.review.length === 0 && S.combo === 0 && S.pets.every(p => JSON.stringify(p.unitOk) === '{}'),
+          cid + ': コースごとの記録(単元・型・まちがい・復習・なかまの単元ごとの正解数)は 初期値 #' + i);
+        ok(!('cave' in S.stats.units) && !('tower' in S.stats.units) && S.pets.every(p => !('cave' in p.unitOk) && !('tower' in p.unitOk)), cid + ': 名前が同じ単元(cave・tower)の 正解数も 持ちこまない #' + i);
+        ok(S.from === fid && typeof S.movedAt === 'string' && st.getItem(P.movedKey(cid)) === fid + '|' + S.movedAt, cid + ': 引き継いだ印(from・movedAt と :moved)を 残す #' + i);
+        ok(st.getItem('mathpet:' + fid) === oldJson && st.getItem('mathpet:' + fid + ':bak') === oldJson && st.getItem('mathrpg:' + fid) === 'rpg' && st.getItem('mathrpg:' + cid) === 'rpg2', cid + ': 前のコースの記録・RPG の記録は 1文字も 変えない #' + i);
+        ok(Object.keys(st.d).length === before + 2 && st.getItem('mathpet:' + cid) === JSON.stringify(S), cid + ': 書くのは このコースの記録と 印の 2つだけ #' + i);
+        ok(JSON.stringify(P.restore(st.getItem('mathpet:' + cid), cid)) === JSON.stringify(S), cid + ': 引き継いだ記録を 読み直しても 同じ #' + i);
+        const snap = JSON.stringify(st.d);
+        ok(P.migrateSave(st, C, day(1)) === null && JSON.stringify(st.d) === snap, cid + ': 2回目は 引き継がない(二重にならない) #' + i);
+        const back = P.password.decode(C, P.password.encode(C, S), day(0)); ok(!!back && core(back) === core(S), cid + ': 引き継いだ記録の ことばで 元にもどる #' + i);
+        // 前のコースの ことばも 受けつける(同じ項目だけ 引き継ぐ)。逆(新しいコースの ことばを 前のコースで)は 受けつけない
+        const oldPw = P.password.encode(F, src), viaPw = P.password.decode(C, oldPw, day(0));
+        ok(!!viaPw && core(viaPw) === core(P.password.decode(F, oldPw, day(0))) && viaPw.course === cid && viaPw.from === fid && JSON.stringify(viaPw.units) === '{}' && JSON.stringify(viaPw.stats.units) === '{}' && viaPw.pets.every(p => JSON.stringify(p.unitOk) === '{}'),
+          cid + ': 前のコースの ことばも 受けつけ、同じ項目だけ 引き継ぐ #' + i);
+        ok(P.password.decode(F, P.password.encode(C, S), day(0)) === null, fid + ': 新しいコースの ことばは 前のコースでは 受けつけない #' + i);
+        // はじめから やり直したあとは 引き継がない(:moved の印は 消さない)
+        P.wipeSave(st, cid);
+        ok(st.getItem('mathpet:' + cid) === null && st.getItem(P.movedKey(cid)) !== null && P.migrateSave(st, C, day(2)) === null && st.getItem('mathpet:' + cid) === null, cid + ': はじめから やり直したあとは 引き継がない #' + i);
+      }
+      // 段階4に なる前の子の 姿は、新しいコースの 成績だけで 決まる(前のコースの cave・tower の正解数は 入らない)
+      const src = randomState(fid, U.makeRng(9)), young = P.newPet('animal', [0, 0, 0, 0, 0], 'まめ', day(0));
+      young.gp = P.GROW[3] - P.MEAL; young.unitOk = { cave: 999, tower: 999 }; src.pets = [young]; src.cur = 0; src.today = { date: null, fed: 0, done: false, snack: 0 };
+      const st = mem(); st.setItem('mathpet:' + fid, JSON.stringify(src));
+      const S = P.migrateSave(st, C, day(0)), last = units[units.length - 1];
+      feed(S, units, 1, last.id);
+      ok(P.stageOf(S.pets[0]) === 4 && S.pets[0].branch === units.length - 1 && JSON.stringify(S.pets[0].unitOk) === JSON.stringify({ [last.id]: P.MEAL }), cid + ': 段階4に なる前の子の 姿は 新しいコースの 成績だけで 決まる');
+      // 引き継がない場合: すでに このコースの記録がある / 前のコースの記録が こわれている(ひかえは使う)/ なかまが いない / 端末が 読み書きできない
+      const have = mem(), mine = JSON.stringify(randomState(cid, U.makeRng(11))); have.setItem('mathpet:' + cid, mine); have.setItem('mathpet:' + fid, JSON.stringify(src));
+      ok(P.migrateSave(have, C, day(0)) === null && have.getItem('mathpet:' + cid) === mine && have.getItem(P.movedKey(cid)) === null, cid + ': すでに このコースの記録が あれば 引き継がない(記録は そのまま)');
+      const bk = mem(); bk.setItem('mathpet:' + fid, '{こわれた'); bk.setItem('mathpet:' + fid + ':bak', JSON.stringify(src));
+      const viaBak = P.migrateSave(bk, C, day(0)); ok(!!viaBak && core(viaBak) === core(P.restore(JSON.stringify(src), fid)) && bk.getItem('mathpet:' + fid) === '{こわれた', cid + ': 前のコースの記録が こわれていれば ひかえ(:bak)から 引き継ぐ(こわれた記録も 消さない)');
+      ['', '{', 'null', '[]', '{"v":0}', 'こわれた', '{"v":1}', '{"v":1,"pets":"x"}', '{"v":1,"pets":[null,3]}'].forEach(function (raw) {
+        const b2 = mem(); b2.setItem('mathpet:' + fid, raw); b2.setItem('mathpet:' + fid + ':bak', raw);
+        const res = tryDo(cid + ': こわれた前の記録「' + raw + '」', () => P.migrateSave(b2, C, day(0)));
+        ok(res === null && Object.keys(b2.d).length === 2, cid + ': 前の記録が 読めない・なかまが いない「' + raw + '」なら 引き継がず、何も 書かない');
+      });
+      const empty = mem(); ok(P.migrateSave(empty, C, day(0)) === null && Object.keys(empty.d).length === 0, cid + ': 前のコースの記録が なければ 何もしない(キャラクター選びから)');
+      const thrower = { getItem: () => { throw new Error('x'); }, setItem: () => { throw new Error('x'); } };
+      ok(tryDo(cid + ': 読めない端末', () => P.migrateSave(thrower, C, day(0))) === null, cid + ': 読み書きできない端末でも 止まらない');
+      const noWrite = mem(); noWrite.setItem('mathpet:' + fid, JSON.stringify(src)); noWrite.setItem = () => { throw new Error('full'); };
+      const nw = tryDo(cid + ': 書けない端末', () => P.migrateSave(noWrite, C, day(0))); ok(!!nw && nw.pets.length === 1, cid + ': 書きこめない端末でも 引き継いだ なかまで 遊べる');
+    });
+    // ブラウザでの 読みこみ: 開発用表示(DEV)では 引き継がない。このコースの記録が ないときだけ 引き継ぐ
+    const psrc = fs.readFileSync(path.join(__dirname, '..', 'pet.js'), 'utf8'), ld = psrc.slice(psrc.indexOf('function load() {'), psrc.indexOf('function load() {') + 400);
+    ok(/function load\(\) \{\s*if \(DEV\) return null;/.test(ld) && ld.indexOf('migrateSave') > ld.indexOf('if (DEV) return null;') && /if \(!raw\) \{ const m = migrateSave/.test(ld), 'ブラウザ: 開発用表示では 引き継がない・このコースの記録が ないときだけ 引き継ぐ');
   })();
   ['', '{', 'null', '[]', '123', '{"v":0}', 'こわれた'].forEach(raw => ok(tryDo('こわれた記録「' + raw + '」', () => P.restore(raw, 'x')) === null, 'こわれた記録「' + raw + '」は 読まずに null(ひかえを使う)'));
   ['{"v":1}', '{"v":1,"pets":"x","days":5,"room":[1],"stats":null}', '{"v":1,"pets":[null,3,{"kind":"nai","look":"x","gp":"abc","acc":{"head":"f_bed"}},{"kind":"human","gp":-5,"branch":9,"legend":true}],"cur":77,"coins":-9,"today":{"fed":99}}'].forEach(function (raw) {
