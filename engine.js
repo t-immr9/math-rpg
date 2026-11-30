@@ -227,7 +227,16 @@ function parseMarkup(src) {
       if (c === '}') { if (inBrace) break; throw new Error('} が多すぎます: ' + s); }
       if (c === '/' && inBrace) break;
       if (c === '{') { i++; out.push(group()); continue; }
-      if (c === '^' || c === '_') { i++; out.push({ t: c === '^' ? 'sup' : 'sub', c: atom() }); continue; }
+      /* 下付きのすぐ後に上付きが続く ∫_{1}^{3} は、下端・上端を 縦に重ねる。lim_{h→0} は h→0 を lim の 下に 出す
+         (数学II 微分法と積分法。2026-11-30 に足した。この2つの書き方の ときだけ 働き、ほかの 下付き・上付きは 今までどおり) */
+      if (c === '_') {
+        i++; const b = atom();
+        if (s[i] === '^') { i++; out.push({ t: 'subsup', b: b, p: atom() }); continue; }
+        const last = out[out.length - 1];
+        if (last && last.t === 'text' && /lim$/.test(last.v)) { last.v = last.v.slice(0, -3); if (!last.v) out.pop(); out.push({ t: 'lim', c: b }); continue; }
+        out.push({ t: 'sub', c: b }); continue;
+      }
+      if (c === '^') { i++; out.push({ t: 'sup', c: atom() }); continue; }
       if (c === '√') { i++; root(out, null); continue; }
       if (c === '[') {
         const m = /^\[([^\]\[{}]{1,3})\]√/.exec(s.slice(i));
@@ -253,6 +262,8 @@ function nodesHTML(nodes, ctx) {
       case 'frac': return '<span class="mf"><span class="mn">' + nodesHTML(n.n, ctx) + '</span><span class="md">' + nodesHTML(n.d, ctx) + '</span></span>';
       case 'sup': return '<sup>' + nodesHTML(n.c, ctx) + '</sup>';
       case 'sub': return '<sub>' + nodesHTML(n.c, ctx) + '</sub>';
+      case 'subsup': return '<span class="mss" style="display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.62em;line-height:1.15;margin:0 2px 0 1px;text-align:left"><span>' + nodesHTML(n.p, ctx) + '</span><span>' + nodesHTML(n.b, ctx) + '</span></span>';
+      case 'lim': return '<span class="mlim" style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.1;margin-right:2px">lim<span style="font-size:.62em">' + nodesHTML(n.c, ctx) + '</span></span>';
       case 'root': return '<span class="mr">' + (n.idx ? '<span class="mi">' + escM(n.idx) + '</span>' : '') + ROOT_SVG + '<span class="mb">' + nodesHTML(n.c, ctx) + '</span></span>';
       case 'blank': return ctx.blanks ? '<span class="blank" data-i="' + (ctx.n++) + '"></span>' : '□';
       case 'br': return '<br>';
