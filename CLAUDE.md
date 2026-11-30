@@ -12,6 +12,7 @@
 | `courses/<コースID>.js` | コース(問題の型・敵・マップ・ダンジョン・称号) | 問題の追加・調整はここ |
 | `courses/suu1-2gakki-kimatsu.js` | 数学I 2学期期末コース(型 75) | 数学I の問題の追加・調整 |
 | `courses/suuA-2gakki-kimatsu.js` | 数学A 2学期期末コース(型 51) | 数学A の問題の追加・調整 |
+| `courses/suuA-3gakki-gakunenmatsu.js` | 数学A 学年末コース(整数の性質。型 29。2026-11-30 先生の承認ずみ)。森(約数)・洞窟(互除法)・塔(互いに素)・神殿(不定方程式)、魔王の第2形態は 互除法の逆算(大問10型)。不定方程式は どの整数解・どの k の取り方でも正解(`accept`)。昨年度の考査の数は `NG_PAIRS` で 出さない | 数学A 3学期の問題の追加・調整 |
 | `courses/tameshi-suu1a.js` | 試しのコース(図・選ぶ・並べ替え・小数・不等式の見本)。本番ではないので `index.html` の一覧には出さない | 新しい機能の書き方の見本・動作確認 |
 | `tests/check.js` | 自動テスト(`courses/` の全コースと、育成ゲーム `pet.js` を検査。最後に `tests/layout.js` も動かす) | 新しい検査を足すとき |
 | `tests/layout.js` | 入力画面の置き場所の検査(Chrome / Edge を画面なしで動かし、スマホ 4 つの大きさで 答えの部分とキーが画面に入るかを調べる) | 入力画面の CSS・エンジンを直したとき |
@@ -48,6 +49,10 @@
 - 開発用の表示(セーブはしない):`&debug=room` `gallery`(見た目の一覧)`items`(品物と壁紙の一覧)`quiz:型ID:種`(`&wrong=1` で解説、`&fill=0` で空)`feed` `shop:acc|furn|wall` `zukan` `menu` `photo` `cal` `rec` `pw` `dress` `edit` `create` `evo` `reward` `reset:1|2`(やり直しの確認画面)`auto` `fit`(入力画面の置き場所の検査。RPG と同じ)。`&kind=mystic|animal|human` `&st=1〜5` `&br=0〜3` `&look=0,1,2,1` `&all=1`(品物を全部持つ・3人いる)`&done=1`(今日のごはん ずみ)。
 - まだしていないこと:実機での確認(ポータルのカードは 3学年とも 公開ずみ)、RPG と育成ゲームの間でのコインなどの共有(していない。別の記録)。
 - **今後の予定**:次の考査のコースを公開する前に、キャラクター・コイン・部屋・ずかんを学年ごとに引き継ぎ、問題だけ新しいコースに替わる形に直す(2学期期末コースの記録を移し替える)。
+  - **数学A 学年末コース(`suuA-3gakki-gakunenmatsu`)は 意図的に非表示にしてある**(2026-11-30 先生の指示)。`index.html` と `pet.html` の `COURSES` の 1行を コメントにして、生徒の コース選択画面に 出していない(コースのファイルは 残してある。テストは `courses/` の ファイルを 直接 読むので 検査は 続く。確認は `index.html?course=suuA-3gakki-gakunenmatsu` で 直接開く)。ペットの引き継ぎ対応が 終わったあと(1月前)に、2つの `COURSES` の その1行を 戻して 公開する。
+  - 引き継ぎのメモ(2026-11-30。数学A 学年末コースを足したときに確かめた):保存キーは コースID だけで決まる(`mathpet:suuA-2gakki-kimatsu` → `mathpet:suuA-3gakki-gakunenmatsu`、RPG は `mathrpg:…`)。新しいコースも 単元(城と隠しをのぞくダンジョン)が 4つで、段階4の姿の「4通り」の数は そろっている。
+  - コースに よらない項目(`pet.js` の `newState`):`pets`(なかま・成長・段階・姿)・`coins`・`owned`・`room`・`zukan`・`titles`・`days`(合計・連続日数)など。
+  - コースごとの項目(移さずに 初期値に もどすか、読みかえる):`course`、`units`(単元のオン・オフ)、`stats.units`・`stats.types`・`stats.mistakes`、`review`(型ID)、各ペットの `unitOk`(まだ段階4に なっていない子の 分かれ道に使う。単元ID ごと)。ダンジョンID は 2学期が cave・koubou・tower・rittai、学年末が mori・cave・tower・shinden で、cave・tower は 名前が 同じでも 中身が ちがう。型ID は 重ならない。
 
 ## 数学の表記(授業の決まり)
 
