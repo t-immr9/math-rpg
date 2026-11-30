@@ -1,0 +1,1048 @@
+/* ============================================================
+ * コース: 数学II 学年末(第6章 微分法と積分法:微分係数・導関数・接線・増減と極値・最大最小・方程式・不定積分・定積分・面積)
+ * 書き方の説明は docs/course-format.md。型の一覧は先生の承認ずみ(2026-11-30)。
+ * 学年末考査は 昨年度と同じ型で 数値だけ変わる見込み。昨年度の考査・対策プリントの数値(NG_…)は 出さない。
+ * 数は 答えから逆算して作る(極値・交点・端の値が 整数になる 関数を 係数から作る)。検算は 数値微分・数値積分・代入で 別に計算する。
+ * 式の答えは 係数の空欄(2つ目からは 符号の空欄 + 数の空欄)。同じ式になる 別の入れ方(+ と −3 など)も accept で 正解にする。
+ * 魔王の第2形態は 昨年度の 大問9型(放物線と直線で 囲まれた 部分の面積)を、並べかえ・穴うめ・計算に 分けたもの。
+ * 授業で扱っていない内容(1/6 の公式・文字定数・絶対値・接線と囲む面積 など)は 隠しダンジョン。
+ * ============================================================ */
+(function () {
+'use strict';
+const M = (typeof MathRPG !== 'undefined') ? MathRPG : require('../engine.js');
+const U = M.util;
+
+/* ---------- 小さな道具 ---------- */
+function pickUntil(make, ok, fallback) { for (let i = 0; i < 200; i++) { const v = make(); if (ok(v)) return v; } return fallback; }
+function N(x) { return String(x); }
+function close(a, b) { return Math.abs(a - b) < 1e-7 * Math.max(1, Math.abs(a), Math.abs(b)); }
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a || 1; }
+/* 有理数 { n, d } */
+function Q(n, d) { d = d === undefined ? 1 : d; if (d < 0) { n = -n; d = -d; } const g = gcd(n, d); return { n: n / g, d: d / g }; }
+function qa(x, y) { return Q(x.n * y.d + y.n * x.d, x.d * y.d); }
+function qm(x, y) { return Q(x.n * y.n, x.d * y.d); }
+function qneg(x) { return Q(-x.n, x.d); }
+function qs(x) { return U.fracStr(x.n, x.d); }                               // '5/2'・'-3'
+function qv(x) { return x.n / x.d; }
+function qq(x) { return typeof x === 'number' ? Q(x) : x; }
+function mk(s) { return U.am(typeof s === 'string' ? s : qs(s)); }          // 数の表示用マークアップ
+function pm(x) { return qv(x) < 0 ? '(' + mk(x) + ')' : mk(x); }          // 負の数は かっこ
+/* 多項式: 係数の配列(添え字 = 次数、有理数) */
+function Pl(desc) { return desc.slice().reverse().map(qq); }                // 次数の高い順の 整数 → 多項式
+function pev(p, x) { let s = 0; for (let k = p.length - 1; k >= 0; k--) s = s * x + qv(p[k]); return s; }
+function pevq(p, x) { x = qq(x); let s = Q(0); for (let k = p.length - 1; k >= 0; k--) s = qa(qm(s, x), p[k]); return s; }
+function pder(p) { return p.slice(1).map(function (c, k) { return qm(c, Q(k + 1)); }); }
+function pint(p) { return [Q(0)].concat(p.map(function (c, k) { return qm(c, Q(1, k + 1)); })); }
+function padd(p, q) { const r = []; for (let k = 0; k < Math.max(p.length, q.length); k++) r.push(qa(p[k] || Q(0), q[k] || Q(0))); return r; }
+function pmul(p, q) { const r = []; for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) r[i + j] = qa(r[i + j] || Q(0), qm(p[i], q[j])); return r; }
+function pscale(p, c) { return p.map(function (x) { return qm(x, qq(c)); }); }
+function deg(p) { for (let k = p.length - 1; k >= 0; k--) if (p[k].n) return k; return -1; }
+function mono(k, v) { return k === 0 ? '' : k === 1 ? v : v + '^' + k; }
+/* 多項式の表示(マークアップ)。3x^2 - {5/2}x + 1 */
+function pstr(p, v) {
+  v = v || 'x'; let s = '';
+  for (let k = p.length - 1; k >= 0; k--) {
+    const c = p[k]; if (!c || !c.n) continue;
+    const a = Q(Math.abs(c.n), c.d), body = (k > 0 && a.n === 1 && a.d === 1) ? '' : mk(a);
+    s += (s ? (c.n < 0 ? ' - ' : ' + ') : (c.n < 0 ? '-' : '')) + body + mono(k, v);
+  }
+  return s || '0';
+}
+/* 答えの形: 1つ目の項は 符号つきの数、2つ目からは 符号の空欄 + 数の空欄。lay は 読み直すための 項の並び */
+function pform(p, v, plusC) {
+  v = v || 'x'; let form = ''; const ans = [], lay = [];
+  for (let k = p.length - 1; k >= 0; k--) {
+    const c = p[k]; if (!c || !c.n) continue;
+    if (!lay.length) { form += '□' + mono(k, v); ans.push(qs(c)); lay.push({ k: k, sign: false }); }
+    else { form += ' □ □' + mono(k, v); ans.push(c.n < 0 ? '-' : '+', qs(Q(Math.abs(c.n), c.d))); lay.push({ k: k, sign: true }); }
+  }
+  if (!lay.length) { form = '□'; ans.push('0'); lay.push({ k: 0, sign: false }); }
+  if (plusC) form += ' + C';
+  return { form: form, answers: ans, lay: lay };
+}
+/* 入力(数値・入力そのまま)から 係数を 読み直す */
+function pread(lay, vals, raws, off) {
+  const co = {}; let j = off || 0;
+  lay.forEach(function (t) {
+    if (t.sign) { const s = raws[j] === '-' ? -1 : raws[j] === '+' ? 1 : NaN; co[t.k] = s * vals[j + 1]; j += 2; }
+    else { co[t.k] = vals[j]; j += 1; }
+  });
+  return co;
+}
+/* 同じ並びで 書いた 別の多項式の答え(並びが ちがうなら null) */
+function pans(lay, p) {
+  const keys = lay.map(function (t) { return t.k; });
+  for (let k = 0; k < p.length; k++) if (p[k].n && keys.indexOf(k) < 0) return null;
+  const out = [];
+  for (let i = 0; i < lay.length; i++) {
+    const c = p[lay[i].k] || Q(0);
+    if (!c.n) return null;
+    if (lay[i].sign) out.push(c.n < 0 ? '-' : '+', qs(Q(Math.abs(c.n), c.d))); else out.push(qs(c));
+  }
+  return out;
+}
+/* 読み直した係数が 目的の関数 target(x) と 同じ多項式か(数値で 6点) */
+function sameFn(co, target) {
+  return [-2.3, -1.1, 0, 0.7, 1.9, 3.2].every(function (x) {
+    let s = 0; Object.keys(co).forEach(function (k) { s += co[k] * Math.pow(x, +k); });
+    return isFinite(s) && close(s, target(x));
+  });
+}
+function polyAccept(lay, target, off) { return function (vals, raws) { return sameFn(pread(lay, vals, raws, off), target); }; }
+/* 数値微分(5点。3次までの多項式は ほぼ正確)・数値積分(シンプソン。3次までの 多項式なら 分け方に よらず 正確なので 20 等分) */
+function nder(f, x) { const h = 1e-3; return (-f(x + 2 * h) + 8 * f(x + h) - 8 * f(x - h) + f(x - 2 * h)) / (12 * h); }
+function nint(f, a, b) { const n = 20, h = (b - a) / n; let s = f(a) + f(b); for (let k = 1; k < n; k++) s += (k % 2 ? 4 : 2) * f(a + k * h); return s * h / 3; }
+function nabs(f, a, b) {                                                     // |f| の積分(符号が かわる 所で 区間を 分けて シンプソン)
+  const cuts = [a], n = 300, h = (b - a) / n;
+  for (let k = 0; k < n; k++) {
+    const x0 = a + k * h, x1 = x0 + h, y0 = f(x0), y1 = f(x1);
+    if (y0 === 0 && k > 0) cuts.push(x0);
+    else if (y0 * y1 < 0) { let lo = x0, hi = x1; for (let j = 0; j < 60; j++) { const m = (lo + hi) / 2; if (f(lo) * f(m) <= 0) hi = m; else lo = m; } cuts.push((lo + hi) / 2); }
+  }
+  cuts.push(b); let s = 0; for (let i = 0; i + 1 < cuts.length; i++) s += Math.abs(nint(f, cuts[i], cuts[i + 1])); return s;
+}
+/* 3次関数 f(x) = k x^3 + … で、f′(x) = 3k(x - p)(x - q)、定数 c */
+function cubic(k, p, q, c) { return padd(pscale(pint(Pl([3 * k, -3 * k * (p + q), 3 * k * p * q])), 1), [Q(c)]); }
+
+/* ---------- グラフの図 ---------- */
+/* o: { fns: [{ p: 多項式 か f: 関数, color }], x: [左, 右], y: [下, 上], shade: { f, g, a, b }, pts: [{ p: [x, y], label, pos }], xt: [x の目盛り], yt: [y の目盛り], vx: [縦の線] }
+   縦は 見やすいように 縮める(ky)。文字は ふつうの文字 */
+function graph(o) {
+  /* 原点(y 軸)と 印を つける 点が かならず 枠に 入るように 広げる */
+  const pys = (o.pts || []).map(function (P) { return P.p[1]; }), pxs = (o.pts || []).map(function (P) { return P.p[0]; });
+  const x0 = Math.min(o.x[0], -0.6, Math.min.apply(null, pxs.concat([0])) - 0.8), x1 = Math.max(o.x[1], 0.6, Math.max.apply(null, pxs.concat([0])) + 0.8);
+  const y0 = Math.min(o.y[0], 0, Math.min.apply(null, pys.concat([0])) - 1.5), y1 = Math.max(o.y[1], 0, Math.max.apply(null, pys.concat([0])) + 1.5), ky = Math.min(1, 0.85 * (x1 - x0) / (y1 - y0)), Y = function (y) { return y * ky; };
+  const items = [{ t: 'axis', x: [x0, x1], y: [Y(y0), Y(y1)] }];
+  const fnOf = function (F) { return F.f || function (x) { return pev(F.p, x); }; };
+  if (o.shade) {
+    const f = fnOf(o.shade.f), g = o.shade.g ? fnOf(o.shade.g) : function () { return 0; }, pts = [];
+    for (let i = 0; i <= 40; i++) { const x = o.shade.a + (o.shade.b - o.shade.a) * i / 40; pts.push([x, Y(f(x))]); }
+    for (let i = 40; i >= 0; i--) { const x = o.shade.a + (o.shade.b - o.shade.a) * i / 40; pts.push([x, Y(g(x))]); }
+    items.push({ t: 'poly', pts: pts, fill: true, color: 'dim' });
+  }
+  (o.vx || []).forEach(function (x) { items.push({ t: 'seg', a: [x, Y(y0)], b: [x, Y(y1)], color: 'dim', dash: true }); });
+  (o.fns || []).forEach(function (F) {
+    const f = fnOf(F); let seg = [];
+    const flush = function () { if (seg.length > 1) items.push({ t: 'curve', pts: seg, color: F.color || 'acc' }); seg = []; };
+    for (let i = 0; i <= 80; i++) { const x = x0 + (x1 - x0) * i / 80, y = f(x); if (y >= y0 - 1e-9 && y <= y1 + 1e-9) seg.push([x, Y(y)]); else flush(); }
+    flush();
+  });
+  (o.xt || []).forEach(function (x) { if (x) items.push({ t: 'text', p: [x, Y(0) - 0.09 * (x1 - x0)], s: N(x).replace('-', '−') }); });
+  (o.yt || []).forEach(function (y) { if (y) items.push({ t: 'text', p: [-0.07 * (x1 - x0), Y(y)], s: N(y).replace('-', '−') }); });
+  (o.pts || []).forEach(function (P) { items.push({ t: 'point', p: [P.p[0], Y(P.p[1])], label: P.label, pos: P.pos || 'n' }); });
+  return { type: 'geo', view: [x0, Y(y0), x1, Y(y1)], items: items };
+}
+/* 区間の中の 関数の値の 範囲(図の 縦の はばを 決める) */
+function yrange(fs, a, b) { let lo = 0, hi = 0; fs.forEach(function (f) { for (let i = 0; i <= 60; i++) { const y = f(a + (b - a) * i / 60); lo = Math.min(lo, y); hi = Math.max(hi, y); } }); const m = (hi - lo) * 0.15 + 0.5; return [lo - m, hi + m]; }
+
+/* ---------- 昨年度(R7)の考査・対策プリントの数値(出さない) ---------- */
+const NG_POLY = ['x^2|2|3', 'x^2|1|2'];                                     // 平均変化率
+const NG_LIM = ['4|-2|3', '6|-5|2'];                                        // lim(c + bh + ah^2)
+const NG_TAN = ['1,2,3|0', '-1,2,1|2'];                                     // 接線(係数 a,b,c|x 座標)
+const NG_FROM = ['-1,1,-3|1,1', '1,3,4|0,0'];                               // 外の点から引いた接線(係数|点)
+const NG_CUBIC = ['-1,3,9,-11', '1,-3,0,2'];                                // 大問8 の 3次関数
+const NG_COEF = ['-1,2|1', '1,-3,7|-1'];                                    // 大問7(係数の一部|x)
+const NG_LINE = ['-1,1,6|1,-3', '1,0,-1|-1,1'];                             // 大問9(放物線|直線)
+function key(arr) { return arr.join(','); }
+
+const types = {};
+
+/* ==================== 東の草原(微分の超基本) ==================== */
+types['g-pow'] = {
+  name: 'kxⁿ の 導関数', level: 0,
+  gen: function (R) {
+    const k = R.pick([1, 2, 3, 4, 5, -1, -2, -3]), n = R.int(3, 6), c = k * n;
+    return {
+      text: 'つぎの 関数を 微分せよ。', expr: 'y = ' + pstr(Pl([k].concat(new Array(n).fill(0)))), form: "y' = □x^{□}", answers: [N(c), N(n - 1)], keys: [],
+      num: [c, n - 1], hint: "(x^n)' = nx^{n - 1}、定数倍は そのまま 前に",
+      explain: ["(x^n)' = nx^{n - 1}", "y' = " + k + ' × ' + n + 'x^{' + n + ' - 1} = ' + pstr(Pl([c].concat(new Array(n - 1).fill(0))))],
+      mistakes: U.mistakes([N(c), N(n - 1)], [{ answers: [N(k), N(n - 1)], tag: 'pow-coef', msg: '指数の n を 前に 出して かけよう' }, { answers: [N(c), N(n)], tag: 'pow-minus1', msg: '指数は 1 へらす' }])
+    };
+  }
+};
+types['g-fa'] = {
+  name: "簡単な f'(a)", level: 0,
+  gen: function (R) {
+    const b = R.pick([-4, -3, -2, -1, 1, 2, 3, 4, 5]), c = R.int(-3, 5), a = R.pick([-2, -1, 1, 2, 3]), p = Pl([1, b, c]), d = 2 * a + b;
+    return {
+      text: 'f(x) = ' + pstr(p) + " のとき、f'(" + a + ') を 求めよ。', form: "f'(" + a + ') = □', answers: [N(d)], keys: [],
+      num: [nder(function (x) { return pev(p, x); }, a)], hint: "まず f'(x) を 求めて、x = " + a + ' を 代入',
+      explain: ["f'(x) = " + pstr(pder(p)), "f'(" + a + ') = 2 × ' + pm(Q(a)) + ' + ' + pm(Q(b)) + ' = ' + d],
+      mistakes: U.mistakes([N(d)], [{ answers: [N(pev(p, a))], tag: 'fa-value', msg: "f(" + a + ') ではなく、微分した f\'(x) に 代入しよう' }])
+    };
+  }
+};
+/* ==================== 西の草原(積分の超基本) ==================== */
+types['g-int'] = {
+  name: 'kxⁿ の 不定積分', level: 0,
+  gen: function (R) {
+    const n = R.int(1, 3), m = R.pick([1, 2, 3, -1, -2]), k = m * (n + 1);
+    return {
+      text: 'つぎの 不定積分を 求めよ。C は 積分定数とする。', expr: '∫' + pstr(Pl([k].concat(new Array(n).fill(0)))) + ' dx', form: '□x^{□} + C', answers: [N(m), N(n + 1)], keys: [],
+      num: [m, n + 1], hint: '∫x^n dx = {1/n + 1}x^{n + 1} + C',
+      explain: ['∫x^n dx = {1/n + 1}x^{n + 1} + C', '∫' + pstr(Pl([k].concat(new Array(n).fill(0)))) + ' dx = ' + k + ' × {1/' + (n + 1) + '}x^' + (n + 1) + ' + C = ' + pstr(Pl([m].concat(new Array(n + 1).fill(0)))) + ' + C'],
+      mistakes: U.mistakes([N(m), N(n + 1)], [{ answers: [N(k), N(n + 1)], tag: 'int-div', msg: 'n + 1 で わるのを 忘れて いないかな' }, { answers: [N(k * n), N(n - 1)], tag: 'int-diff', msg: 'それは 微分。積分は 指数を 1 ふやして わる' }])
+    };
+  }
+};
+types['g-def'] = {
+  name: '∫₀ᵃ kxⁿ dx', level: 0,
+  gen: function (R) {
+    const n = R.int(1, 3), m = R.pick([1, 2, 3]), k = m * (n + 1), a = n === 3 ? R.pick([1, 2]) : R.pick([1, 2, 3]), v = m * Math.pow(a, n + 1);
+    const e = pstr(Pl([k].concat(new Array(n).fill(0))));
+    return {
+      text: 'つぎの 定積分を 求めよ。', expr: '∫_{0}^{' + a + '} ' + e + ' dx', form: '□', answers: [N(v)], keys: [],
+      num: [nint(function (x) { return k * Math.pow(x, n); }, 0, a)], hint: 'まず 不定積分 F(x) を 求め、F(' + a + ') - F(0)',
+      explain: ['∫_{0}^{' + a + '} ' + e + ' dx = [' + pstr(Pl([m].concat(new Array(n + 1).fill(0)))) + ']_{0}^{' + a + '}', '= ' + v + ' - 0 = ' + v],
+      mistakes: U.mistakes([N(v)], [{ answers: [N(k * Math.pow(a, n + 1))], tag: 'int-div', msg: 'n + 1 で わるのを 忘れて いないかな' }, { answers: [N(k * n * Math.pow(a, n - 1))], tag: 'int-diff', msg: 'それは 微分。積分は 指数を 1 ふやして わる' }])
+    };
+  }
+};
+
+/* ==================== ① 微分の森(大問1・2・3(1)(2)) ==================== */
+types['d-rate'] = {
+  name: '平均変化率', level: 1,
+  gen: function (R) {
+    const v = pickUntil(function () { return [R.pick([1, 2, 3, -1, -2]), R.int(-3, 3), R.int(-2, 4), R.int(-3, 2), R.int(1, 3)]; },
+      function (v) { return NG_POLY.indexOf((v[0] === 1 && !v[1] && !v[2] ? 'x^2' : '') + '|' + v[3] + '|' + (v[3] + v[4])) < 0; }, [1, 1, 0, 1, 3]);
+    const p = Pl([v[0], v[1], v[2]]), a = v[3], b = v[3] + v[4], fa = pev(p, a), fb = pev(p, b), r = (fb - fa) / (b - a);
+    const mis = [{ answers: [N(-r)], tag: 'rate-order', msg: '{f(b) - f(a)/b - a} の 引く順を そろえよう' }];
+    if (b - a > 1) mis.push({ answers: [N(fb - fa)], tag: 'rate-div', msg: 'x の 変化量 b - a で わるのを 忘れて いないかな' });
+    return {
+      text: '関数 f(x) = ' + pstr(p) + ' で、x が ' + a + ' から ' + b + ' まで 変化するときの 平均変化率を 求めよ。', form: '□', answers: [N(r)], keys: [],
+      num: [(pev(p, b) - pev(p, a)) / (b - a)], hint: '平均変化率 = {f(b) - f(a)/b - a}',
+      explain: ['f(' + b + ') = ' + fb + '、f(' + a + ') = ' + fa, '{' + fb + ' - ' + pm(Q(fa)) + '/' + b + ' - ' + pm(Q(a)) + '} = ' + r],
+      mistakes: U.mistakes([N(r)], mis)
+    };
+  }
+};
+types['d-lim'] = {
+  name: '極限値', level: 1,
+  gen: function (R) {
+    const v = pickUntil(function () { return [R.int(-5, 9), R.pick([-6, -5, -4, -3, -2, 2, 3, 4, 5, 6]), R.pick([-3, -2, -1, 1, 2, 3])]; },
+      function (v) { return NG_LIM.indexOf(v.join('|')) < 0 && v[0] + v[1] + v[2] !== v[0]; }, [5, 3, 1]);
+    const c = v[0], b = v[1], a = v[2], div = R.chance(0.35);
+    /* 教科書の 形(定数項から 書く): 4 - 2h + 3h^2 */
+    const asc = function () { let s = N(c); [[b, 'h'], [a, 'h^2']].forEach(function (z) { const m = Math.abs(z[0]); s += (z[0] < 0 ? ' - ' : ' + ') + (m === 1 ? '' : m) + z[1]; }); return s; };
+    const e = div ? '{' + pstr(Pl([a, b, 0]), 'h') + '/h}' : '(' + asc() + ')';
+    const ans = div ? b : c;
+    return {
+      text: 'つぎの 極限値を 求めよ。', expr: 'lim_{h→0} ' + e, form: '□', answers: [N(ans)], keys: [],
+      num: [div ? (a * 1e-12 * 1e-12 + b * 1e-12) / 1e-12 : c + b * 1e-12 + a * 1e-24], hint: div ? 'h ≠ 0 なので、分子と 分母を h で わってから h を 0 に 近づける' : 'h を 0 に 近づけると、h を ふくむ項は 0 に 近づく',
+      explain: div ? ['分子と 分母を h で わると ' + pstr(Pl([a, b]), 'h'), 'h → 0 のとき ' + pstr(Pl([a, b]), 'h') + ' → ' + b] : ['h → 0 のとき ' + b + 'h → 0、' + a + 'h^2 → 0', '極限値は ' + c],
+      mistakes: U.mistakes([N(ans)], [{ answers: [N(div ? a + b : a + b + c)], tag: 'lim-h1', msg: 'h に 1 を 代入するのでは なく、h を 0 に 近づける' }])
+    };
+  }
+};
+types['d-diff'] = {
+  name: '多項式・積・(ax + b)² の 微分', level: 2,
+  gen: function (R) {
+    const kind = R.pick(['poly', 'prod', 'sq']); let p, show, mis = [];
+    if (kind === 'poly') {
+      const c = pickUntil(function () { return [R.pick([1, 2, -1, -2, 3]), R.int(-4, 4), R.int(-6, 6), R.int(-5, 5)]; }, function (c) { return c[1] && c[2] && key(c) !== '-3,0,0,0'; }, [2, -3, 4, 1]);
+      p = Pl(c); show = pstr(p);
+    } else if (kind === 'prod') {
+      const v = pickUntil(function () { return [R.pick([1, 2, 3]), R.pick([-4, -3, -2, -1, 1, 2, 3, 4, 5]), R.pick([1, 2]), R.pick([-4, -3, -2, -1, 1, 2, 3, 5])]; },
+        function (v) { const s = key(v); return s !== '1,4,2,-1' && s !== '1,3,2,-3' && v[0] * v[3] + v[1] * v[2] !== 0; }, [2, 1, 1, -3]);
+      p = pmul(Pl([v[0], v[1]]), Pl([v[2], v[3]])); show = '(' + pstr(Pl([v[0], v[1]])) + ')(' + pstr(Pl([v[2], v[3]])) + ')';
+    } else {
+      const v = pickUntil(function () { return [R.pick([1, 2, 3, 4]), R.pick([-5, -4, -3, -2, -1, 1, 2, 3, 4])]; }, function (v) { const s = key(v); return s !== '2,-1' && s !== '3,-2'; }, [3, -1]);
+      p = pmul(Pl(v), Pl(v)); show = '(' + pstr(Pl(v)) + ')^2';
+      mis.push({ p: pscale(Pl(v), 2), tag: 'chain-sq', msg: '(ax + b)^2 は 展開してから 微分しよう' });
+    }
+    const d = pder(p), F = pform(d, 'x'), target = function (x) { return nder(function (t) { return pev(p, t); }, x); };
+    if (kind === 'poly') mis.push({ p: d.map(function (c, k) { return k === 1 ? qm(c, Q(1, 2)) : c; }), tag: 'pow-coef', msg: '指数を 前に 出して かけよう' });
+    return {
+      text: 'つぎの 関数を 微分せよ。', expr: 'y = ' + show, form: "y' = " + F.form, answers: F.answers, keys: ['+'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: kind === 'poly' ? "(x^n)' = nx^{n - 1} を 項ごとに" : 'まず 展開してから 微分する',
+      explain: kind === 'poly' ? ["(x^n)' = nx^{n - 1} を 項ごとに 使う", "y' = " + pstr(d)] : ['展開すると y = ' + pstr(p), "y' = " + pstr(d)],
+      mistakes: U.mistakes(F.answers, mis.map(function (m) { const a = pans(F.lay, m.p); return a ? { answers: a, tag: m.tag, msg: m.msg } : null; }))
+    };
+  }
+};
+types['d-t'] = {
+  name: 'x 以外の 文字で 微分', level: 1,
+  gen: function (R) {
+    const c = pickUntil(function () { return [R.pick([-3, -2, 2, 3, 4, -4, 5]), R.pick([-5, -4, -3, -2, 2, 3, 4, 5, 6]), R.int(-4, 4)]; }, function (c) { const s = key(c); return s !== '-3,2,1' && s !== '-2,3,2'; }, [-2, 5, 1]);
+    const p = Pl(c), d = pder(p), F = pform(d, 't'), target = function (t) { return nder(function (u) { return pev(p, u); }, t); };
+    return {
+      text: 'つぎの 関数を t で 微分せよ。', expr: 's = ' + pstr(p, 't'), form: "s' = " + F.form, answers: F.answers, keys: ['+'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: 't を x と 同じように 扱って 微分する',
+      explain: ['t で 微分するので、t を x と 同じように 扱う', "s' = " + pstr(d, 't')],
+      mistakes: U.mistakes(F.answers, [pans(F.lay, [d[0], Q(c[0])]) && { answers: pans(F.lay, [d[0], Q(c[0])]), tag: 'pow-coef', msg: '指数を 前に 出して かけよう' }])
+    };
+  }
+};
+types['d-fa'] = {
+  name: "微分係数 f'(a)", level: 2,
+  gen: function (R) {
+    const c = pickUntil(function () { return [R.pick([1, 2, -1]), R.int(-4, 4), R.int(-5, 5), R.int(-3, 3), R.pick([-2, -1, 1, 2, 3])]; }, function (c) { return key(c.slice(0, 4)) !== '1,-3,4,-1'; }   /* 昨年度の 関数は どの x でも 出さない */, [1, -2, 1, 0, 2]);
+    const p = Pl(c.slice(0, 4)), a = c[4], d = pder(p), v = pev(d, a);
+    return {
+      text: 'f(x) = ' + pstr(p) + " のとき、f'(" + a + ') を 求めよ。', form: "f'(" + a + ') = □', answers: [N(v)], keys: [],
+      num: [nder(function (x) { return pev(p, x); }, a)], hint: "f'(x) を 求めて、x = " + a + ' を 代入',
+      explain: ["f'(x) = " + pstr(d), "f'(" + a + ') = ' + v],
+      mistakes: U.mistakes([N(v)], [{ answers: [N(pev(p, a))], tag: 'fa-value', msg: "f(" + a + ') ではなく、微分した f\'(x) に 代入しよう' }])
+    };
+  }
+};
+types['d-def'] = {
+  name: '定義による 微分係数', level: 2,
+  gen: function (R) {
+    const a = R.pick([1, 2, 3, -1, -2]), b = R.int(-3, 3), p = R.pick([1, 2, 3, -1, -2]), f = Pl([a, b, 0]), c1 = 2 * a * p + b;
+    return {
+      text: 'f(x) = ' + pstr(f) + " の x = " + p + ' における 微分係数を、定義に したがって 求める。空欄に 入る数を 答えよ。',
+      expr: "f'(" + p + ') = lim_{h→0} {f(' + p + ' + h) - f(' + p + ')/h}', form: 'f(' + p + ' + h) - f(' + p + ') = □h + □h^2\n' + "f'(" + p + ') = □',
+      answers: [N(c1), N(a), N(c1)], keys: [],
+      num: [c1, a, nder(function (x) { return pev(f, x); }, p)], hint: 'f(' + p + ' + h) を 展開して、f(' + p + ') を 引く',
+      explain: ['f(' + p + ' + h) - f(' + p + ') = ' + pstr(Pl([a, c1, 0]), 'h'), "f'(" + p + ') = lim_{h→0}(' + pstr(Pl([a, c1]), 'h') + ') = ' + c1],
+      mistakes: U.mistakes([N(c1), N(a), N(c1)], [{ answers: [N(c1), N(a), N(c1 + a)], tag: 'lim-h1', msg: 'h を 0 に 近づける。h = 1 では ない' }])
+    };
+  }
+};
+
+/* ==================== ② 接線の洞窟(大問3(3)(4)) ==================== */
+function tanFig(p, a, lines, ext) {
+  const xs = [a].concat(ext ? [ext[0]] : []), lo = Math.min.apply(null, xs) - 2.5, hi = Math.max.apply(null, xs) + 2.5;
+  const fs = [function (x) { return pev(p, x); }].concat(lines.map(function (L) { return function (x) { return L[0] * x + L[1]; }; }));
+  const yr = yrange([fs[0]], lo, hi);
+  return graph({ x: [lo, hi], y: yr, fns: [{ p: p }].concat(lines.map(function (L) { return { f: function (x) { return L[0] * x + L[1]; }, color: 'acc2' }; })),
+    pts: (ext ? [{ p: ext, label: '(' + ext[0] + ', ' + ext[1] + ')'.replace(/-/g, '−'), pos: 's' }] : []).concat(ext ? [] : [{ p: [a, pev(p, a)], label: '(' + a + ', ' + pev(p, a) + ')', pos: 'nw' }]).map(function (P) { P.label = P.label.replace(/-/g, '−'); return P; }) });
+}
+types['t-on'] = {
+  name: '曲線上の点における 接線', level: 1,
+  gen: function (R) {
+    const v = pickUntil(function () { return [R.pick([1, -1, 2]), R.int(-4, 4), R.int(-3, 4), R.int(-2, 3), R.chance(0.25)]; }, function (v) {
+      const p = v[4] ? Pl([1, 0, v[1] > 0 ? -3 : 0, 0]) : Pl([v[0], v[1], v[2]]), m = pev(pder(p), v[3]), n = pev(p, v[3]) - m * v[3];
+      return m !== 0 && n !== 0 && NG_TAN.indexOf(key([v[0], v[1], v[2]]) + '|' + v[3]) < 0;
+    }, [1, -3, 0, 1, false]);
+    const p = v[4] ? Pl([1, 0, v[1] > 0 ? -3 : 0, 0]) : Pl([v[0], v[1], v[2]]), a = v[3], b = pev(p, a), m = pev(pder(p), a), n = b - m * a;
+    const L = [Q(n), Q(m)], F = pform(L, 'x'), target = function (x) { return nder(function (t) { return pev(p, t); }, a) * (x - a) + pev(p, a); };
+    const wrong1 = pans(F.lay, [Q(b + m * a), Q(m)]), wrong2 = pans(F.lay, [Q(m - b * a), Q(b)]);
+    return {
+      text: '曲線 y = ' + pstr(p) + ' 上の 点 (' + a + ', ' + b + ') における 接線の 方程式を 求めよ。', fig: tanFig(p, a, []),
+      form: 'y = ' + F.form, answers: F.answers, keys: ['+'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: "傾きは f'(" + a + ')。y - b = m(x - a) の 形に',
+      explain: ["y' = " + pstr(pder(p)) + " だから 傾きは " + m, 'y - ' + pm(Q(b)) + ' = ' + m + '(x - ' + pm(Q(a)) + ')、y = ' + pstr(L)],
+      mistakes: U.mistakes(F.answers, [wrong1 && { answers: wrong1, tag: 'tan-sign', msg: 'y - b = m(x - a)。x - a の 符号に 注意' }, wrong2 && { answers: wrong2, tag: 'tan-slope', msg: "傾きは f(a) ではなく f'(a)" }])
+    };
+  }
+};
+/* 外の点 (s, t) から 放物線 y = x^2 + bx + c に引いた 接線。接点の x 座標 α1, α2(α1 + α2 が 偶数)から 逆算 */
+function fromPick(R) {
+  return pickUntil(function () { const a1 = R.int(-3, 2), a2 = a1 + 2 * R.int(1, 3), b = R.int(-3, 3), c = R.int(-3, 4); return [a1, a2, b, c]; }, function (v) {
+    const s = (v[0] + v[1]) / 2, t = v[0] * v[1] + v[2] * s + v[3];
+    /* 2本とも 傾き・切片が 0 でない(答えの形が そろい、ヒントに ならない) */
+    const okLine = function (al) { return 2 * al + v[2] !== 0 && v[3] - al * al !== 0; };
+    return NG_FROM.indexOf('1,' + v[2] + ',' + v[3] + '|' + s + ',' + t) < 0 && Math.abs(t) <= 12 && okLine(v[0]) && okLine(v[1]);
+  }, [-1, 3, 0, 2]);
+}
+function fromData(v) {
+  const a1 = v[0], a2 = v[1], b = v[2], c = v[3], s = (a1 + a2) / 2, t = a1 * a2 + b * s + c, p = Pl([1, b, c]);
+  const L = [a1, a2].map(function (al) { const m = 2 * al + b; return [m, pev(p, al) - m * al]; });
+  return { p: p, s: s, t: t, al: [a1, a2], L: L };
+}
+types['t-from-a'] = {
+  name: '曲線外の点から 引いた 接線の 接点', level: 2,
+  gen: function (R) {
+    const D = fromData(fromPick(R)), ans = D.al.map(N);
+    return {
+      text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = ' + pstr(D.p) + ' に 引いた 接線の 接点の x 座標を すべて 求めよ。', fig: tanFig(D.p, D.s, [], [D.s, D.t]),
+      form: 'x = □, □', answers: ans, unordered: [[0, 1]], keys: [], partialMsg: '接線は 2本 引ける',
+      verify: function (x) { return x.length === 2 && x[0] !== x[1] && x.every(function (al) { const m = nder(function (u) { return pev(D.p, u); }, al); return close(m * (D.s - al) + pev(D.p, al), D.t); }); },
+      hint: '接点を (a, f(a)) と おいて 接線の 式を 作り、点 (' + D.s + ', ' + D.t + ') を 通る 条件',
+      explain: ['接点 (a, ' + pstr(D.p, 'a') + ') での 接線が 点 (' + D.s + ', ' + D.t + ') を 通る', pstr(Pl([1, -2 * D.s, D.al[0] * D.al[1]]), 'a') + ' = 0 より a = ' + D.al[0] + '、' + D.al[1]],
+      mistakes: U.mistakes(ans, [{ answers: [N(-D.al[0]), N(-D.al[1])], tag: 'from-sign', msg: '接線の 式の 符号を 確かめよう', unordered: [[0, 1]] }], [[0, 1]])
+    };
+  }
+};
+types['t-from'] = {
+  name: '曲線外の点から 引いた 接線の 方程式(2本)', level: 3,
+  gen: function (R) {
+    const D = fromData(fromPick(R)), L1 = [Q(D.L[0][1]), Q(D.L[0][0])], L2 = [Q(D.L[1][1]), Q(D.L[1][0])], F1 = pform(L1), F2 = pform(L2);
+    const ans = F1.answers.concat(F2.answers), n1 = F1.answers.length;
+    const tl = function (al) { const m = nder(function (u) { return pev(D.p, u); }, al); return function (x) { return m * (x - al) + pev(D.p, al); }; };
+    const okBoth = function (vals, raws) {
+      const A = pread(F1.lay, vals, raws), B = pread(F2.lay, vals, raws, n1);
+      return (sameFn(A, tl(D.al[0])) && sameFn(B, tl(D.al[1])));
+    };
+    /* 2本の 順は 問わない(1本目と 2本目を 入れかえた 書き方も 正解) */
+    const swapped = pform(L2).answers.concat(pform(L1).answers), F2a = pform(L2), F1b = pform(L1);
+    const accept = function (vals, raws) {
+      if (okBoth(vals, raws)) return true;
+      if (F2a.answers.length !== n1) return false;
+      return sameFn(pread(F2a.lay, vals, raws), tl(D.al[1])) && sameFn(pread(F1b.lay, vals, raws, n1), tl(D.al[0]));
+    };
+    const w = pans(F1.lay, [Q(D.L[0][1] + 2 * D.L[0][0] * D.al[0]), Q(D.L[0][0])]);
+    return {
+      text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = ' + pstr(D.p) + ' に 引いた 2本の 接線の 方程式を 求めよ。(接点の x 座標の 小さい順)', fig: tanFig(D.p, D.s, [], [D.s, D.t]),
+      form: 'y = ' + F1.form + '\ny = ' + F2.form, answers: ans, keys: ['+'],
+      verify: function (vals, raws) { return okBoth(vals, raws); }, accept: accept,
+      hint: '接点 (a, f(a)) での 接線 y - f(a) = f\'(a)(x - a) が 点を 通る 条件から a を 求める',
+      explain: ['接点の x 座標は ' + D.al[0] + '、' + D.al[1], 'y = ' + pstr(L1) + '、y = ' + pstr(L2)],
+      mistakes: U.mistakes(ans, [w && { answers: w.concat(F2.answers), tag: 'tan-sign', msg: 'y - f(a) = f\'(a)(x - a) の 符号に 注意' }, swapped.length === ans.length && false])
+    };
+  }
+};
+
+/* ==================== ③ 極値の塔(大問7・8) ==================== */
+/* 3次関数: f'(x) = 3k(x - p)(x - q)、係数が 整数になる 組(k(p + q) が 偶数) */
+function cubicPick(R, opt) {
+  return pickUntil(function () { const k = R.pick(opt && opt.k1 ? [1, -1] : [1, -1, 1, -1, 2]), p = R.int(-3, 2), q = p + R.int(1, 4), c = R.int(-6, 8); return [k, p, q, c]; }, function (v) {
+    if ((v[0] * (v[1] + v[2])) % 2) return false;
+    const f = cubic(v[0], v[1], v[2], v[3]), co = f.slice().reverse().map(qv);
+    return NG_CUBIC.indexOf(key(co)) < 0 && Math.abs(pev(f, v[1])) <= 40 && Math.abs(pev(f, v[2])) <= 40;
+  }, [1, -1, 1, 2]);
+}
+function cubicFig(f, p, q, marks) {
+  const lo = p - 1.6, hi = q + 1.6, fn = function (x) { return pev(f, x); }, yr = yrange([fn], p - 0.6, q + 0.6);
+  return graph({ x: [lo, hi], y: [yr[0] - 2, yr[1] + 2], fns: [{ p: f }], pts: marks ? [{ p: [p, fn(p)], label: '(' + p + ', ' + fn(p) + ')'.replace(/-/g, '−'), pos: fn(p) > fn(q) ? 'n' : 's' }, { p: [q, fn(q)], label: '(' + q + ', ' + fn(q) + ')', pos: fn(q) > fn(p) ? 'n' : 's' }].map(function (P) { P.label = P.label.replace(/-/g, '−'); return P; }) : [] });
+}
+types['z-table'] = {
+  name: '増減表の 空欄', level: 1,
+  gen: function (R) {
+    const v = cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
+    const s1 = up ? '+' : '-', s2 = up ? '-' : '+', ar = function (s) { return s === '+' ? '↗' : '↘'; };
+    return {
+      text: '関数 y = ' + pstr(f) + ' の 増減表の 空欄を うめよ。', keys: [],
+      table: { rows: [['x', '…', { a: N(p) }, '…', { a: N(q) }, '…'], ["y'", s1, '0', s2, '0', s1], ['y', ar(s1), { a: N(fp) }, ar(s2), { a: N(fq) }, ar(s1)]] },
+      verify: function (x) { const fn = function (t) { return pev(f, t); }; return close(nder(fn, x[0]), 0) && close(nder(fn, x[1]), 0) && x[0] < x[1] && close(fn(x[0]), x[2]) && close(fn(x[1]), x[3]); },
+      hint: "y' = 0 と なる x を 求め、その x での y の 値を 計算",
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', 'x = ' + p + ' で y = ' + fp + '、x = ' + q + ' で y = ' + fq],
+      mistakes: U.mistakes([N(p), N(q), N(fp), N(fq)], [{ answers: [N(p), N(q), N(fq), N(fp)], tag: 'ext-swap', msg: 'x = ' + p + ' での 値と x = ' + q + ' での 値が 入れかわって いないかな' }])
+    };
+  }
+};
+types['z-ext'] = {
+  name: '極大値・極小値と その x', level: 2,
+  gen: function (R) {
+    const v = cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
+    const xmax = up ? p : q, xmin = up ? q : p, ans = [N(xmax), N(pev(f, xmax)), N(xmin), N(pev(f, xmin))];
+    return {
+      text: '関数 y = ' + pstr(f) + ' の 極値を 求めよ。', form: 'x = □ で 極大値 □\nx = □ で 極小値 □', answers: ans, keys: [],
+      verify: function (x) { const fn = function (t) { return pev(f, t); }; return close(nder(fn, x[0]), 0) && nder(fn, x[0] - 0.01) > 0 && nder(fn, x[0] + 0.01) < 0 && close(fn(x[0]), x[1]) && close(nder(fn, x[2]), 0) && nder(fn, x[2] - 0.01) < 0 && nder(fn, x[2] + 0.01) > 0 && close(fn(x[2]), x[3]); },
+      hint: "y' = 0 と なる x を 求め、増減表を かく",
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '増減表より、x = ' + xmax + ' で 極大値 ' + pev(f, xmax) + '、x = ' + xmin + ' で 極小値 ' + pev(f, xmin)],
+      exTable: { head: ['x', '…', N(p), '…', N(q), '…'], rows: [["y'", up ? '+' : '-', '0', up ? '-' : '+', '0', up ? '+' : '-'], ['y', up ? '↗' : '↘', N(fp), up ? '↘' : '↗', N(fq), up ? '↗' : '↘']] },
+      mistakes: U.mistakes(ans, [{ answers: [ans[2], ans[3], ans[0], ans[1]], tag: 'ext-swap', msg: "y' が + から - に かわる ところが 極大" }])
+    };
+  }
+};
+types['z-graph'] = {
+  name: '3次関数の グラフを 選ぶ', level: 2,
+  gen: function (R) {
+    const v = pickUntil(function () { return cubicPick(R); }, function (v) { const f = cubic(v[0], v[1], v[2], v[3]); return v[1] + v[2] !== 0 && pev(f, v[1]) + pev(f, v[2]) !== 0; }, [1, 0, 2, 1]);
+    const f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q);
+    const neg = pscale(f, -1), mir = f.map(function (c, k) { return k % 2 ? qneg(c) : c; }), swp = padd(pscale(f, -1), [Q(fp + fq)]);
+    const fig = function (g, a, b) { return cubicFig(g, a, b, true); };
+    return {
+      text: '関数 y = ' + pstr(f) + ' の グラフを 選べ。',
+      choices: [{ fig: fig(f, p, q), ok: true }, { fig: fig(neg, p, q), tag: 'graph-flip', msg: '極値の y 座標を 計算して 確かめよう' }, { fig: fig(mir, -q, -p), tag: 'graph-mirror', msg: "y' = 0 と なる x の 値を 確かめよう" }, { fig: fig(swp, p, q), tag: 'graph-swap', msg: 'x^3 の 係数の 符号で、右はしが 上がるか 下がるかが 決まる' }],
+      cols: 2, verify: function () { const fn = function (t) { return pev(f, t); }; return close(nder(fn, p), 0) && close(nder(fn, q), 0); },
+      hint: "y' = 0 と なる x と、そこでの y の 値を 求めて、増減表を かく",
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '点 (' + p + ', ' + fp + ')、(' + q + ', ' + fq + ') で 極値']
+    };
+  }
+};
+types['z-coef'] = {
+  name: '極値から 係数 a を 決め、極値を 求める', level: 3,
+  gen: function (R) {
+    /* f(x) = k x^3 + B x^2 + a x + C(B は 3 の倍数で、もう1つの 極値の x も 整数) */
+    const v = pickUntil(function () { return [R.pick([1, -1]), 3 * R.pick([-2, -1, 1, 2]), R.int(-2, 2), R.int(-3, 6)]; }, function (v) {
+      const k = v[0], B = v[1], p = v[2], q = -2 * B / (3 * k) - p;
+      return q !== p && Number.isInteger(q) && NG_COEF.indexOf(k + ',' + B + '|' + p) < 0 && NG_COEF.indexOf(k + ',' + B + ',' + v[3] + '|' + p) < 0;
+    }, [1, -3, -1, 2]);
+    const k = v[0], B = v[1], p = v[2], C = v[3], a = -(3 * k * p * p + 2 * B * p), q = -2 * B / (3 * k) - p;
+    const f = Pl([k, B, a, C]), fp = pev(f, p), fq = pev(f, q), pIsMax = (k > 0) === (p < q);
+    const xmax = pIsMax ? p : q, xmin = pIsMax ? q : p, ans = [N(a), N(pev(f, xmax)), N(pev(f, xmin))];
+    const fs = (k > 0 ? '' : '-') + 'x^3 ' + (B < 0 ? '- ' : '+ ') + Math.abs(B) + 'x^2 + ax' + (C ? (C < 0 ? ' - ' : ' + ') + Math.abs(C) : '');
+    const aWrong = -(k * p * p * p + B * p * p + C) / p;
+    return {
+      text: '関数 f(x) = ' + fs + ' が x = ' + p + ' で 極' + (pIsMax ? '大' : '小') + '値を とるように 定数 a の 値を 定めよ。また、このときの 極値を 求めよ。',
+      form: 'a = □\n極大値 □、極小値 □', answers: ans, keys: [],
+      verify: function (x) { const g = function (t) { return k * t * t * t + B * t * t + x[0] * t + C; }, xs = [p, q].sort(function (m, n) { return g(n) - g(m); });
+        return close(nder(g, p), 0) && close(nder(g, q), 0) && close(g(xs[0]), x[1]) && close(g(xs[1]), x[2]) && (nder(g, p - 0.01) > 0) === pIsMax; },
+      hint: "x = " + p + " で 極値を とるから f'(" + p + ') = 0。そのあと 増減表で 確かめる',
+      explain: ["f'(x) = " + pstr(Pl([3 * k, 2 * B])) + ' + a、f\'(' + p + ') = 0 より a = ' + a, "このとき f'(x) = " + (3 * k) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '極大値 f(' + xmax + ') = ' + pev(f, xmax) + '、極小値 f(' + xmin + ') = ' + pev(f, xmin)],
+      mistakes: U.mistakes(ans, [Number.isInteger(aWrong) && p !== 0 && { answers: [N(aWrong), '*', '*'], tag: 'coef-value', msg: "極値を とる 条件は f'(" + p + ') = 0。f(' + p + ') = 0 では ない' }, { answers: [ans[0], ans[2], ans[1]], tag: 'ext-swap', msg: '極大値と 極小値が 入れかわって いないかな' }])
+    };
+  }
+};
+types['z-max'] = {
+  name: '区間での 最大値・最小値', level: 2,
+  gen: function (R) {
+    const v = cubicPick(R, { k1: true }), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], A = p - R.int(1, 2), B = q + R.int(0, 2);
+    const fn = function (x) { return pev(f, x); }, xs = [A, p, q, B].filter(function (x, i, s) { return s.indexOf(x) === i && x >= A && x <= B; }), ys = xs.map(fn);
+    const mx = Math.max.apply(null, ys), mn = Math.min.apply(null, ys), ext = [fn(p), fn(q)], ans = [N(mx), N(mn)];
+    return {
+      text: '関数 y = ' + pstr(f) + ' (' + A + ' ≦ x ≦ ' + B + ')の 最大値と 最小値を 求めよ。', form: '最大値 □、最小値 □', answers: ans, keys: [],
+      verify: function (x) { const n = (B - A) * 840; let hi = -Infinity, lo = Infinity; for (let i = 0; i <= n; i++) { const y = fn(A + i / 840); hi = Math.max(hi, y); lo = Math.min(lo, y); } return close(hi, x[0]) && close(lo, x[1]); },   /* 1/840 きざみ(整数の 点を 必ず 通る) */
+      hint: '極値と 区間の 両はしの 値を くらべる',
+      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', xs.map(function (x) { return 'f(' + x + ') = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
+      mistakes: U.mistakes(ans, [{ answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: '区間の 両はしの 値も くらべよう' }])
+    };
+  }
+};
+types['z-root'] = {
+  name: '3次方程式の 実数解の 個数', level: 1,
+  gen: function (R) {
+    /* 答え(個数)を 先に 決め、定数項を 極値から 逆算する。昨年度の 大問8(3)・対策の 方程式は 出さない */
+    const want = R.pick([1, 2, 3]);
+    const pick = pickUntil(function () {
+      const v = cubicPick(R, { k1: true }), f0 = cubic(v[0], v[1], v[2], 0), e1 = pev(f0, v[1]), e2 = pev(f0, v[2]), hi = Math.max(e1, e2), lo = Math.min(e1, e2);
+      const c = want === 3 ? -R.int(lo + 1, hi - 1) : want === 2 ? -(R.chance(0.5) ? hi : lo) : (R.chance(0.5) ? -(hi + R.int(1, 4)) : -(lo - R.int(1, 4)));
+      return [v, c];
+    }, function (w) { return NG_CUBIC.indexOf(key(padd(cubic(w[0][0], w[0][1], w[0][2], 0), [Q(w[1])]).slice().reverse().map(qv))) < 0; }, [[1, -1, 1, 0], want === 3 ? 0 : want === 2 ? -2 : -5]);
+    const v = pick[0], f = padd(cubic(v[0], v[1], v[2], 0), [Q(pick[1])]);
+    /* 検算: 符号が かわる 所を 数え(0 に ごく近い 値は とばす)、x 軸に 接する 所(極値が 0)を 足す */
+    const n = (function () { const fn = function (x) { return pev(f, x); }; let cnt = 0, prev = null;
+      for (let i = 0; i <= 1000; i++) { const y = fn(-10 + i * 0.02); if (Math.abs(y) < 1e-9) continue; if (prev !== null && prev * y < 0) cnt++; prev = y; }
+      [v[1], v[2]].forEach(function (x) { if (Math.abs(fn(x)) < 1e-9) cnt++; }); return cnt; })();
+    return {
+      text: '3次方程式 ' + pstr(f) + ' = 0 の 異なる 実数解の 個数を 求めよ。', form: '□ 個', answers: [N(want)], keys: [],
+      num: [n], hint: 'y = ' + pstr(f) + ' の グラフと x 軸の 共有点の 個数を 考える',
+      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(v[1])) + ')(x - ' + pm(Q(v[2])) + ')、極値は ' + pev(f, v[1]) + ' と ' + pev(f, v[2]), want === 3 ? '極大値 > 0、極小値 < 0 だから 3個' : want === 2 ? '極値の 1つが 0 だから 2個' : '極大値と 極小値が 同じ符号だから 1個'],
+      mistakes: U.mistakes([N(want)], [{ answers: ['3'], tag: 'root-3', msg: '3次方程式でも 実数解が 3個とは かぎらない。極値の 符号を 調べよう' }])
+    };
+  }
+};
+
+/* ==================== ④ 積分の神殿(大問4・5・6) ==================== */
+types['s-indef'] = {
+  name: '不定積分(展開してから)', level: 1,
+  gen: function (R) {
+    let p, show;
+    if (R.chance(0.45)) {
+      const v = pickUntil(function () { return [R.pick([1, 2, 3]), R.pick([-3, -2, -1, 1, 2, 3]), R.pick([1, 2, 3]), R.pick([-3, -2, -1, 1, 2])]; }, function (v) { const s = key(v); return s !== '1,1,3,-1' && s !== '1,2,3,-1'; }, [1, -2, 3, 1]);
+      p = pmul(Pl([v[0], v[1]]), Pl([v[2], v[3]])); show = '(' + pstr(Pl([v[0], v[1]])) + ')(' + pstr(Pl([v[2], v[3]])) + ')';
+    } else {
+      const c = pickUntil(function () { return [R.pick([3, 6, 9, -3, 1, 2]), R.pick([-6, -4, -2, 2, 4, 3, -1, 1]), R.int(-5, 5)]; }, function (c) { const s = key(c); return c[2] !== 0 && s !== '3,-4,2' && s !== '6,-2,3'; }, [3, -4, 1]);
+      p = Pl(c); show = '(' + pstr(p) + ')';
+    }
+    const I = pint(p), F = pform(I, 'x', true), target = function (x) { return nint(function (t) { return pev(p, t); }, 0, x); };
+    const w = pans(F.lay, [Q(0)].concat(p));
+    return {
+      text: 'つぎの 不定積分を 求めよ。C は 積分定数とする。', expr: '∫' + show + ' dx', form: F.form, answers: F.answers, keys: ['+', '分数'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: '展開してから、∫x^n dx = {1/n + 1}x^{n + 1} + C を 項ごとに',
+      explain: show.charAt(1) === '(' || /\)\(/.test(show) ? ['展開すると ' + pstr(p), '∫(' + pstr(p) + ') dx = ' + pstr(I) + ' + C'] : ['∫x^n dx = {1/n + 1}x^{n + 1} + C を 項ごとに 使う', '∫' + show + ' dx = ' + pstr(I) + ' + C'],
+      mistakes: U.mistakes(F.answers, [w && { answers: w, tag: 'int-div', msg: 'n + 1 で わるのを 忘れて いないかな' }])
+    };
+  }
+};
+types['s-F'] = {
+  name: '条件から F(x) を 求める', level: 2,
+  gen: function (R) {
+    const c = pickUntil(function () { return [R.pick([3, 6, -3, 2]), R.pick([-4, -2, 2, 4, 1, -1]), R.int(-4, 4), R.int(-2, 2), R.int(-3, 6)]; }, function (c) { const s = key(c); return s.indexOf('3,4,0') !== 0 && s.indexOf('6,-2,1') !== 0; }, [3, -2, 1, 1, 4]);
+    const f = Pl(c.slice(0, 3)), a = c[3], b = c[4], I = pint(f), C0 = qa(Q(b), qneg(pevq(I, a))), Fx = padd(I, [C0]), F = pform(Fx);
+    const target = function (x) { return b + nint(function (t) { return pev(f, t); }, a, x); };
+    const w = C0.n !== 0 ? pans(F.lay, padd(I, [Q(b)])) : null;
+    return {
+      text: "つぎの 2つの 条件を ともに 満たす 関数 F(x) を 求めよ。\n[1] F'(x) = " + pstr(f) + '  [2] F(' + a + ') = ' + b, form: 'F(x) = ' + F.form, answers: F.answers, keys: ['+', '分数'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: 'F(x) = ∫f(x) dx = … + C とおき、F(' + a + ') = ' + b + ' から C を 求める',
+      explain: ['F(x) = ' + pstr(I) + ' + C', 'F(' + a + ') = ' + mk(pevq(I, a)) + ' + C = ' + b + ' より C = ' + mk(C0) + '、F(x) = ' + pstr(Fx)],
+      mistakes: U.mistakes(F.answers, [w && { answers: w, tag: 'F-const', msg: 'C は F(' + a + ') = ' + b + ' に 代入して 求める' }])
+    };
+  }
+};
+function defPick(R) {
+  return pickUntil(function () { const c = [R.pick([3, 1, 6, -3, 2]), R.pick([-4, -2, 2, 4, 0, 1]), R.int(-3, 3)], a = R.int(-2, 1); return c.concat([a, a + R.int(1, 3)]); },
+    function (v) { const s = key(v); return ['3,-4,1,-1,2', '1,-1,-2,-1,2', '1,0,1,0,2', '1,0,0,-1,1', '1,-1,1,1,3', '1,1,-2,-2,1', '3,0,-1,0,1', '3,0,-1,0,2'].indexOf(s) < 0; }, [3, -2, 1, 0, 2]);
+}
+types['s-def'] = {
+  name: '定積分', level: 1,
+  gen: function (R) {
+    const v = defPick(R), p = Pl(v.slice(0, 3)), a = v[3], b = v[4], I = pint(p), Fa = pevq(I, a), Fb = pevq(I, b), val = qa(Fb, qneg(Fa)), ans = qs(val);
+    return {
+      text: 'つぎの 定積分を 求めよ。', expr: '∫_{' + a + '}^{' + b + '} (' + pstr(p) + ') dx', form: '□', answers: [ans], keys: ['分数'],
+      num: [nint(function (x) { return pev(p, x); }, a, b)], hint: '[F(x)]_{a}^{b} = F(b) - F(a)',
+      explain: ['= [' + pstr(I) + ']_{' + a + '}^{' + b + '}', '= ' + pm(Fb) + ' - ' + pm(Fa) + ' = ' + mk(val)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(qneg(val))], tag: 'def-order', msg: 'F(b) - F(a)。上端の 値から 下端の 値を 引く' }])
+    };
+  }
+};
+types['s-prop'] = {
+  name: '定積分の 性質', level: 2,
+  gen: function (R) {
+    const kind = R.pick(['join', 'join', 'same', 'swap', 'zero']), v = defPick(R), p = Pl(v.slice(0, 3)), I = pint(p), e = '(' + pstr(p) + ')';
+    const F = function (x) { return pevq(I, x); }, D = function (a, b) { return qa(F(b), qneg(F(a))); };
+    let expr, val, ex, mis = [], fn = function (x) { return pev(p, x); }, chk;
+    if (kind === 'join') { const a = v[3], c = v[4], b = c + R.int(1, 2); expr = '∫_{' + a + '}^{' + c + '} ' + e + ' dx + ∫_{' + c + '}^{' + b + '} ' + e + ' dx'; val = D(a, b); chk = nint(fn, a, c) + nint(fn, c, b);
+      ex = ['区間を つなぐと ∫_{' + a + '}^{' + b + '} ' + e + ' dx', '= [' + pstr(I) + ']_{' + a + '}^{' + b + '} = ' + mk(val)]; mis.push({ answers: [qs(D(a, c))], tag: 'prop-join', msg: '2つの 定積分を どちらも 計算して 足そう(区間を つなげる)' }); }
+    else if (kind === 'same') { const a = v[3], b = v[4], g = Pl([R.pick([3, -3, 6]), R.pick([-2, 2, 4]), R.int(-2, 2)]), s = padd(p, g), Is = pint(s); expr = '∫_{' + a + '}^{' + b + '} ' + e + ' dx + ∫_{' + a + '}^{' + b + '} (' + pstr(g) + ') dx';
+      val = qa(pevq(Is, b), qneg(pevq(Is, a))); chk = nint(fn, a, b) + nint(function (x) { return pev(g, x); }, a, b);
+      ex = ['区間が 同じなので まとめて ∫_{' + a + '}^{' + b + '} (' + pstr(s) + ') dx', '= [' + pstr(Is) + ']_{' + a + '}^{' + b + '} = ' + mk(val)]; mis.push({ answers: [qs(D(a, b))], tag: 'prop-same', msg: '2つめの 定積分も 足そう' }); }
+    else if (kind === 'swap') { const a = v[3], b = v[4]; expr = '∫_{' + b + '}^{' + a + '} ' + e + ' dx'; val = D(b, a); chk = -nint(fn, a, b);
+      ex = ['= [' + pstr(I) + ']_{' + b + '}^{' + a + '}', '= ' + pm(F(a)) + ' - ' + pm(F(b)) + ' = ' + mk(val)]; mis.push({ answers: [qs(qneg(val))], tag: 'def-order', msg: '上端が ' + a + '、下端が ' + b + '。F(上端) - F(下端)' }); }
+    else { const a = v[3]; expr = '∫_{' + a + '}^{' + a + '} ' + e + ' dx'; val = Q(0); chk = 0;
+      ex = ['上端と 下端が 同じ 定積分は 0', '∫_{' + a + '}^{' + a + '} ' + e + ' dx = 0']; mis.push({ answers: [qs(F(a))], tag: 'prop-zero', msg: 'F(a) - F(a) = 0' }); }
+    return {
+      text: 'つぎの 計算を せよ。', expr: expr, form: '□', answers: [qs(val)], keys: ['分数'], num: [chk], hint: '∫_{a}^{c} + ∫_{c}^{b} = ∫_{a}^{b}、∫_{a}^{a} = 0、∫_{b}^{a} = -∫_{a}^{b}',
+      explain: ex, mistakes: U.mistakes([qs(val)], mis)
+    };
+  }
+};
+types['s-ddx'] = {
+  name: '定積分と 微分法', level: 1,
+  gen: function (R) {
+    const c = [R.pick([1, 3, 2, -1]), R.pick([-4, -2, 2, 3, 5]), R.int(-5, 5).toString() === '0' ? 1 : R.int(-5, 5)], a = R.int(-1, 2), p = Pl(c), F = pform(p);
+    const target = function (x) { return nder(function (u) { return nint(function (t) { return pev(p, t); }, a, u); }, x); };
+    const w = pans(F.lay, padd(p, [Q(-pev(p, a))]));
+    return {
+      text: 'つぎの 関数を x で 微分せよ。', expr: '∫_{' + a + '}^{x} (' + pstr(p, 't') + ') dt', form: F.form, answers: F.answers, keys: ['+'],
+      verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
+      hint: '{d/dx}∫_{a}^{x} f(t) dt = f(x)',
+      explain: ['{d/dx}∫_{a}^{x} f(t) dt = f(x)', 't を x に かえて ' + pstr(p)],
+      mistakes: U.mistakes(F.answers, [w && { answers: w, tag: 'ddx-lower', msg: '下端の a を 代入して 引く 必要は ない。t を x に かえるだけ' }])
+    };
+  }
+};
+/* 放物線と x 軸の 面積 */
+types['s-area'] = {
+  name: '放物線と x 軸の間の 面積', level: 2,
+  gen: function (R) {
+    const kind = R.pick(['roots', 'roots', 'lines']);
+    let p, a, b, txt;
+    if (kind === 'roots') {
+      const v = pickUntil(function () { const r1 = R.int(-3, 2), r2 = r1 + R.int(1, 4), k = R.pick([1, -1, -1, 2, -2]); return [k, r1, r2]; }, function (v) { const s = key(Pl([v[0], -v[0] * (v[1] + v[2]), v[0] * v[1] * v[2]]).slice().reverse().map(qv)); return s !== '-1,2,3' && s !== '-1,-3,0'; }, [-1, 0, 3]);
+      p = Pl([v[0], -v[0] * (v[1] + v[2]), v[0] * v[1] * v[2]]); a = v[1]; b = v[2]; txt = '放物線 y = ' + pstr(p) + ' と x 軸で 囲まれた 部分の 面積 S を 求めよ。';
+    } else {
+      const v = pickUntil(function () { return [R.pick([1, 3]), R.int(-2, 2), R.int(1, 4), R.int(-2, 1), R.int(1, 3)]; }, function (v) { const s = key(v); return s !== '1,0,2,1,1' && s !== '1,0,1,-1,1' && v[2] > 0; }, [1, 0, 2, 0, 2]);
+      p = Pl([v[0], v[1], v[2]]); a = v[3]; b = v[3] + v[4];
+      if (Math.min(pev(p, a), pev(p, b), pev(p, -v[1] / (2 * v[0]))) <= 0) p = Pl([v[0], 0, 3]);
+      txt = '放物線 y = ' + pstr(p) + ' と x 軸、2直線 x = ' + a + '、x = ' + b + ' で 囲まれた 部分の 面積 S を 求めよ。';
+    }
+    const I = pint(p), raw = qa(pevq(I, b), qneg(pevq(I, a))), below = qv(raw) < 0, S = below ? qneg(raw) : raw, ans = qs(S), fn = function (x) { return pev(p, x); };
+    const yr = yrange([fn], a - 0.8, b + 0.8);
+    return {
+      text: txt, fig: graph({ x: [Math.min(a - 1, -0.6), Math.max(b + 1, 0.6)], y: yr, fns: [{ p: p }], shade: { f: { p: p }, a: a, b: b }, xt: [a, b], vx: kind === 'lines' ? [a, b] : [] }),
+      form: 'S = □', answers: [ans], keys: ['分数'], num: [nabs(fn, a, b)], hint: below ? 'x 軸より 下に ある 部分は S = -∫_{a}^{b} f(x) dx' : 'S = ∫_{a}^{b} f(x) dx',
+      explain: [(below ? 'S = -∫_{' + a + '}^{' + b + '} (' : 'S = ∫_{' + a + '}^{' + b + '} (') + pstr(p) + ') dx', '= ' + (below ? '-' : '') + '[' + pstr(I) + ']_{' + a + '}^{' + b + '} = ' + mk(S)],
+      mistakes: U.mistakes([ans], [below ? { answers: [qs(raw)], tag: 'area-sign', msg: '面積は 正。x 軸より 下の 部分は - を つける' } : null])
+    };
+  }
+};
+types['s-area2'] = {
+  name: '2つの 部分の 面積の 和', level: 2,
+  gen: function (R) {
+    const v = pickUntil(function () { return [R.pick([1, -1]), R.int(1, 4), R.pick([-1, -2, 1, 2])]; }, function (v) { const s = key(v); return s !== '1,3,-1' && s !== '1,4,1'; }, [1, 2, 1]);
+    /* y = k x(x - r) と x 軸、直線 x = r + e(e > 0)または x = e(e < 0) */
+    const k = v[0], r = v[1], e = v[2], p = Pl([k, -k * r, 0]), lo = e < 0 ? e : 0, hi = e < 0 ? r : r + e, cut = e < 0 ? 0 : r;
+    const I = pint(p), Fv = function (x) { return pevq(I, x); }, s1 = qa(Fv(cut), qneg(Fv(lo))), s2 = qa(Fv(hi), qneg(Fv(cut)));
+    const S = qa(Q(Math.abs(s1.n), s1.d), Q(Math.abs(s2.n), s2.d)), ans = qs(S), raw = qa(s1, s2), fn = function (x) { return pev(p, x); };
+    return {
+      text: '放物線 y = ' + pstr(p) + ' と x 軸、および 直線 x = ' + (e < 0 ? e : r + e) + ' で 囲まれた 2つの 部分の 面積の 和 S を 求めよ。',
+      fig: graph({ x: [lo - 1, hi + 1], y: yrange([fn], lo - 0.5, hi + 0.5), fns: [{ p: p }], shade: { f: { p: p }, a: lo, b: hi }, xt: [lo, cut, hi].filter(function (x) { return x; }), vx: [e < 0 ? e : r + e] }),
+      form: 'S = □', answers: [ans], keys: ['分数'], num: [nabs(fn, lo, hi)], hint: 'x 軸の 上と 下で 区間を 分けて、下の 部分には - を つける',
+      explain: ['S = ' + (qv(s1) < 0 ? '-' : '') + '∫_{' + lo + '}^{' + cut + '} (' + pstr(p) + ') dx + ' + (qv(s2) < 0 ? '(-' : '(') + '∫_{' + cut + '}^{' + hi + '} (' + pstr(p) + ') dx)', '= ' + mk(Q(Math.abs(s1.n), s1.d)) + ' + ' + mk(Q(Math.abs(s2.n), s2.d)) + ' = ' + mk(S)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(raw)], tag: 'area-split', msg: 'x 軸の 下の 部分を そのまま 積分すると 負に なる。区間を 分けよう' }, { answers: [qs(qv(raw) < 0 ? qneg(raw) : raw)], tag: 'area-split', msg: 'x 軸の 下の 部分を そのまま 積分すると 負に なる。区間を 分けよう' }])
+    };
+  }
+};
+
+/* ==================== 魔王の城(授業で扱い、昨年度の考査に なかった型) ==================== */
+/* 放物線と 直線(または 放物線)で 囲まれた 部分: 交点 α < β、上 - 下 = k(β - x)(x - α) */
+function curvesPick(R, opt) {
+  return pickUntil(function () {
+    const al = R.int(-3, 1), be = al + R.int(2, opt && opt.big ? 6 : 4), k = R.pick(opt && opt.line ? [1] : [1, 1, 2]), m = R.int(-2, 2), n = R.int(-2, 4), par = !(opt && opt.line) && R.chance(0.35);
+    return [al, be, k, m, n, par ? 1 : 0];
+  }, function (v) {
+    const D = curvesData(v); return NG_LINE.indexOf(key(D.top.slice().reverse().map(qv)) + '|' + key(D.bot.slice().reverse().map(qv))) < 0 && NG_LINE.indexOf(key(D.bot.slice().reverse().map(qv)) + '|' + key(D.top.slice().reverse().map(qv))) < 0;
+  }, [-1, 2, 1, 1, 1, 0]);
+}
+function curvesData(v) {
+  const al = v[0], be = v[1], k = v[2], m = v[3], n = v[4], par = v[5];
+  const diff = pscale(pmul(Pl([-1, be]), Pl([1, -al])), k);                 // 上 - 下 = k(β - x)(x - α)
+  const bot = par ? Pl([1, m, n]) : Pl([m, n]), top = padd(bot, diff);       // 直線(または 上に開く 放物線)が 下
+  const I = pint(diff), S = qa(pevq(I, be), qneg(pevq(I, al)));
+  return { al: al, be: be, k: k, top: top, bot: bot, diff: diff, I: I, S: S, par: par };
+}
+function curvesFig(D) {
+  const ft = function (x) { return pev(D.top, x); }, fb = function (x) { return pev(D.bot, x); }, lo = Math.min(D.al - 1.2, -0.6), hi = Math.max(D.be + 1.2, 0.6);
+  return graph({ x: [lo, hi], y: yrange([ft, fb], D.al - 0.6, D.be + 0.6), fns: [{ p: D.top }, { p: D.bot, color: 'acc2' }], shade: { f: { p: D.top }, g: { p: D.bot }, a: D.al, b: D.be }, xt: [D.al, D.be] });
+}
+function curvesText(D) { return (deg(D.top) === 2 ? '放物線 y = ' : '直線 y = ') + pstr(D.top) + ' と ' + (D.par ? '放物線 y = ' : '直線 y = ') + pstr(D.bot); }
+types['c-curves'] = {
+  name: '2つの グラフで 囲まれた 部分の 面積', level: 4,
+  gen: function (R) {
+    const D = curvesData(curvesPick(R)), ans = qs(D.S), ft = function (x) { return pev(D.top, x) - pev(D.bot, x); };
+    return {
+      text: curvesText(D) + ' で 囲まれた 部分の 面積 S を 求めよ。', fig: curvesFig(D), form: 'S = □', answers: [ans], keys: ['分数'],
+      num: [nabs(ft, D.al, D.be)], hint: '交点の x 座標を 求め、S = ∫(上の式 - 下の式) dx',
+      explain: ['交点の x 座標は ' + D.al + '、' + D.be, 'S = ∫_{' + D.al + '}^{' + D.be + '} (' + pstr(D.diff) + ') dx = ' + mk(D.S)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(qneg(D.S))], tag: 'area-order', msg: '上の式 - 下の式 を 積分する' }])
+    };
+  }
+};
+types['c-box'] = {
+  name: '箱の 容積の 最大(例題8)', level: 4,
+  gen: function (R) {
+    const L = 6 * R.int(1, 5), x = L / 6, V = x * (L - 2 * x) * (L - 2 * x), ans = [N(x), N(V)];
+    return {
+      text: '1辺が ' + L + ' cm の 正方形の 厚紙の 四すみから、同じ 大きさの 正方形を 切り取り、ふたの ない 箱を 作る。切り取る 正方形の 1辺を x cm と するとき、容積 V の 最大値と そのときの x を 求めよ。',
+      form: 'x = □ のとき 最大値 □', answers: ans, keys: [],
+      verify: function (v) { const f = function (t) { return t * (L - 2 * t) * (L - 2 * t); }; let best = 0, bx = 0; for (let i = 1; i < 6000; i++) { const t = (L / 2) * i / 6000, y = f(t); if (y > best) { best = y; bx = t; } } return Math.abs(bx - v[0]) < 0.01 && close(f(v[0]), v[1]) && close(best, v[1]); },
+      hint: 'V = x(' + L + ' - 2x)^2(0 < x < ' + L / 2 + ')を 微分して 増減表',
+      explain: ['V = x(' + L + ' - 2x)^2、V\' = 12x^2 - ' + 8 * L + 'x + ' + L * L + ' = 12(x - ' + x + ')(x - ' + L / 2 + ')', '0 < x < ' + L / 2 + ' で、x = ' + x + ' のとき 最大値 ' + V],
+      mistakes: U.mistakes(ans, [{ answers: [N(L / 2), '0'], tag: 'box-range', msg: 'x の 範囲(0 < x < ' + L / 2 + ')を 考えよう' }])
+    };
+  }
+};
+const RECT = [[3, 1, '4', '2'], [12, 2, '32', '16'], [27, 3, '108', '54'], [9, null, '12√3', '6√3'], [48, 4, '256', '128']];
+types['c-rect'] = {
+  name: '放物線に 内接する 長方形の 面積の 最大(節末10)', level: 4,
+  gen: function (R) {
+    const r = R.pick(RECT), K = r[0], t = r[1] === null ? '√3' : N(r[1]), ans = [t, r[2]], half = Math.sqrt(K);
+    return {
+      text: '放物線 y = ' + K + ' - x^2 と x 軸で 囲まれた 部分に、辺 BC が x 軸上に ある 長方形 ABCD を 内接させる。点 C の x 座標を t(0 < t < ' + mk(K === 3 ? '√3' : K === 12 ? '2√3' : K === 27 ? '3√3' : K === 48 ? '4√3' : '3') + ')とするとき、面積 S の 最大値と そのときの t を 求めよ。',
+      form: 't = □ のとき 最大値 □', answers: ans, keys: ['√'],
+      verify: function (v) { const f = function (x) { return 2 * x * (K - x * x); }; let best = 0, bx = 0; for (let i = 1; i < 8000; i++) { const x = half * i / 8000, y = f(x); if (y > best) { best = y; bx = x; } } return Math.abs(bx - v[0]) < 0.01 && close(f(v[0]), v[1]) && close(best, v[1]); },
+      hint: 'S = 2t(' + K + ' - t^2)を t で 微分して 増減表',
+      explain: ['S = 2t(' + K + ' - t^2) = -2t^3 + ' + 2 * K + 't、S\' = -6t^2 + ' + 2 * K, 'S\' = 0 より t = ' + mk(t) + '、このとき 最大値 ' + mk(r[2])],
+      mistakes: U.mistakes(ans, [{ answers: [t, r[3]], tag: 'rect-double', msg: '横の 長さは 2t。S = 2t(' + K + ' - t^2)' }])
+    };
+  }
+};
+types['c-ineq'] = {
+  name: '不等式の 証明の 手順(例題10)', level: 4,
+  gen: function (R) {
+    const p = R.int(1, 4), a = 2 * p * p * p, b = 3 * p * p;
+    return {
+      text: 'x ≧ 0 のとき、不等式 x^3 + ' + a + ' ≧ ' + b + 'x を 証明する。手順を 正しい順に 並べよ。',
+      order: ['f(x) = x^3 + ' + a + ' - ' + b + 'x とおく', "f'(x) = 3(x + " + p + ')(x - ' + p + ') を 求める', 'x ≧ 0 での 増減表を かく', '最小値 f(' + p + ') = 0 だから f(x) ≧ 0', '等号は x = ' + p + ' のとき'],
+      verify: function () { const f = function (x) { return x * x * x + a - b * x; }; for (let i = 0; i <= 4000; i++) if (f(10 * i / 4000) < -1e-9) return false; return close(f(p), 0); },
+      hint: '(左辺) - (右辺) を f(x) とおき、その 最小値が 0 以上を 示す',
+      explain: ['(左辺) - (右辺) = f(x) とおき、増減表で 最小値を 調べる', 'x ≧ 0 で 最小値 f(' + p + ') = 0 だから f(x) ≧ 0'],
+      mistakes: [{ order: [1, 0, 2, 3, 4], tag: 'ineq-start', msg: 'まず 左辺 - 右辺 を f(x) と おく' }, { order: [0, 1, 3, 2, 4], tag: 'ineq-table', msg: '最小値は 増減表を かいてから わかる' }]
+    };
+  }
+};
+types['c-dint'] = {
+  name: '定積分で 表された 関数(例題14)', level: 4,
+  gen: function (R) {
+    const r1 = R.int(-3, 2), r2 = r1 + R.int(1, 4), b = -(r1 + r2), c = r1 * r2, g = Pl([1, b, c]), f = pder(g), F = pform(f), n = F.answers.length;
+    const ans = F.answers.concat([N(r1), N(r2)]);
+    return {
+      text: '等式 ∫_{a}^{x} f(t) dt = ' + pstr(g) + ' を 満たす 関数 f(x) と 定数 a の 値を 求めよ。', form: 'f(x) = ' + F.form + '\na = □, □', answers: ans, unordered: [[n, n + 1]], keys: ['+'],
+      verify: function (vals, raws) { const co = pread(F.lay, vals, raws), fx = function (x) { let s = 0; Object.keys(co).forEach(function (k) { s += co[k] * Math.pow(x, +k); }); return s; };
+        return sameFn(co, function (x) { return nder(function (t) { return pev(g, t); }, x); }) && [vals[n], vals[n + 1]].every(function (a) { return close(pev(g, a), 0) && close(nint(fx, a, 1.5), pev(g, 1.5)); }) && vals[n] !== vals[n + 1]; },
+      accept: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), function (x) { return pev(f, x); }) && [vals[n], vals[n + 1]].every(function (a) { return close(pev(g, a), 0); }) && vals[n] !== vals[n + 1]; },
+      partialMsg: 'a は 2つ ある', hint: '両辺を x で 微分すると f(x)、x = a を 代入すると 左辺は 0',
+      explain: ['両辺を x で 微分して f(x) = ' + pstr(f), 'x = a を 代入して 0 = ' + pstr(g, 'a') + '、a = ' + r1 + '、' + r2],
+      mistakes: U.mistakes(ans, [{ answers: F.answers.concat([N(-r1), N(-r2)]), tag: 'dint-a', msg: 'a は ' + pstr(g, 'a') + ' = 0 の 解', unordered: [[n, n + 1]] }], [[n, n + 1]])
+    };
+  }
+};
+types['c-cubic'] = {
+  name: '3次関数の グラフと x 軸で 囲まれた 部分(研究)', level: 4,
+  gen: function (R) {
+    const a = R.int(-2, 0), b = a + R.int(1, 2), c = b + R.int(1, 2), k = R.pick([1, -1]), p = pscale(pmul(pmul(Pl([1, -a]), Pl([1, -b])), Pl([1, -c])), k), I = pint(p);
+    const s1 = qa(pevq(I, b), qneg(pevq(I, a))), s2 = qa(pevq(I, c), qneg(pevq(I, b))), S = qa(Q(Math.abs(s1.n), s1.d), Q(Math.abs(s2.n), s2.d)), ans = qs(S), fn = function (x) { return pev(p, x); };
+    return {
+      text: '曲線 y = ' + pstr(p) + ' と x 軸で 囲まれた 2つの 部分の 面積の 和 S を 求めよ。',
+      fig: graph({ x: [Math.min(a - 0.8, -0.6), c + 0.8], y: yrange([fn], a, c), fns: [{ p: p }], shade: { f: { p: p }, a: a, b: c }, xt: [a, b, c] }),
+      form: 'S = □', answers: [ans], keys: ['分数'], num: [nabs(fn, a, c)], hint: 'x 軸との 交点で 区間を 分け、下の 部分には - を つける',
+      explain: ['x 軸との 交点は x = ' + a + '、' + b + '、' + c, 'S = ' + mk(Q(Math.abs(s1.n), s1.d)) + ' + ' + mk(Q(Math.abs(s2.n), s2.d)) + ' = ' + mk(S)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(qa(s1, s2))], tag: 'area-split', msg: 'x 軸の 下の 部分を そのまま 積分すると 負に なる。区間を 分けよう' }])
+    };
+  }
+};
+
+/* ==================== 魔王 第2形態(昨年度の 大問9型:放物線と 直線で 囲まれた 部分の面積) ==================== */
+function w9Data(R) {
+  /* 上に 凸の 放物線 y = -x^2 + bx + c と 直線(大問9と 同じ 形) */
+  const v = pickUntil(function () { return [R.int(-3, 0), R.int(2, 4), R.int(-2, 2), R.int(-4, 2)]; }, function (v) {
+    const al = v[0], be = v[0] + v[1] + 1, m = v[2], n = v[3], top = padd(Pl([m, n]), pmul(Pl([-1, be]), Pl([1, -al])));
+    return NG_LINE.indexOf(key(top.slice().reverse().map(qv)) + '|' + key([m, n])) < 0 && Math.abs(qv(top[0])) <= 12;
+  }, [-2, 4, 1, -1]);
+  const al = v[0], be = v[0] + v[1] + 1, m = v[2], n = v[3], line = Pl([m, n]), diff = pmul(Pl([-1, be]), Pl([1, -al])), top = padd(line, diff), I = pint(diff);
+  return { al: al, be: be, line: line, top: top, diff: diff, I: I, S: qa(pevq(I, be), qneg(pevq(I, al))), Fb: pevq(I, be), Fa: pevq(I, al) };
+}
+function w9Text(D) { return '放物線 y = ' + pstr(D.top) + ' と 直線 y = ' + pstr(D.line) + ' で 囲まれた 部分の 面積 S'; }
+function w9Fig(D) { return curvesFig({ al: D.al, be: D.be, top: D.top, bot: D.line }); }
+types['w9-order'] = {
+  name: '面積を 求める 手順の 並べ替え(大問9)', level: 4,
+  gen: function (R) {
+    const D = w9Data(R);
+    return {
+      text: w9Text(D) + ' を 求める。手順を 正しい順に 並べよ。',
+      order: ['2つの 式を 等しいと おいて 交点の x 座標を 求める', '交点の 間で どちらが 上に あるかを 調べる', 'S = ∫(上の式 - 下の式) dx の 式を 立てる', '不定積分を 求め、上端と 下端の 値を 代入して 計算する'],
+      verify: function () { return close(nder(function (x) { return 0; }, 0), 0) && pev(D.top, (D.al + D.be) / 2) > pev(D.line, (D.al + D.be) / 2); },
+      hint: '積分する 区間(交点)が わからないと、式が 立たない',
+      explain: ['交点 → 上下の 関係 → S の 式 → 計算 の 順', '交点の x 座標は ' + D.al + '、' + D.be],
+      mistakes: [{ order: [2, 0, 1, 3], tag: 'w9-order', msg: '積分する 区間(交点)を 先に 求める' }, { order: [0, 2, 1, 3], tag: 'w9-updown', msg: 'S の 式を 立てる 前に どちらが 上かを 調べる' }]
+    };
+  }
+};
+types['w9-set'] = {
+  name: '交点と 積分する 式(大問9)', level: 4,
+  gen: function (R) {
+    const D = w9Data(R), F = pform(D.diff), ans = [N(D.al), N(D.be)].concat(F.answers);
+    const target = function (x) { return pev(D.top, x) - pev(D.line, x); };
+    const accept = function (vals, raws) { const xs = [vals[0], vals[1]].sort(function (a, b) { return a - b; }); return xs[0] === D.al && xs[1] === D.be && sameFn(pread(F.lay, vals, raws, 2), target); };
+    const w = pans(F.lay, pscale(D.diff, -1));
+    return {
+      text: w9Text(D) + ' を 求める。交点の x 座標と、積分する 式を 答えよ。', fig: w9Fig(D),
+      form: '交点 x = □, □\nS = ∫(' + F.form + ') dx', answers: ans, unordered: [[0, 1]], keys: ['+'],
+      verify: function (vals, raws) { return accept(vals, raws) && [vals[0], vals[1]].every(function (x) { return close(pev(D.top, x), pev(D.line, x)); }); }, accept: accept,
+      partialMsg: '交点は 2つ', hint: '(放物線の 式) = (直線の 式) を 解く。上の式 - 下の式 を 積分する',
+      explain: [pstr(D.top) + ' = ' + pstr(D.line) + ' を 解くと x = ' + D.al + '、' + D.be, 'S = ∫_{' + D.al + '}^{' + D.be + '} (' + pstr(D.diff) + ') dx'],
+      mistakes: U.mistakes(ans, [w && { answers: [N(D.al), N(D.be)].concat(w), tag: 'area-order', msg: '上に ある 放物線の 式から 直線の 式を 引く', unordered: [[0, 1]] }], [[0, 1]])
+    };
+  }
+};
+types['w9-calc'] = {
+  name: '放物線と 直線で 囲まれた 部分の 面積(大問9)', level: 4,
+  gen: function (R) {
+    const D = w9Data(R), ans = qs(D.S);
+    return {
+      text: w9Text(D) + ' を 求めよ。', fig: w9Fig(D), form: 'S = □', answers: [ans], keys: ['分数'],
+      num: [nabs(function (x) { return pev(D.top, x) - pev(D.line, x); }, D.al, D.be)], hint: '交点の x 座標を 求め、S = ∫(上の式 - 下の式) dx',
+      explain: ['S = ∫_{' + D.al + '}^{' + D.be + '} (' + pstr(D.diff) + ') dx', '= [' + pstr(D.I) + ']_{' + D.al + '}^{' + D.be + '} = ' + pm(D.Fb) + ' - ' + pm(D.Fa) + ' = ' + mk(D.S)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(qneg(D.S))], tag: 'area-order', msg: '上の式 - 下の式 を 積分する' }, { answers: [qs(D.Fb)], tag: 'def-lower', msg: '下端の 値を 引くのを 忘れて いないかな' }])
+    };
+  }
+};
+
+/* ==================== 隠しダンジョン(授業で扱っていない 発展) ==================== */
+types['hx-sixth'] = {
+  name: '[発展] 1/6 の 公式で 面積', level: 5,
+  gen: function (R) {
+    const D = curvesData(curvesPick(R, { big: true, line: true })), ans = qs(D.S), w = D.be - D.al;
+    return {
+      text: '[発展] ' + curvesText(D) + ' で 囲まれた 部分の 面積 S を、∫_{α}^{β} (x - α)(x - β) dx = -{1/6}(β - α)^3 を 使って 求めよ。', fig: curvesFig(D),
+      form: 'S = □', answers: [ans], keys: ['分数'], num: [nabs(function (x) { return pev(D.top, x) - pev(D.bot, x); }, D.al, D.be)],
+      hint: '交点を α、β と すると S = {1/6}(β - α)^3(x^2 の 係数が 1 のとき)',
+      explain: ['交点は x = ' + D.al + '、' + D.be, 'S = {1/6}(' + D.be + ' - ' + pm(Q(D.al)) + ')^3 = {1/6} × ' + w * w * w + ' = ' + mk(D.S)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(Q(w * w * w, 3))], tag: 'sixth-coef', msg: '{1/6}(β - α)^3。3 で わるのでは ない' }])
+    };
+  }
+};
+types['hx-param'] = {
+  name: '[発展] 文字定数を ふくむ 3次方程式の 実数解の 個数', level: 5,
+  gen: function (R) {
+    const p = R.int(1, 3), e = 2 * p * p * p, three = R.chance(0.5), want = three ? 3 : 1;
+    return {
+      text: '[発展] 3次方程式 x^3 - ' + 3 * p * p + 'x - a = 0 が ' + (three ? '異なる 3個の' : 'ただ 1個の') + ' 実数解を もつ ように、定数 a の 値の 範囲を 求めよ。',
+      sol: { kind: three ? 'between' : 'outside', a: N(-e), b: N(e) }, solVar: 'a', keys: [],
+      inside: function (a) { const f = function (x) { return x * x * x - 3 * p * p * x - a; }; let n = 0; for (let x = -12; x < 12; x += 0.002) if (f(x) * f(x + 0.002) < 0) n++; [-p, p].forEach(function (x) { if (Math.abs(f(x)) < 1e-9) n++; }); return n === want; },   /* 接する(重解)ときも 1つと 数える */
+      hint: 'y = x^3 - ' + 3 * p * p + 'x の グラフと 直線 y = a の 共有点が ' + want + '個',
+      explain: ['y = x^3 - ' + 3 * p * p + 'x は x = -' + p + ' で 極大値 ' + e + '、x = ' + p + ' で 極小値 -' + e, three ? '直線 y = a と 3点で 交わるのは -' + e + ' < a < ' + e : '直線 y = a と 1点で 交わるのは a < -' + e + '、' + e + ' < a'],
+      mistakes: three ? [{ sol: { kind: 'between', eq: true, a: N(-e), b: N(e) }, tag: 'param-eq', msg: 'a = ±' + e + ' のときは 接するので 2個' }, { sol: { kind: 'outside', a: N(-e), b: N(e) }, tag: 'param-inout', msg: '極大値と 極小値の 間に ある 直線が 3点で 交わる' }]
+        : [{ sol: { kind: 'outside', eq: true, a: N(-e), b: N(e) }, tag: 'param-eq', msg: 'a = ±' + e + ' のときは 接するので 2個' }, { sol: { kind: 'between', a: N(-e), b: N(e) }, tag: 'param-inout', msg: '極大値と 極小値の 間では 3点で 交わる' }]
+    };
+  }
+};
+types['hx-slope'] = {
+  name: '[発展] 傾きが m の 接線', level: 5,
+  gen: function (R) {
+    const b = R.int(-4, 4), c = R.int(-3, 4), t = R.pick([-2, -1, 1, 2, 3]), p = Pl([1, b, c]), m = 2 * t + b, n = pev(p, t) - m * t;
+    const L = [Q(n), Q(m)], F = pform(L), target = function (x) { return m * x + pev(p, t) - m * t; };
+    return {
+      text: '[発展] 放物線 y = ' + pstr(p) + ' の 接線で、傾きが ' + m + ' の ものを 求めよ。', form: 'y = ' + F.form, answers: F.answers, keys: ['+'],
+      verify: function (vals, raws) { const co = pread(F.lay, vals, raws); return sameFn(co, target) && close(nder(function (x) { return pev(p, x); }, t), co[1] || 0); }, accept: polyAccept(F.lay, target),
+      hint: "接点の x 座標を a と すると f'(a) = " + m,
+      explain: ["f'(a) = 2a + " + pm(Q(b)) + ' = ' + m + ' より a = ' + t + '、接点 (' + t + ', ' + pev(p, t) + ')', 'y = ' + pstr(L)],
+      mistakes: U.mistakes(F.answers, [pans(F.lay, [Q(pev(p, t)), Q(m)]) && { answers: pans(F.lay, [Q(pev(p, t)), Q(m)]), tag: 'tan-sign', msg: 'y - f(a) = m(x - a) に 代入しよう' }])
+    };
+  }
+};
+types['hx-abs'] = {
+  name: '[発展] 絶対値を ふくむ 定積分', level: 5,
+  gen: function (R) {
+    const d = R.int(1, 3), a = 0, b = d + R.int(1, 3), v = Q((d - a) * (d - a) + (b - d) * (b - d), 2), ans = qs(v);
+    return {
+      text: '[発展] つぎの 定積分を 求めよ。', expr: '∫_{' + a + '}^{' + b + '} |x - ' + d + '| dx', form: '□', answers: [ans], keys: ['分数'],
+      num: [nabs(function (x) { return x - d; }, a, b)], hint: 'x = ' + d + ' で 区間を 分けて、絶対値を はずす',
+      explain: ['= ∫_{' + a + '}^{' + d + '} (' + d + ' - x) dx + ∫_{' + d + '}^{' + b + '} (x - ' + d + ') dx', '= ' + mk(Q(d * d, 2)) + ' + ' + mk(Q((b - d) * (b - d), 2)) + ' = ' + mk(v)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(Q((b - d) * (b - d) - d * d, 2))], tag: 'abs-split', msg: '絶対値は 区間を 分けて はずす' }])
+    };
+  }
+};
+types['hx-tanarea'] = {
+  name: '[発展] 放物線と 2本の 接線で 囲まれた 部分', level: 5,
+  gen: function (R) {
+    const p = R.int(-3, 0), q = p + R.int(2, 4), v = Q((q - p) * (q - p) * (q - p), 12), ans = qs(v), mid = (p + q) / 2;
+    const t1 = function (x) { return 2 * p * x - p * p; }, t2 = function (x) { return 2 * q * x - q * q; };
+    return {
+      text: '[発展] 放物線 y = x^2 上の 2点 (' + p + ', ' + p * p + ')、(' + q + ', ' + q * q + ') に おける 接線と、放物線で 囲まれた 部分の 面積 S を 求めよ。', form: 'S = □', answers: [ans], keys: ['分数'],
+      num: [nint(function (x) { return x * x - t1(x); }, p, mid) + nint(function (x) { return x * x - t2(x); }, mid, q)], hint: '2本の 接線の 交点の x 座標は ' + mk(Q(p + q, 2)) + '。そこで 区間を 分ける',
+      explain: ['接線は y = ' + pstr(Pl([2 * p, -p * p])) + '、y = ' + pstr(Pl([2 * q, -q * q])) + '、交点の x 座標は ' + mk(Q(p + q, 2)), 'S = ∫(x - ' + pm(Q(p)) + ')^2 dx + ∫(x - ' + pm(Q(q)) + ')^2 dx = ' + mk(v)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(Q((q - p) * (q - p) * (q - p), 6))], tag: 'sixth-misuse', msg: '1/6 の 公式は 放物線と 直線 1本の とき。ここでは 区間を 分ける' }])
+    };
+  }
+};
+types['hx-cubictan'] = {
+  name: '[発展] 3次関数と 接線で 囲まれた 部分', level: 5,
+  gen: function (R) {
+    const t = R.pick([1, 2, -1]), b = R.pick([0, -3, 3]), p = Pl([1, 0, b, 0]), m = 3 * t * t + b, L = function (x) { return m * (x - t) + pev(p, t); }, s = -2 * t;
+    const v = Q(27 * Math.pow(t, 4), 4), ans = qs(v);
+    return {
+      text: '[発展] 曲線 y = ' + pstr(p) + ' 上の 点 (' + t + ', ' + pev(p, t) + ') における 接線と、この 曲線で 囲まれた 部分の 面積 S を 求めよ。', form: 'S = □', answers: [ans], keys: ['分数'],
+      num: [nabs(function (x) { return pev(p, x) - L(x); }, Math.min(t, s), Math.max(t, s))], hint: '接線と 曲線の 共有点は x = ' + t + '(接点)と x = ' + s,
+      explain: ['曲線 - 接線 = (x - ' + pm(Q(t)) + ')^2(x - ' + pm(Q(s)) + ')、共有点は x = ' + t + '、' + s, 'S = ' + mk(v)],
+      mistakes: U.mistakes([ans], [{ answers: [qs(qneg(v))], tag: 'area-sign', msg: '面積は 正。どちらが 上かを 確かめよう' }])
+    };
+  }
+};
+
+/* ==================== 絵(数学I 学年末コースと 同じ ドット絵を 使う) ==================== */
+const sprites = {
+  koro: { mirror: true, rows: ['........', '........', '....CCCC', '..CCCCCC', '.CCCWWCC', '.CCCWKCC', 'CCCCCCCC', 'CCCCCCCB', 'CCCCCCBB', 'CCCCCCCC', '.CCCCCCC', '.CCBCCCC', '..CCCCCC', '....CCCC', '........', '........'] },
+  mogura: { mirror: true, rows: ['........', '........', '....nnnn', '...nNNNN', '..nNNNNN', '..nNKNNN', '..nNNNNP', '.nNNNNPP', '.nNNNNNN', 'GnNNNNNN', 'GGnNNNEE', 'GnNNNEEE', '..nNNEEE', '..nnNNEE', '...nnnnn', '........'] },
+  hari: { mirror: true, rows: ['........', '.n.n.n..', 'n.nnnnn.', '.nnNNNNn', 'nnNNNNNN', '.nNNEEEE', 'nnNEEKEE', '.nNEEEEE', 'nnNEEEEP', '.nNNEEEE', '..nNNNEE', '...nnnNN', '....n..n', '........', '........', '........'] },
+  pira: { mirror: true, rows: ['........', '.......Y', '......YY', '......YE', '.....YYE', '.....YEE', '....YYEE', '....YEKE', '...YYEEE', '...YEEEE', '..YYEEER', '..YEEEEE', '.YYEEEEE', '.yyyyyyy', '..y...y.', '........'] },
+  kyodai: { mirror: true, rows: ['........', '........', '........', '..LLLL..', '.LLLLLL.', '.LKLLKL.', 'LLLLLLLL', 'LLLLLLLL', 'LLRRRRLL', 'LLLLLLLL', '.LLLLLL.', '..LLLL..', '..l..l..', '........', '........', '........'] },
+  kumo: { mirror: true, rows: ['........', 'v......v', '.v....v.', '..v..vVV', '...vvVVV', 'vvvvVKVV', '....vVVV', '.vvvVVVW', 'v...vVVV', '..vvvVVV', '.v...vVV', 'v....vvv', '........', '........', '........', '........'] },
+  golem: { mirror: true, rows: ['........', '...ggggg', '...gGGGG', '...gGKGG', '...gGGGG', '.ggggggg', 'gGGgGGGG', 'gGGgGGYG', 'gGGgGGGG', '.gg.gGGG', '....gGGG', '....gg.g', '....gG.g', '...ggg.g', '........', '........'] },
+  dice: { mirror: true, rows: ['........', '......tT', '....ttTT', '..ttTTTT', '.tTTTTWT', '.tTTKTTT', '.tTTTTTT', '.tTWTTTW', '.tTTTTTT', '.tTTTTTT', '..ttTTWT', '....ttTT', '......tt', '...t....', '..t.....', '........'] },
+  mimizuku: { mirror: true, rows: ['..y...y.', '..yy.yy.', '..yYYYYY', '.yYWWWYY', '.yYWKWYO', '.yYWWWYO', '.yYYYYYY', 'yYYEEEEE', 'yYYEyEEE', 'yYYEEEyE', '.yYEEEEE', '..yYYYYY', '...yy.yy', '...OO.OO', '........', '........'] },
+  komori: { mirror: true, rows: ['........', 'r......K', 'rr....KK', 'rrr..KRR', 'rrrr.RRR', 'rrrrrRWK', 'rrrrrRRR', 'rr.rrRRR', 'r...rRRW', '.....RRR', '.....R.R', '........', '........', '........', '........', '........'] },
+  knight: { mirror: true, rows: ['.....ggg', '....gGGG', '....gKKG', '....gGGG', '.....ggg', '..CCCgGG', '.CWWCgGG', '.CWCCgGG', '.CCCCgGG', '..CC.gGG', '.....gGG', '.....g.g', '.....g.g', '....gg.g', '........', '........'] },
+  ring: { mirror: true, rows: ['........', '........', '..YYYY..', '.YY..YY.', 'YY....YY', 'Y..KK..Y', 'Y......Y', 'YY....YY', '.YY..YY.', '..YYYY..', '........', '...Y....', '..Y.....', '........', '........', '........'] },
+  kani: { mirror: true, rows: ['.G......', '.GG.....', '..GG....', '...G.RRR', '...RRRRR', '..RRKRRR', '..RRRRRR', '.RRRRRRR', '.RRRRRWW', '..RRRRRR', '.R.RRRRR', 'R..R.RR.', '...R..R.', '........', '........', '........'] },
+  robo: { mirror: true, rows: ['....g...', '....g...', '..gggggg', '.gGGGGGG', '.gGYYGGG', '.gGGGGGG', '.ggggggg', '..gGGGGG', '.gGGBGGB', 'gGGGBGGB', 'gGG.GGGG', '.gg.gggg', '....gG.g', '....gG.g', '...ggg.g', '........'] },
+  gargoyle: { mirror: true, rows: ['........', 'g....g..', 'gg...gg.', 'ggg..gGG', 'gggggGKG', '.ggggGGG', '..gggGGR', '...ggGGG', '..gggGGG', '.gg.gGGG', '.g..gGGG', '....gG.G', '....gG.G', '...ggg.g', '........', '........'] },
+  rei: { mirror: true, rows: ['........', '....pppp', '..pppppp', '.ppppppp', '.pppWKpp', '.ppppppp', 'pppppppp', 'ppppppKK', 'pppppppp', 'pppppppp', '.ppppppp', '.pp.pppp', '..p..pp.', '........', '........', '........'] },
+  madoushi: { mirror: true, rows: ['.......b', '......bb', '.....bBB', '....bBBB', '..bbbbbb', '....SSSS', '....SKSS', '....SSSS', '...BBBBB', '..BBBYBB', '.BBBBBBB', '.BB.BBBB', '....BBBB', '....BBBB', '...bbbbb', '........'] },
+  b_ryu: { mirror: true, rows: ['............', '..Y.........', '..YY........', '...YY...llll', '...lYlllLLLL', '....lLLLLLLL', '...lLLWWLLLL', '...lLLWKLLLL', '...lLLLLLLLL', '.ll.lLLLLLKK', 'lddllLLLLLLL', 'ldddllLLWLWL',
+    'lddddllLLLLL', 'ldddddllllll', 'lddlddlEEEEE', 'ldl.ldlEEEEE', 'll...lLEEEEE', '....lLLEEEEE', '....lLLLEEEE', '...lLLLLLLLL', '...lLLLllLLL', '..lLLLl..lLL', '..lYYYl..lYY', '..lllll..lll'] },
+  b_twin: { mirror: true, rows: ['............', '............', '...YYYY.....', '..YY..YY...Y', '.YY....YY.YY', '.Y......YYY.', '.Y......YY..', '.YY....YYY..', '..YY..YY.YY.', '...YYYY...YY', '............', '....BBBBBBBB',
+    '...BBBBBBBBB', '..BBBWWBBBBB', '..BBBWKBBBBB', '..BBBBBBBBBB', '..BBBBBBBRRR', '...BBBBBBBBB', '....BBBBBBBB', '..BB.BBBBBBB', '.BB..BBBBBBB', '.B...BB..BBB', '.....BB..BBB', '....bbb..bbb'] },
+  b_oyakata: { mirror: true, rows: ['............', '.....nnnnnnn', '....nNNNNNNN', '....nNNNNNNN', '...nnnnnnnnn', '....KSSSSSSS', '....KSWKSSSS', '....KSSSSSSS', '....KGGSSSGG', '....KGGGGGGG', '.G...KGGGGGG', '.GG.KKKGGGGK',
+    '.G.GKOOKKKKO', '.G..KOOOOOOO', 'GG..KOOOYOOO', 'G...SKOOOOOO', '.....KOOOYOO', '.....KOOOOOO', '.....KNNNNNN', '.....KNNNNNN', '.....KNN..NN', '.....KNN..NN', '....KKKK..KK', '............'] },
+  b_poly: { mirror: true, rows: ['............', '...........W', '..........WT', '.........WTT', '........WTTT', '.......WTTTT', '......WTTTTT', '.....WTTTTTT', '....WTTTTTTt', '...WTTTTTTtt', '..WTTTTWKttt', '.WTTTTTWKttt',
+    'WTTTTTTTtttt', 'tTTTTTTttttt', '.tTTTTtttttt', '..tTTttttKKK', '...tTttttttt', '....tttttttt', '.....ttttttt', '......tttttt', '.......ttttt', '........tttt', '.........ttt', '..........tt'] },
+  b_maou: { mirror: true, rows: ['.K..........', '.KK.........', '.KvK....KKKK', '..KvK..KvvvV', '..KvvKKvvVVV', '...KvvvvVVVV', '....KvVRRVVV', '....KvVRYVVV', '....KvVVVVVV', '....KvVVKVKV', '.....KvVVVVV', '..KKKKKvvvvv',
+    '.KggggKKvvvG', 'KgGGGGgKKKGG', 'KgGGGGGgGGGY', 'KgGgGGGGGGGY', '.KgKgGGGYYYY', '.KvKKgGGGGGY', '.KvK.KgGGGGY', '.KRK.KgGGGGG', '.....KvvVVVV', '....KvvVKKVV', '...KvvVK..KV', '...KKKKK..KK'] },
+  b_guard: { mirror: true, rows: ['...........b', '..........bb', '.........bBB', '........bBBB', '.......bBBYB', '......bBBBBB', '.....bBBBBBB', '..bbbbbbbbbb', '.bBBBBBBBBBB', '..bbbbbbbbbb', '....KSSSSSSS', '....KSTKSSSS',
+    '....KSSSSSSS', '....KWWWWSSS', '...KKWWWWWWW', '..KbbKWWWWWW', '.KbBBbKWWWWK', 'KbBBBBbKKKKb', 'KbBBYBBBBBBB', 'KbBBBBBBBYBB', 'SKbBBBYBBBBB', '.KbBBBBBBBBB', '.KbBBBBBYBBB', '.KKKKKKKKKKK'] }
+};
+
+/* ==================== 敵 ==================== */
+const Z = { level: 1, hp: 0.5, atk: 0.6 };
+function zako(name, sprite, typesList, o) { return Object.assign({ name: name, sprite: sprite, types: typesList }, Z, o || {}); }
+const enemies = {
+  // 東の草原(微分の超基本)
+  dokoro: zako('どうかんすうコロコロ', 'koro', ['g-pow'], { swap: { C: 'L', B: 'd' } }),
+  kemogu: zako('けいすうモグラ', 'mogura', ['g-fa']),
+  shikani: zako('しすうガニ', 'kani', ['g-pow', 'g-fa']),
+  // 西の草原(積分の超基本)
+  sehari: zako('せきぶんハリネズミ', 'hari', ['g-int']),
+  tefuku: zako('ていせきフクロウ', 'mimizuku', ['g-def']),
+  jodice: zako('じょうたんダイス', 'dice', ['g-int', 'g-def']),
+  // 微分の森
+  m_pira: zako('へいきんピラミン', 'pira', ['d-rate', 'd-lim'], { level: 3, hp: 1, atk: 1 }),
+  m_kumo: zako('どうかんグモ', 'kumo', ['d-diff', 'd-t', 'd-fa'], { level: 4, hp: 1.2, atk: 1, swap: { v: 'd', V: 'L' } }),
+  m_boss: { name: '森の主ビブンジュ', sprite: 'b_ryu', boss: true, level: 6, hp: 6, atk: 1.2, line: '森の主ビブンジュ。指数を 前に 出し、1 へらす。その 呼吸を 忘れた者は 森から 出られぬぞ!', swap: { l: 'n', L: 'N', d: 'K' },
+    types: ['d-rate', 'd-lim', 'd-diff', 'd-t', 'd-fa', 'd-def'] },
+  // 接線の洞窟
+  c_kani: zako('せっせんガニ', 'kani', ['t-on'], { level: 5, hp: 1, atk: 1, swap: { R: 'O', r: 'N' } }),
+  c_golem: zako('せってんゴーレム', 'golem', ['t-on', 't-from-a'], { level: 6, hp: 1.2, atk: 1 }),
+  c_robo: zako('せっせんロボ', 'robo', ['t-from-a', 't-from', 't-on'], { level: 7, hp: 1.3, atk: 1, swap: { G: 'N', g: 'n', B: 'R' } }),
+  c_boss: { name: '洞窟の親方セッセンドウ', sprite: 'b_oyakata', boss: true, level: 8, hp: 6, atk: 1.2, line: 'わしは 洞窟の親方セッセンドウ。傾きは f\'(a)、通る点は (a, f(a))。それさえ わかれば 接線は 引けるのじゃ!',
+    types: ['t-on', 't-from-a', 't-from', 'd-fa', 'd-def'] },
+  // 極値の塔
+  t_ring: zako('ぞうげんリング', 'ring', ['z-table', 'z-root'], { level: 8, hp: 1, atk: 1, swap: { Y: 'T' } }),
+  t_knight: zako('きょくちナイト', 'knight', ['z-ext', 'z-graph', 'z-table'], { level: 9, hp: 1.2, atk: 1 }),
+  t_gar: zako('さいだいガーゴイル', 'gargoyle', ['z-max', 'z-ext', 'z-root'], { level: 10, hp: 1.3, atk: 1 }),
+  t_boss: { name: '塔の王キョクチダイショウ', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王キョクチダイショウ。山と 谷を 見ぬけ。はしの 値を 忘れた者から 落ちていくのだ!', swap: { Y: 'T', B: 'V', b: 'v' },
+    types: ['z-table', 'z-ext', 'z-graph', 'z-coef', 'z-max', 'z-root'] },
+  // 積分の神殿
+  s_rei: zako('せきぶんレイス', 'rei', ['s-indef', 's-def', 's-ddx'], { level: 10, hp: 1, atk: 1 }),
+  s_madou: zako('ていせき魔道士', 'madoushi', ['s-F', 's-prop', 's-def'], { level: 11, hp: 1.2, atk: 1 }),
+  s_knight: zako('めんせき騎士', 'knight', ['s-area', 's-area2', 's-prop'], { level: 12, hp: 1.3, atk: 1, swap: { C: 'T', W: 'W', G: 'C', g: 'B' } }),
+  s_boss: { name: '神殿の主インテグラ', sprite: 'b_poly', boss: true, level: 14, hp: 7, atk: 1.2, line: 'われは 神殿の主インテグラ。積分定数 C を 忘れるな。面積は つねに 正だ!', swap: { T: 'P', t: 'p' },
+    types: ['s-indef', 's-F', 's-def', 's-prop', 's-ddx', 's-area', 's-area2'] },
+  // 魔王の城
+  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['c-curves', 'd-diff', 't-from'], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
+  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['c-box', 'z-max', 's-area2'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
+  g_ring: zako('城の衛兵・ダークリング', 'ring', ['c-ineq', 'z-coef', 's-F'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
+  g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['c-dint', 'c-cubic', 'c-rect', 'c-curves'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
+  maou: { name: '微積魔王ビセキガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 微積魔王ビセキガルド。傾きも 面積も……すべて 計算しつくしてやろう!', swap: { v: 'n', V: 'N' },
+    types: ['d-rate', 'd-diff', 'd-fa', 't-on', 't-from', 'z-ext', 'z-coef', 'z-max', 'z-root', 's-indef', 's-def', 's-F', 's-area'],
+    phase2: { name: '真・微積魔王ビセキガルド', line: '最後の 試練は 放物線と 直線の あいだ。囲まれた 面積を 求められるか……!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['w9-order', 'w9-set', 'w9-calc'] } },
+  // 隠し
+  h_rei: zako('六分の一の霊', 'rei', ['hx-sixth', 'hx-abs'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
+  h_ring: zako('文字定数の亡霊', 'ring', ['hx-param', 'hx-slope'], { level: 26, hp: 1.3, atk: 1, swap: { Y: 'p' } }),
+  h_madou: zako('接線の語り部', 'madoushi', ['hx-tanarea', 'hx-cubictan', 'hx-sixth'], { level: 26, hp: 1.3, atk: 1 }),
+  guard: { name: '失われた微積の番人', sprite: 'b_guard', boss: true, level: 28, hp: 7, atk: 1.2, line: 'わたしは 失われた微積の番人。教科書の 外へ ようこそ。覚悟は あるか。', swap: { b: 'v', B: 'p' },
+    types: ['hx-sixth', 'hx-param', 'hx-slope', 'hx-abs', 'hx-tanarea', 'hx-cubictan'] }
+};
+
+/* ==================== マップ ==================== */
+const maps = {
+  town: { bgm: 'town',
+    rows: ['TTTTTTTTTTTTTTT', 'T,hhh.,.hhh.,.T', 'T.hih...hch...T', 'T..=.....=....T', 'T..=======....T', 'T.,....=...hhhT', 'T......=...hphT', 'T.k....=....=.T', 'T......======.T', 'T..v...=...,..T', 'T.,....=......T', 'TTTTTTTxTTTTTTT', 'TTTTTTTTTTTTTTT'],
+    legend: {
+      i: { tile: 'wood', solid: true, npc: { pal: { 1: 'R', 2: 'N', h: 'y' } }, event: { type: 'inn' } },
+      c: { tile: 'wood', solid: true, npc: { pal: { 1: 'W', 2: 'W', h: 'g' } }, event: { type: 'church' } },
+      p: { tile: 'wood', solid: true, npc: { pal: { 1: 'l', 2: 'N', h: 'K' } }, event: { type: 'shop' } },
+      k: { tile: 'grass', solid: true, npc: { pal: { 1: 'Y', 2: 'B', h: 'N' } }, event: { type: 'talk', lines: ['こども「東の草原は 微分、西の草原は 積分の モンスターが 出るよ!」', 'こども「x^3 を 微分すると 3x^2。指数を 前に 出して、1 へらすんだって」'] } },
+      v: { tile: 'grass', solid: true, npc: { pal: { 1: 'p', 2: 'g', h: 'W' } }, event: { type: 'talk', lines: ['長老「面積は 上の式 - 下の式 を 積分する。x 軸の 下では 符号に 気をつけるのじゃ」', '長老「ボスは 目安レベルに 届かぬうちは まず 勝てん。草原で きたえるのじゃ」', '長老「4つの ダンジョンの 主を たおせば、北の 魔王の城の 封印が 解けるという……」'] } },
+      x: { tile: 'road', event: { type: 'map', map: 'world', x: 16, y: 13 } } } },
+  world: { bgm: 'field',
+    rows: [
+      '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^', '^^wwwwwwww^~~~~~~~~~~~^eeeeeeee^^', '^^Lwwwwwww^~~~~~M~~~~~^eeeeeeeG^^', '^^wwwwwwww^~~~~~=~~~~~^eeeeeeee^^', '^wwwwwwwww^~~~~~=~~~~~^eeeeeeeee^', '^wwwwwwwwww~~~~~=~~~~~eeeeeeeeee^',
+      '^wwwwwTwwwwwwwww=eeeeeeeeeTeeeee^', '^wwTwwwwwwwwwwww=eeeeeeeeeeeeTee^', '^wwwwwwwwwTwwwww=eeTeeeeeeeeeeee^', '^wwwwwwwwwwwwwww=eeeeeeeeeeeeeee^', '^wwwwwwwwwwww...=...eeeeeeeeeeee^', '^wwwwwwwwwww...s=....eeeeeeTeeee^',
+      '^wwwTwwwwwww....H....eeeeeeeeeee^', '^wwwwwwwwwww....=....eeeeeeeeeee^', '^wwwwwwwwwwww...=...eeeeeeeeeeee^', '^wwwwwwTwwwwwwww=eeeeeeeeTeeeeee^', '^wwwwwwwwwwwwwww=eeeeeeeeeeeeeee^', '^TTTwwwwwwwwwwww.eeeeeeeeeee^^^^^',
+      '^TTTTwwwwwwwwwww.eeeeeeeeee^^^^^^', '^TTFwwwwwwwwwwww.eeeeeeeeeeeC^^^^', '^TTTTwwwwwwwwwww.eeeeeeeeee^^^^^^', '^TTTTTwwwwwwwwwTTeeeeeeeee^^^^^^^', '^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^'],
+    legend: {
+      e: { tile: 'grass', zone: 'east' }, w: { tile: 'grass2', zone: 'west' },
+      H: { tile: 'i_town', event: { type: 'map', map: 'town', x: 7, y: 10 } },
+      F: { tile: 'i_forest', event: { type: 'dungeon', id: 'mori' } }, C: { tile: 'i_cave', event: { type: 'dungeon', id: 'cave' } },
+      G: { tile: 'i_tower', event: { type: 'dungeon', id: 'tower' } }, L: { tile: 'i_shrine', event: { type: 'dungeon', id: 'shinden' } },
+      M: { tile: 'i_castle', event: { type: 'dungeon', id: 'castle' } },
+      s: { tile: 'sign', solid: true, event: { type: 'sign', text: '【道しるべ】\n北:魔王の城 / 東:微分の草原(接線の洞窟・極値の塔)\n西:積分の草原(微分の森・積分の神殿)' } } } }
+};
+const SEAL4 = ['boss:m_boss', 'boss:c_boss', 'boss:t_boss', 'boss:s_boss'];
+const dungeons = {
+  mori: { name: '微分の森', unit: '平均変化率・極限値・導関数・微分係数', level: 3, theme: 'forest', boss: 'm_boss', floors: [{ enemies: ['m_pira'] }, { enemies: ['m_pira', 'm_kumo'] }] },
+  cave: { name: '接線の洞窟', unit: '曲線上の点の接線・曲線外の点から引いた接線', level: 5, theme: 'cave', boss: 'c_boss', floors: [{ enemies: ['c_kani', 'c_golem'] }, { enemies: ['c_golem', 'c_robo'] }],
+    hidden: { need: ['boss:maou'], to: 'meikyu', openText: '接線の洞窟の 奥で、封印の扉が ひらく 音がした……。' } },
+  tower: { name: '極値の塔', unit: '増減表・極値・最大値と最小値・実数解の個数', level: 8, theme: 'tower', boss: 't_boss', floors: [{ enemies: ['t_ring'] }, { enemies: ['t_ring', 't_knight'] }, { enemies: ['t_knight', 't_gar'] }] },
+  shinden: { name: '積分の神殿', unit: '不定積分・定積分・面積', level: 10, theme: 'shinden', boss: 's_boss', floors: [{ enemies: ['s_rei'] }, { enemies: ['s_rei', 's_madou'] }, { enemies: ['s_madou', 's_knight'] }] },
+  castle: { name: '魔王の城', unit: '全範囲の総合(考査本番レベル。魔王は 放物線と直線の 面積)', level: 20, theme: 'castle', boss: 'maou', need: SEAL4,
+    needText: '城門は 4つの封印で とざされている。\n4つの ダンジョンの ボスを すべて たおすと ひらくようだ。', openText: '4つの封印が 解けた! 北の 魔王の城の 門が ひらいた!',
+    floors: [{ enemies: ['g_bat', 'g_golem'] }, { enemies: ['g_ring', 'g_madou'] }, { enemies: ['g_bat', 'g_golem', 'g_ring', 'g_madou'] }] },
+  meikyu: { name: '失われた微積の地下迷宮', unit: '教科書の先(1/6 の公式・文字定数・絶対値・接線と囲む面積 など)', level: 25, theme: 'meikyu', boss: 'guard', extra: true,
+    floors: [{ enemies: ['h_rei', 'h_ring'] }, { enemies: ['h_ring', 'h_madou'] }] }
+};
+
+M.registerCourse({
+  id: 'suu2-3gakki-gakunenmatsu',
+  /* 育成ゲーム(pet.js)用: 草原の型が どの単元(ダンジョン)の 基本問題か。RPG では 使わない */
+  /* from: すうがくペットの記録を 引き継ぐ 前のコース(はじめて開いたときに 1回だけ。pet.js の migrateSave) */
+  pet: { from: 'suu2-2gakki-kimatsu', basic: { 'g-pow': 'mori', 'g-fa': ['mori', 'cave'], 'g-int': 'shinden', 'g-def': 'shinden' } },
+  /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
+  scrolls: [
+    { id: 'mori', name: '微分の巻物', price: 300, lines: ["平均変化率 {f(b) - f(a)/b - a}、f'(a) = lim_{h→0} {f(a + h) - f(a)/h}", "(x^n)' = nx^{n - 1}、(c)' = 0", "(kf(x) + lg(x))' = kf'(x) + lg'(x)"] },
+    { id: 'cave', name: '接線の巻物', price: 300, lines: ["点 (a, f(a)) における 接線の 傾きは f'(a)", "接線 y - f(a) = f'(a)(x - a)", '曲線外の 点からは、接点を (a, f(a)) と おいて 通る 条件を 使う'] },
+    { id: 'tower', name: '増減の巻物', price: 300, lines: ["f'(x) > 0 なら 増加、f'(x) < 0 なら 減少", "f'(x) が + から - で 極大、- から + で 極小", '最大・最小は 極値と 区間の 両はしの 値を くらべる'] },
+    { id: 'shinden', name: '積分の巻物', price: 300, lines: ['∫x^n dx = {1/n + 1}x^{n + 1} + C', '∫_{a}^{b} f(x) dx = F(b) - F(a)', '面積 S = ∫_{a}^{b} ((上の式) - (下の式)) dx'] }],
+  title: '数学II 学年末クエスト',
+  subtitle: '微分法と積分法(導関数・接線・極値・最大最小・不定積分・定積分・面積)',
+  start: { map: 'town', x: 7, y: 9 },
+  intro: ['ここは はじまりの町。', '{n}は 学年末考査という 最後の試練に そなえ、旅に 出ることに した。',
+    '町の南から 外に出よう。東の草原は 微分、西の草原は 積分の 修行場だ。\n(歩く:行きたい場所を タップ / 右上の「メニュー」で 十字キーも出せる)'],
+  levelCap: { base: 30, extended: 40, extendFlag: 'boss:maou' },
+  tiles: { i_shrine: { under: 'grass', mirror: true, rows: ['........', '......YY', '....YYYY', '..YYYYYY', '.yyyyyyy', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', 'gggggggg', 'gGGGGGGG', 'gggggggg', '........', '........'] } },
+  themes: { shinden: { id: 'shinden', floor: 'floor_tower', wall: 'wall_castle', swap: { v: 'y', V: 'E' }, bg: ['#1c1400', '#a88400', '#f8d878'] } },
+  zones: { east: { enemies: ['dokoro', 'kemogu', 'shikani'] }, west: { enemies: ['sehari', 'tefuku', 'jodice'] } },
+  maps: maps, dungeons: dungeons, enemies: enemies, sprites: sprites, types: types,
+  /* 称号。name は いつでも変えられる(id と 並び順は 公開後に 変えない) */
+  titles: {
+    level: [{ lv: 1, name: '見習い微分士' }, { lv: 5, name: '導関数の旅人' }, { lv: 10, name: '接線の使い手' }, { lv: 15, name: '増減表の職人' }, { lv: 20, name: '極値の匠' },
+      { lv: 25, name: '積分の賢者' }, { lv: 30, name: '微積の勇者' }, { lv: 35, name: '微積を統べる者' }, { lv: 40, name: '伝説の微積マスター' }],
+    special: [
+      { id: 'mori', name: 'ビブンジュを討ちし者', cond: { boss: 'm_boss' } }, { id: 'cave', name: 'セッセンドウに認められし者', cond: { boss: 'c_boss' } },
+      { id: 'tower', name: 'キョクチダイショウを退けし者', cond: { boss: 't_boss' } }, { id: 'shinden', name: 'インテグラを解きし者', cond: { boss: 's_boss' } },
+      { id: 'maou', name: '魔王ビセキガルドを破りし覇者', cond: { boss: 'maou' } }, { id: 'meikyu', name: '失われた微積を継ぐ者', cond: { boss: 'guard' } },
+      { id: 'combo10', name: '十連撃の達人', cond: { combo: 10 } }, { id: 'streak7', name: '毎日の求道者', cond: { streak: 7 } }]
+  }
+});
+})();
