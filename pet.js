@@ -203,7 +203,7 @@ function newState(courseId) {
     days: { last: null, streak: 0, best: 0, total: 0, stamps: [] }, today: { date: null, fed: 0, done: false, snack: 0 },
     units: {}, stats: { types: {}, units: {}, mistakes: {}, correct: 0, wrong: 0, maxCombo: 0 }, review: [],
     owned: { w_cream: 1, y_wood: 1 }, room: { wall: 'w_cream', floor: 'y_wood', placed: [] }, zukan: {}, titles: [], title: null, rewards: {},
-    sound: false, figChoice: false, seen: {} };
+    sound: false, figChoice: false, seen: {}, from: null, movedAt: null };
 }
 function stageOf(pet) { if (!pet) return 1; if (pet.legend) return 5; let s = 1; for (let i = 1; i < GROW.length; i++) if (pet.gp >= GROW[i]) s = i + 1; return s; }
 function stageName(pet) { return kindOf(pet.kind).stages[stageOf(pet) - 1]; }
@@ -347,7 +347,40 @@ function restore(raw, courseId) {
   S.titles = (Array.isArray(d.titles) ? d.titles : []).filter(function (t) { return titleName(t); });
   S.title = S.titles.indexOf(d.title) >= 0 ? d.title : (S.titles[0] || null);
   S.rewards = obj(d.rewards); S.sound = !!d.sound; S.figChoice = !!d.figChoice; S.seen = obj(d.seen);
+  S.from = typeof d.from === 'string' ? d.from : null; S.movedAt = typeof d.movedAt === 'string' ? d.movedAt : null;     // 前のコースから 引き継いだ記録の印
   S.pets.forEach(function (p) { registerZukan(S, p); });
+  return S;
+}
+
+/* ---------- 前のコースからの 引き継ぎ(コースに pet: { from: '前のコースID' } と 1行 書くと 使える)----------
+   引き継ぐ:なかま(成長・段階・姿・小物)・コイン・品物・部屋・ずかん・称号・ごほうび・日数・今日のごはん・音などの設定・正解数の合計。
+   初期値に もどす:コースごとの中身(単元のオン・オフ、型・単元・まちがい方ごとの記録、復習、なかまの 単元ごとの正解数、連続正解)。
+   単元ID は コースが ちがえば 同じ名前でも 中身が ちがう(数学A の cave・tower など)ので、名前で 読みかえずに すべて 空に する。
+   前のコースの記録は 読むだけで、書きかえも 削除も しない。 */
+function petFrom(course) { const f = course && course.pet && course.pet.from; return typeof f === 'string' && f && f !== course.id ? f : null; }
+function movedKey(courseId) { return 'mathpet:' + courseId + ':moved'; }
+function carryOver(src, courseId, fromId, now) {
+  const S = restore(JSON.stringify(src), courseId); if (!S) return null;
+  S.course = courseId; S.units = {}; S.stats.types = {}; S.stats.units = {}; S.stats.mistakes = {}; S.review = []; S.combo = 0;
+  S.pets.forEach(function (p) { p.unitOk = {}; });
+  S.from = fromId; S.movedAt = dayKey(now || new Date());
+  return S;
+}
+/* このコースの記録が なく、引き継ぎの印(:moved)も ないときだけ、前のコースの記録(なければ その ひかえ)を 引き継ぐ。
+   引き継いだら このコースに 保存し、印を 残す(「はじめから やり直す」は 印を 消さないので、やり直したあとは 引き継がない)。
+   もどり値は 引き継いだ記録。引き継がないときは null。どんな記録・端末でも 例外を 出さない */
+function migrateSave(storage, course, now) {
+  const from = petFrom(course); if (!from) return null;
+  let S = null;
+  try {
+    const key = 'mathpet:' + course.id;
+    if (storage.getItem(key) || storage.getItem(movedKey(course.id))) return null;
+    const src = restore(storage.getItem('mathpet:' + from), from) || restore(storage.getItem('mathpet:' + from + ':bak'), from);
+    if (!src || !src.pets.length) return null;
+    S = carryOver(src, course.id, from, now);
+  } catch (e) { return null; }
+  if (!S) return null;
+  try { storage.setItem('mathpet:' + course.id, JSON.stringify(S)); storage.setItem(movedKey(course.id), S.from + '|' + S.movedAt); } catch (e) { /* 保存できない端末でも 遊べるように */ }
   return S;
 }
 
@@ -381,11 +414,19 @@ function pwEncode(course, S) {
   vals.push(sum >> 6, sum & 63);
   return vals.map(function (v) { return PW[v]; }).join('');
 }
-/* もどり値は 新しい記録(state)。読めないときは null */
+/* もどり値は 新しい記録(state)。読めないときは null。
+   コースに pet.from が あれば、前のコースの ことばも 受けつけ、引き継ぎと 同じ項目だけを 引き継ぐ(carryOver) */
 function pwDecode(course, text, now) {
+  const S = pwDecodeAs(course, course.id, text, now); if (S) return S;
+  const from = petFrom(course); if (!from) return null;
+  const old = pwDecodeAs(course, from, text, now);
+  return old ? carryOver(old, course.id, from, now) : null;
+}
+/* hashId: ことばの 照合に使う コースID(このコース か 前のコース) */
+function pwDecodeAs(course, hashId, text, now) {
   const vals = Array.from(String(text)).map(function (c) { return PW.indexOf(c); }).filter(function (v) { return v >= 0; });
   if (vals.length < 10) return null;
-  const body = vals.slice(0, -2); let sum = hashStr('pet:' + course.id);
+  const body = vals.slice(0, -2); let sum = hashStr('pet:' + hashId);
   body.forEach(function (v, i) { sum = (sum * 31 + v + i) % 4096; });
   if ((sum >> 6) !== vals[vals.length - 2] || (sum & 63) !== vals[vals.length - 1]) return null;
   const bits = []; body.forEach(function (v) { for (let i = 5; i >= 0; i--) bits.push((v >> i) & 1); });
@@ -426,7 +467,7 @@ P.checkTitles = checkTitles; P.titleName = titleName; P.adoptInfo = adoptInfo; P
 /* はじめからやり直す: そのコースの ペットの記録だけを 消す(RPG の mathrpg: や、ほかのコースの記録は さわらない)*/
 function saveKeys(courseId) { const k = 'mathpet:' + courseId; return [k, k + ':bak', k + ':broken']; }
 function wipeSave(storage, courseId) { const keys = saveKeys(courseId); keys.forEach(function (k) { try { storage.removeItem(k); } catch (e) { /* 消せない端末でも 止まらない */ } }); return keys; }
-P.saveKeys = saveKeys; P.wipeSave = wipeSave;
+P.saveKeys = saveKeys; P.wipeSave = wipeSave; P.petFrom = petFrom; P.movedKey = movedKey; P.carryOver = carryOver; P.migrateSave = migrateSave;
 P.restore = restore; P.nameOk = nameOk; P.password = { encode: pwEncode, decode: pwDecode };
 
 /* ===== 2. 絵(SVG を コードで かく。画像ファイルは 使わない)=====
@@ -808,10 +849,12 @@ P.start = function (courseId, app) {
 
   /* ---------- セーブ(開発用表示の間は 読み書きしない)---------- */
   function save() { if (!S || DEV) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 保存できない端末でも 遊べるように */ } }
+  let justMoved = false;
   function load() {
     if (DEV) return null;
     try {
-      const raw = localStorage.getItem(KEY); if (!raw) return null;
+      const raw = localStorage.getItem(KEY);
+      if (!raw) { const m = migrateSave(localStorage, course, now()); justMoved = !!m; return m; }      // 前のコース(pet.from)から 1回だけ 引き継ぐ
       const st = restore(raw, course.id);
       if (st) { if (st.today.date !== dayKey(now())) localStorage.setItem(KEY + ':bak', raw); return st; }      // 1日1回、ひかえを 残す
       localStorage.setItem(KEY + ':broken', raw);                                                                  // 読めない記録も 消さずに 取っておく
@@ -1142,6 +1185,7 @@ P.start = function (courseId, app) {
       save(); render(); say(pet().name + 'が やってきた! 下の「ごはん」から 5問 といてみよう', 6000);
     }
     setSound(!!S.sound); greet(touch(S, now())); save(); render();
+    if (justMoved) say(pet().name + 'も いっしょに 来たよ! 新しい 単元の 問題で 育てよう', 6000);
   }
   /* 開発用: ?debug=room | gallery | items | quiz:型ID:種 | feed | shop | zukan | menu | photo | cal | rec | create | evo | auto(セーブはしない)
      &kind=animal &st=1〜5 &br=0〜3 &look=1,2,3,4 &all=1(品物を 全部 持つ)&done=1(今日のごはん ずみ)*/

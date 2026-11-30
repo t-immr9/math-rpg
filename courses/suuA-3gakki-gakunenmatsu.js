@@ -680,7 +680,8 @@ const dungeons = {
 M.registerCourse({
   id: 'suuA-3gakki-gakunenmatsu',
   /* 育成ゲーム(pet.js)用: 草原の型が どの単元(ダンジョン)の 基本問題か。RPG では 使わない */
-  pet: { basic: { 'yaku-list': 'mori', 'kouyaku': 'mori', 'soinsuu': 'mori', 'lcm-small': 'mori', 'div-small': 'cave', 'gcd-small': ['cave', 'tower'], 'fx-sub': 'shinden' } },
+  /* from: すうがくペットの記録を 引き継ぐ 前のコース(はじめて開いたときに 1回だけ。pet.js の migrateSave) */
+  pet: { from: 'suuA-2gakki-kimatsu', basic: { 'yaku-list': 'mori', 'kouyaku': 'mori', 'soinsuu': 'mori', 'lcm-small': 'mori', 'div-small': 'cave', 'gcd-small': ['cave', 'tower'], 'fx-sub': 'shinden' } },
   /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
   scrolls: [
     { id: 'mori', name: '約数の巻物', price: 300, lines: ['公約数は 最大公約数の 約数', '最大公約数:共通な素因数を 指数の小さいほうで 取り出して かける', '最小公倍数:すべての素因数を 指数の大きいほうで 取り出して かける'] },
