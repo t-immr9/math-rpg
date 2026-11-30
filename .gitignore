@@ -1,3 +1,12 @@
 # 仕様書(公開しない)
 仕様書-pet.md
 仕様書-pet.md.md
+仕様書.md
+仕様書.md.md
+仕様書*.md
+
+# 授業・考査の資料（PDF・Word・Excel・PowerPoint）は上げない
+*.pdf
+*.docx
+*.xlsx
+*.pptx

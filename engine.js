@@ -153,6 +153,13 @@ function judge(q, raws) {
   if (matchKeys(keys, keysOf(q.answers), q.unordered)) {
     return { result: vals.every(function (v) { return v.simple; }) ? 'correct' : 'unsimplified' };
   }
+  /* 正しい答えが 何通りもある問題(1次不定方程式の 整数解・一般解など)は、コースの accept(数値, 入力そのまま)が true なら 正解。
+     accept を書かない問題は これまでどおり(answers と同じ値だけが 正解) */
+  if (typeof q.accept === 'function') {
+    let acc = false;
+    try { acc = q.accept(vals.map(function (v) { return v.num; }), raws.slice()) === true; } catch (e) { acc = false; }
+    if (acc) return { result: vals.every(function (v) { return v.simple; }) ? 'correct' : 'unsimplified' };
+  }
   const ms = q.mistakes || [];
   for (let i = 0; i < ms.length; i++) {
     if (matchKeys(keys, keysOf(ms[i].answers), ms[i].unordered || q.unordered)) return { result: 'wrong', mistake: ms[i] };
