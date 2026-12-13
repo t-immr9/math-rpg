@@ -151,6 +151,7 @@ input,textarea{width:100%;background:#fff;border:2px solid #f0bccd;border-radius
 .pop h3{font-size:21px;margin:8px 0 4px;color:#d8507a}.pop p{font-size:14px;line-height:1.8;margin:6px 0 12px}.pop small{font-size:12px;color:#8a7a88;font-weight:normal}
 .pop .ttl{font-size:20px;color:#c08a20}
 .gift{width:110px;height:110px;margin:6px auto;line-height:0}.gift svg{width:100%;height:100%}
+.gift.two{width:auto;display:flex;justify-content:center;gap:14px}.gift.two svg{width:96px;height:96px}
 .evo{position:relative;width:200px;height:200px;margin:0 auto;line-height:0}
 .evo svg{position:absolute;inset:0;width:100%;height:100%}
 .evo .rays{position:absolute;inset:-10%;border-radius:50%;background:repeating-conic-gradient(rgba(255,217,74,.5) 0 8deg,transparent 0 20deg);animation:spin 9s linear infinite;-webkit-mask:radial-gradient(circle,#000 30%,transparent 70%);mask:radial-gradient(circle,#000 30%,transparent 70%)}
@@ -265,6 +266,7 @@ sup:has(.mf){vertical-align:.9em}
 .courses p{font-size:13px;font-weight:normal;color:#8a7a88}
 .courses a{display:block;border:2px solid #f0bccd;border-radius:18px;padding:14px;margin:12px 0;color:#5a4a58;text-decoration:none;background:#fff;text-align:left;box-shadow:0 3px 0 #f0d4dd}
 .courses small{display:block;color:#a08a9a;margin-top:4px;font-weight:normal}
+.courses .kyk{line-height:1.6;color:#b0507a;border:2px dashed #f0bccd;border-radius:14px;padding:8px 10px;background:#fff8fb}
 /* 入力画面: 不等式の「形を かえる」/ 背の低い画面では キー・表・形のボタンを 少し 低くする(index.html と そろえる。上の 決まりを 上書きするので 最後に 置く) */
 .shape.reshape{flex:none;min-height:30px;font-size:12px;padding:2px 8px;border-style:dashed}
 .k[data-k="hint"]{white-space:nowrap}
@@ -279,25 +281,29 @@ sup:has(.mf){vertical-align:.9em}
 <script src="engine.js"></script>
 <script src="pet.js"></script>
 <script>
-/* コース一覧。コースを追加したら、ここに1行足す(RPG の index.html と 同じコースを 使う)。 */
+/* コース一覧。コースを追加したら、ここに1行足す(RPG の index.html と 同じコースを 使う)。
+   from: 'YYYY-MM-DD' … この日から 出す / to: 'YYYY-MM-DD' … この日まで 出す(端末の日付。確認は ?date=2027-01-08 のように 付けて開く)。
+   出していない日も ?course=<コースID> で 直接 開ける。 */
 var COURSES = [
-  { id: 'suu1-2gakki-kimatsu', title: '数学I 2学期期末', sub: '2次方程式・2次不等式・データの分析' },
-  { id: 'suu2-2gakki-kimatsu', title: '数学II 2学期期末', sub: '加法定理 〜 指数関数・対数関数' },
-  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体' }
-  /* 数学A 学年末は ペットの引き継ぎ対応が終わるまで 意図的に非表示(1月前に 下の行を戻して公開。CLAUDE.md の「今後の予定」)。
-     確認は pet.html?course=suuA-3gakki-gakunenmatsu で 直接開く */
-  // , { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式' }
-  /* 数学I 学年末も 同じく 意図的に非表示(2026-11-30 先生の指示)。確認は pet.html?course=suu1-3gakki-gakunenmatsu で 直接開く */
-  // , { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量' }
- /* 数学II 学年末も 同じく 意図的に非表示(2026-11-30 先生の指示)。確認は pet.html?course=suu2-3gakki-gakunenmatsu で 直接開く */
- // , { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)' }
+  /* 2学期期末の ペットは 2027-01-07 まで(2つのペットが 別々に 育たないように。記録は 消えずに残り、学年末コースが 引き継ぐ。2026-12-13 先生の指示) */
+  { id: 'suu1-2gakki-kimatsu', title: '数学I 2学期期末', sub: '2次方程式・2次不等式・データの分析', to: '2027-01-07' },
+  { id: 'suu2-2gakki-kimatsu', title: '数学II 2学期期末', sub: '加法定理 〜 指数関数・対数関数', to: '2027-01-07' },
+  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体', to: '2027-01-07' },
+  /* 学年末の 3コースは 3学期の初日(2027-01-08)から 出す */
+  { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量', from: '2027-01-08' },
+  { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)', from: '2027-01-08' },
+  { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式', from: '2027-01-08' }
 ];
 (function () {
   var app = document.getElementById('app');
   var id = new URLSearchParams(location.search).get('course');
   if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) {
+    /* 休み課題の 記録が ある科目の コースに 🎁 を つける(ごほうびは コースを ひらくと 受け取れる) */
+    var gift = {}; MathRPG.kyuka.read(localStorage).forEach(function (r) { if (r.rounds.length) gift[r.subject] = 1; });
+    var list = MathRPG.visibleCourses(COURSES, MathRPG.courseToday(location.search));
     app.innerHTML = '<div class="courses"><h1>すうがくペット</h1><p>毎日 3分、いっしょに 育とう。コースを えらんでね。</p>' +
-      COURSES.map(function (c) { return '<a href="?course=' + c.id + '">' + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
+      (Object.keys(gift).length ? '<p class="kyk">🎁 休み課題の ごほうびは、🎁の コースを えらぶと 受け取れます。<br>' + MathRPG.kyuka.NOTE + '。</p>' : '') +
+      list.map(function (c) { return '<a href="?course=' + c.id + '">' + (gift[c.id.split('-')[0]] ? '🎁 ' : '') + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
     return;
   }
   var s = document.createElement('script');

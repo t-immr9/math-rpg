@@ -193,6 +193,7 @@ sup:has(.mf){vertical-align:.9em}
 .cfoot{text-align:right;font-size:11px;color:#7c7c7c;margin-top:10px}
 .courses{padding:10vh 16px}.courses a{display:block;border:3px solid #fcfcfc;border-radius:8px;padding:14px;margin:12px 0;color:#fcfcfc;text-decoration:none;background:#000}
 .courses small{display:block;color:#bcbcbc;margin-top:4px;font-weight:normal}
+.courses .kyk{font-size:13px;line-height:1.6;color:#f8d820;border:2px dashed #f8d820;border-radius:8px;padding:8px 10px;font-weight:normal}
 /* 背の低い画面では キー・表・形のボタンを 少し 低くする(上の 決まりを 上書きするので 最後に 置く) */
 @media (max-height:860px){.tbl{font-size:15px;line-height:1.35}.tbl th,.tbl td{padding:2px 6px}.tbl .blank{min-height:1.85em;line-height:1.75}}
 @media (max-height:700px){#keys{gap:4px;padding:3px 6px 6px}#keys .k{height:38px}#keys .k.tall{height:42px}.shape{min-height:32px}}
@@ -204,25 +205,28 @@ sup:has(.mf){vertical-align:.9em}
 <div id="app"></div>
 <script src="engine.js"></script>
 <script>
-/* コース一覧。コースを追加したら、ここに1行足す。 */
+/* コース一覧。コースを追加したら、ここに1行足す。
+   from: 'YYYY-MM-DD' … この日から 出す / to: 'YYYY-MM-DD' … この日まで 出す(端末の日付。確認は ?date=2027-01-08 のように 付けて開く)。
+   出していない日も ?course=<コースID> で 直接 開ける。 */
 var COURSES = [
   { id: 'suu1-2gakki-kimatsu', title: '数学I 2学期期末', sub: '2次方程式・2次不等式・データの分析' },
   { id: 'suu2-2gakki-kimatsu', title: '数学II 2学期期末', sub: '加法定理 〜 指数関数・対数関数' },
-  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体' }
-  /* 数学A 学年末は ペットの引き継ぎ対応が終わるまで 意図的に非表示(1月前に 下の行を戻して公開。CLAUDE.md の「今後の予定」)。
-     確認は index.html?course=suuA-3gakki-gakunenmatsu で 直接開く */
-  // , { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式' }
-  /* 数学I 学年末も 同じく 意図的に非表示(2026-11-30 先生の指示)。確認は index.html?course=suu1-3gakki-gakunenmatsu で 直接開く */
-  // , { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量' }
- /* 数学II 学年末も 同じく 意図的に非表示(2026-11-30 先生の指示)。確認は index.html?course=suu2-3gakki-gakunenmatsu で 直接開く */
- // , { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)' }
+  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体' },
+  /* 学年末の 3コースは 3学期の初日(2027-01-08)から 出す(2026-12-13 先生の指示) */
+  { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量', from: '2027-01-08' },
+  { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)', from: '2027-01-08' },
+  { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式', from: '2027-01-08' }
 ];
 (function () {
   var app = document.getElementById('app');
   var id = new URLSearchParams(location.search).get('course');
   if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) {
+    /* 休み課題の 記録が ある科目の コースに 🎁 を つける(ごほうびは コースを ひらくと 受け取れる) */
+    var gift = {}; MathRPG.kyuka.read(localStorage).forEach(function (r) { if (r.rounds.length) gift[r.subject] = 1; });
+    var list = MathRPG.visibleCourses(COURSES, MathRPG.courseToday(location.search));
     app.innerHTML = '<div class="courses"><div class="ttl" style="padding-top:0"><div class="t0">すうがく RPG</div><h1>コースを えらぶ</h1></div>' +
-      COURSES.map(function (c) { return '<a href="?course=' + c.id + '">' + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
+      (Object.keys(gift).length ? '<p class="kyk">🎁 休み課題の ごほうびは、🎁の コースを えらぶと 受け取れます。<br>' + MathRPG.kyuka.NOTE + '。</p>' : '') +
+      list.map(function (c) { return '<a href="?course=' + c.id + '">' + (gift[c.id.split('-')[0]] ? '🎁 ' : '') + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
     return;
   }
   var s = document.createElement('script');

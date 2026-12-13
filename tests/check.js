@@ -975,11 +975,11 @@ const P = require('../pet.js');
   ok(P.TITLES.length <= 16 && new Set(P.TITLES.map(t => t.id)).size === P.TITLES.length, '称号の ID が 重ならない・16個まで');
   P.ITEMS.forEach(function (it) {
     ok(!svgOk(P.art.itemIcon(it.id)), '品物 ' + it.id + ' の絵');
-    ok(it.limited ? P.STREAK_REWARDS.some(r => r.item === it.id && r.days === it.limited) : (it.price === 0 || (it.price >= 20 && it.price <= 300)), '品物 ' + it.id + ' の 値段(20〜300)か 限定品の設定');
+    ok(it.limited ? P.STREAK_REWARDS.some(r => r.item === it.id && r.days === it.limited) : it.season ? (P.KYUKA.items[it.season] || []).indexOf(it.id) >= 0 && it.price === undefined : (it.price === 0 || (it.price >= 20 && it.price <= 300)), '品物 ' + it.id + ' の 値段(20〜300)か 限定品(れんぞく・休み課題)の設定');
     if (it.cat === 'acc') ok(P.SLOTS.indexOf(it.slot) >= 0 && typeof P.art.ACC[it.id] === 'function', '小物 ' + it.id + ' の つける場所と絵');
     if (it.cat === 'furn') ok(typeof P.art.FURN[it.id] === 'function' && it.w > 0 && it.h > 0 && (it.on === 'wall' || it.on === 'floor'), '家具 ' + it.id + ' の 大きさと絵');
   });
-  ['acc', 'furn', 'wall', 'floor'].forEach(c => ok(P.ITEMS.filter(i => i.cat === c && !i.limited).length >= 4, '品物の種類 ' + c + ' が 4つ以上'));
+  ['acc', 'furn', 'wall', 'floor'].forEach(c => ok(P.ITEMS.filter(i => i.cat === c && !i.limited && !i.season).length >= 4, '品物の種類 ' + c + ' が 4つ以上'));
   P.STREAK_REWARDS.forEach(r => ok(P.itemOf(r.item) && P.itemOf(r.item).limited === r.days, r.days + '日の ごほうびの 限定品'));
   (function () {
     const S = fresh(); P.ITEMS.forEach(it => { S.owned[it.id] = 1; });
@@ -1249,6 +1249,130 @@ const P = require('../pet.js');
     const S = tryDo('おかしな記録の 読みこみ', () => P.restore(raw, 'x'));
     ok(!!S && S.pets.every(p => P.kindOf(p.kind).id === p.kind && p.gp >= 0 && !p.acc.head && (p.branch === null || p.branch < 4) && P.stageOf(p) >= 1 && !svgOk(P.art.pet(p, {}))) && S.cur >= 0 && S.cur <= Math.max(0, S.pets.length - 1) && S.coins >= 0 && S.today.fed <= P.MEAL && !svgOk(P.art.room(S, {})), 'おかしな値の 記録も 遊べる形に 直して 読む');
   });
+
+  /* ============================================================
+   * 6. 休み課題(kyuka-kadai)の ごほうび。課題の記録は 読むだけ。今のセーブデータが 消えない・変わらないこと
+   * ============================================================ */
+  section('休み課題の ごほうび: 課題の記録を 読む(読むだけで 書きかえない)');
+  const K = M.kyuka;
+  const store = function (obj) { const d = Object.assign({}, obj); return { d: d, get length() { return Object.keys(d).length; }, key: i => { const k = Object.keys(d)[i]; return k === undefined ? null : k; }, getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: k => { delete d[k]; } }; };
+  const rounds = function (inP, outP) { const o = {}; (inP || []).forEach(n => { o[n] = { done: true, at: '2026-12-22T19:05:12+09:00', day: '2026-12-22', inPeriod: true }; }); (outP || []).forEach(n => { o[n] = { done: true, at: '2027-01-08T08:00:00+09:00', day: '2027-01-08', inPeriod: false }; }); return o; };
+  const krec = (rs, extra) => JSON.stringify(Object.assign({ v: 1, kadai: '2026fuyu', subject: 'suu1', title: '数学Ⅰ 冬休み', total: 10, rounds: rs, stamps: ['2026-12-22'], work: { cur: null, used: {} } }, extra || {}));
+  const ALL10 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  (function () {
+    const st = store({
+      'kyukaKadai_2026fuyu_suu1': krec(rounds([1, 2, 3, 4, 5, 6, 7, 8, 9], [10])),                // 第10回は 1/8(期間後)に 完了
+      'kyukaKadai_2026fuyu_suu1_test': krec(rounds(ALL10)), 'kyukaKadai_2026fuyu_suu1_broken': '{こわれ',
+      'kyukaKadai_2026fuyu_suu2': krec(rounds(ALL10), { subject: 'suu2' }),
+      'kyukaKadai_2027haru_suu1': krec({ 1: { done: false, inPeriod: true }, 2: { done: true, inPeriod: true }, 3: { done: true }, x: { done: true, inPeriod: true }, 11: { done: true, inPeriod: true }, 0: { done: true, inPeriod: true }, 4: null }),
+      'kyukaKadai_2027natsu_suuA': '[1,2]', 'kyukaKadai_2027fuyu_suuA': 'こわれた', 'kyukaKadai_2026fuyu_suuB': krec(rounds(ALL10)), 'mathrpg:x': 'keep', 'mathpet:x': 'keep2'
+    }), snap = JSON.stringify(st.d);
+    const s1 = K.read(st, 'suu1');
+    ok(s1.length === 2 && s1[0].kadai === '2026fuyu' && s1[0].season === 'fuyu' && JSON.stringify(s1[0].rounds) === '[1,2,3,4,5,6,7,8,9]' && s1[0].total === 10, '期間の中に 完了した回だけ(1/8 に 完了した 第10回は 入らない)');
+    ok(s1[1].kadai === '2027haru' && s1[1].season === 'haru' && JSON.stringify(s1[1].rounds) === '[2]', '完了していない回・inPeriod の ない回・番号が おかしい回は 入らない');
+    const all = K.read(st);
+    ok(all.length === 3 && all.some(r => r.subject === 'suu2' && r.rounds.length === 10) && !all.some(r => r.subject === 'suuA' || /_test|_broken/.test(r.key)), '確認モード(_test)・こわれた記録・形の ちがう記録・ほかの名前は 読まない');
+    ok(JSON.stringify(st.d) === snap, '課題の記録・ゲームの記録は 1文字も 変えない');
+    ok(JSON.stringify(tryDo('読めない端末', () => K.read({ get length() { throw new Error('x'); } }))) === '[]', '読めない端末でも 止まらない');
+    ok(K.season('2026fuyu') === 'fuyu' && K.season('2027haru') === 'haru' && K.season('2027natsu') === 'natsu' && K.season('2027aki') === null, '季節は 休みの名前の 末尾で 決まる(春休み・夏休みも 同じ 決まりで 読む)');
+    Object.keys(M.courses).filter(id => id !== 'tameshi-suu1a').forEach(id => ok(['suu1', 'suu2', 'suuA'].indexOf(K.subject(M.courses[id])) >= 0 && K.subject(M.courses[id]) === id.split('-')[0], id + ': コースの 科目(' + K.subject(M.courses[id]) + ')'));
+    ok(K.rounds([1, 2, 3, 5, 7, 8]) === '第1〜3・5・7・8回' && K.rounds([4]) === '第4回' && K.rounds([]) === '', '回の番号の 書き方(3つ以上 続けば 〜)');
+    const pend = K.pending({ '2026fuyu:1': 1, '2026fuyu:all': 1 }, s1);
+    ok(pend.length === 8 + 1 && pend.every(p => p.key !== '2026fuyu:1') && !pend.some(p => p.round === 'all'), 'まだ受け取っていない ごほうびだけ(全部の回が そろっていなければ all は ない)');
+    ok(JSON.stringify(K.claims({ '2026fuyu:1': 1, '2026fuyu:all': true, 'x': 1, 'a:b': 1, '2026fuyu:2': 0 })) === '{"2026fuyu:1":1,"2026fuyu:all":1}' && JSON.stringify(K.claims('x')) === '{}' && JSON.stringify(K.claims([1])) === '{}', '受け取りずみの印の 読み直し');
+  })();
+  const recOf = (kadai, list, subject) => K.parse('kyukaKadai_' + kadai + '_' + (subject || 'suu1'), krec(rounds(list)));
+
+  section('休み課題の ごほうび: すうがくRPG(今のセーブが 消えない)');
+  (function () {
+    const C = M.courses['suu1-2gakki-kimatsu'], fuyu = [recOf('2026fuyu', ALL10)];
+    for (let i = 0; i < 80; i++) {
+      const r = U.makeRng(900 + i), st = M.newState({ name: r.pick(['ソラ', 'つむぎ', 'ハル']), gender: r.int(0, 1), job: r.pick(M.JOBS).id });
+      st.lv = r.int(1, 40); st.xp = r.int(0, 900); st.gold = r.int(0, 16000); st.hp = r.int(1, 99); st.items = { herb: r.int(0, 63), bell: r.int(0, 15), book: r.int(0, 3), charm: r.int(0, 3) };
+      M.bossIds(C).forEach(b => { if (r.chance(0.5)) st.flags['boss:' + b] = 1; }); st.titles = C.titles.special.filter(() => r.chance(0.5)).map(t => t.id); st.title = st.titles[0] || null;
+      st.color = r.int(0, 7); st.days = { last: '2026-12-1', streak: r.int(0, 9) }; st.stats.maxCombo = r.int(0, 40); st.stats.types = { a: [1, 2] }; st.pos = { x: 3, y: 4 }; st.review = ['a'];
+      const old = JSON.parse(JSON.stringify(st)); delete old.kyuka; delete old.wardrobe; delete old.costume;          // ごほうびを 足す前の 形の セーブ
+      const json = JSON.stringify(old), L = M.restoreState(JSON.parse(json));
+      ok(!!L && Object.keys(old).every(k => JSON.stringify(L[k]) === JSON.stringify(old[k])), '今の RPG の セーブを 読んでも 項目が 1つも 変わらない #' + i);
+      ok(!!L && JSON.stringify(L.kyuka) === '{}' && JSON.stringify(L.wardrobe) === '{}' && L.costume === null, '新しい項目は 初期値で 補う #' + i);
+      const herb = L.items.herb, book = L.items.book, gold = L.gold, got = K.giveRpg(L, fuyu);
+      ok(got.length === 11 && L.items.herb === Math.min(99, herb + 10) && L.items.book === Math.min(99, book + 3) && L.gold === gold && L.wardrobe.fuyu === 1 && got.filter(g => g.costume === 'fuyu').length === 1, '10回 完了: やくそう 10・ひらめきの書 3(3・6・9回目)・冬の衣装 #' + i);
+      ok(Object.keys(old).filter(k => k !== 'items' && k !== 'gold').every(k => JSON.stringify(L[k]) === JSON.stringify(old[k])) && L.items.bell === old.items.bell && L.items.charm === old.items.charm && L.lv === old.lv && L.xp === old.xp, 'ごほうびで 変わるのは 道具と 印だけ(レベル・経験値・ボス・称号などは そのまま) #' + i);
+      ok(K.giveRpg(L, fuyu).length === 0 && L.items.herb === Math.min(99, herb + 10), '同じ ごほうびは 1回だけ #' + i);
+      ok(JSON.stringify(M.restoreState(JSON.parse(JSON.stringify(L)))) === JSON.stringify(L), '受け取ったあとの セーブも 読み直して 同じ #' + i);
+      const o = M.password.decode(C, M.password.encode(C, L)); ok(!!o && o.lv === L.lv && o.gold === L.gold && o.herb === Math.min(L.items.herb, 63), '受け取ったあとも 記録のことばが 使える #' + i);
+    }
+    const st = M.newState({ name: 'ソラ', gender: 0, job: 'hero' }), h0 = st.items.herb;
+    ok(K.giveRpg(st, [recOf('2026fuyu', [1, 2, 3, 4, 5, 6, 7, 8, 9])]).length === 9 && !st.wardrobe.fuyu && st.items.herb === h0 + 9, '9回(第10回は 期間後)なら 衣装は まだ');
+    const g2 = K.giveRpg(st, [recOf('2027fuyu', ALL10)]); st.wardrobe.fuyu = 1;
+    const g3 = K.giveRpg(st, [recOf('2028fuyu', ALL10)]), allG = g3.filter(g => g.round === 'all')[0];
+    ok(g2.some(g => g.costume === 'fuyu') && allG && !allG.costume && allG.gold === M.kyuka.RPG.dupGold, '次の年の 冬休みも 同じ 冬の衣装。もう 持っていれば かわりに ゴールド');
+    const hr = K.giveRpg(M.newState({ name: 'ソラ', gender: 0, job: 'hero' }), [recOf('2027haru', ALL10)]);
+    ok(hr.filter(g => g.round === 'all')[0].gold === M.kyuka.RPG.dupGold && !hr.some(g => g.costume), '衣装の ない季節(春)は 全部の回で ゴールド');
+    const pw = M.newState({ name: 'ソラ', gender: 0, job: 'hero' }); K.markRpg(pw, fuyu); const gp = K.giveRpg(pw, fuyu);
+    ok(gp.length === 1 && gp[0].costume === 'fuyu' && pw.items.herb === 3, '記録のことばで 再開: 回ごとの ごほうびは 受け取りずみ、衣装は もらい直せる');
+    const bad = M.restoreState({ v: 1, name: 'ソラ', kyuka: 'x', wardrobe: [1], costume: 'nai' }), bad2 = M.restoreState({ v: 1, name: 'ソラ', costume: 'fuyu' });
+    ok(JSON.stringify(bad.kyuka) === '{}' && JSON.stringify(bad.wardrobe) === '{}' && bad.costume === null && bad2.costume === null, 'おかしな値は 直して 読む(持っていない衣装は 着られない)');
+    ok(M.restoreState(null) === null && M.restoreState({}) === null, '読めない セーブは null');
+    Object.keys(K.COSTUMES).forEach(c => ok(K.COSTUMES[c].dots.every(d => d[0] >= 0 && d[0] < 16 && d[1] >= 0 && d[1] < 16 && !!M.art.PAL[d[2]]) && /^(fuyu|haru|natsu)$/.test(K.COSTUMES[c].season), '衣装 ' + c + ' の ドット'));
+  })();
+
+  section('休み課題の ごほうび: すうがくペット(今のセーブが 消えない)');
+  (function () {
+    ok(P.ITEMS.length === 48, '品物は 48個(記録のことばの 上限。季節の 品物で ちょうど 埋まった)');
+    ['fuyu', 'haru', 'natsu'].forEach(s => ok(P.KYUKA.items[s].length === 2 && P.KYUKA.items[s].every(id => P.itemOf(id) && P.itemOf(id).season === s), s + ': 季節の 品物 2つ'));
+    ok(P.ITEMS.filter(it => it.season).length === 6, '季節の 品物は 冬・春・夏 2つずつ 合わせて 6つ');
+    const sh = fresh(); sh.coins = 9999; ok(P.ITEMS.filter(it => it.season).every(it => !P.buy(sh, it.id).ok) && sh.coins === 9999, '季節の 品物は お店では 買えない');
+    const cid = mainCourses[0], C = M.courses[cid], fuyu = [recOf('2026fuyu', ALL10)], items = P.KYUKA.items.fuyu;
+    for (let i = 0; i < 80; i++) {
+      const r = U.makeRng(700 + i), S = randomState(cid, r), old = JSON.parse(JSON.stringify(S)); delete old.kyuka;     // ごほうびを 足す前の 形の セーブ
+      const L = P.restore(JSON.stringify(old), cid), ref = P.restore(JSON.stringify(old), cid);
+      ok(!!L && core(L) === core(S) && JSON.stringify(L.kyuka) === '{}', '今の ペットの セーブ(kyuka なし)も そのまま 読める #' + i);
+      const coins0 = L.coins, had = items.filter(id => L.owned[id]).length, got = P.kyukaGive(L, fuyu);
+      ok(got.length === 11 && L.coins === Math.min(P.COIN.max, coins0 + 10 * P.KYUKA.roundCoins + had * P.KYUKA.dupCoins) && items.every(id => L.owned[id] === 1), '10回 完了: おやつコイン・冬の 品物 2つ(持っている品は コイン) #' + i);
+      ok(JSON.stringify(L.pets) === JSON.stringify(ref.pets) && JSON.stringify([L.days, L.today, L.stats, L.zukan, L.titles, L.title, L.rewards, L.room, L.units, L.review]) === JSON.stringify([ref.days, ref.today, ref.stats, ref.zukan, ref.titles, ref.title, ref.rewards, ref.room, ref.units, ref.review]), 'なかま・成長・段階・ずかん・称号・日数・部屋は 変わらない #' + i);
+      ok(Object.keys(ref.owned).every(id => L.owned[id]), '持っていた 品物は そのまま #' + i);
+      const c1 = L.coins; ok(P.kyukaGive(L, fuyu).length === 0 && L.coins === c1, '同じ ごほうびは 1回だけ #' + i);
+      const again = P.restore(JSON.stringify(L), cid); ok(JSON.stringify(again) === JSON.stringify(L), '受け取ったあとの セーブも 読み直して 同じ #' + i);
+      const back = P.password.decode(C, P.password.encode(C, L), day(0)); ok(!!back && core(back) === core(L) && items.every(id => back.owned[id]), '受け取った 品物も 記録のことばで 元にもどる #' + i);
+      if (back) { P.kyukaMark(back, fuyu); ok(P.kyukaGive(back, fuyu).length === 0, '記録のことばで 再開しても 同じ ごほうびを 2回 もらわない #' + i); }
+    }
+    const S = fresh(); P.kyukaGive(S, [recOf('2026fuyu', [1, 2, 3])]);
+    ok(S.coins === 30 && !items.some(id => S.owned[id]), '3回なら おやつコイン 30 だけ');
+    const S2 = fresh(); P.kyukaGive(S2, fuyu); const c2 = S2.coins, g = P.kyukaGive(S2, [recOf('2027fuyu', ALL10)]);
+    ok(g.length === 11 && S2.coins === c2 + 10 * P.KYUKA.roundCoins + 2 * P.KYUKA.dupCoins && g.every(x => !x.items.length), '次の年の 冬休みも 同じ 冬の 品物(もう 持っていれば かわりに コイン)');
+    const S3 = fresh(); P.kyukaGive(S3, [recOf('2027haru', ALL10)]); ok(P.KYUKA.items.haru.every(id => S3.owned[id]) && !items.some(id => S3.owned[id]), '春休みは 春の 品物');
+    const S4 = fresh(), g4 = P.kyukaGive(S4, [K.parse('kyukaKadai_2027tokubetsu_suu1', krec(rounds(ALL10)))]);
+    ok(g4.filter(x => x.round === 'all')[0].coins === P.KYUKA.dupCoins, '季節の わからない 休みは 全部の回で コイン');
+    const P2 = fresh(); P.kyukaMark(P2, fuyu); ok(P.kyukaGive(P2, fuyu).map(x => x.round).join() === 'all', '記録のことばで 再開: 品物を 持っていなければ 全部の回の 品物は もらえる');
+    // 2学期 → 学年末の 引き継ぎで 受け取りずみの印も 移る(二重に もらわない)
+    const wf = Object.keys(M.courses).filter(id => P.petFrom(M.courses[id]));
+    wf.forEach(function (to) {
+      const from = P.petFrom(M.courses[to]), src = randomState(from, U.makeRng(77)); P.kyukaGive(src, fuyu);
+      const st = { d: {}, getItem(k) { return k in this.d ? this.d[k] : null; }, setItem(k, v) { this.d[k] = String(v); } }; st.setItem('mathpet:' + from, JSON.stringify(src));
+      const S5 = P.migrateSave(st, M.courses[to], day(0));
+      ok(!!S5 && JSON.stringify(S5.kyuka) === JSON.stringify(src.kyuka) && P.kyukaGive(S5, fuyu).length === 0, to + ': 引き継ぎで 受け取りずみの印も 移る(二重に もらわない)');
+    });
+  })();
+
+  section('コースを えらぶ画面: 学年末は 2027-01-08 から(ペットの 2学期期末は 2027-01-07 まで)');
+  (function () {
+    const vm = require('vm');
+    const coursesOf = function (file) { const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), m = /var COURSES = (\[[\s\S]*?\n\]);/.exec(src); ok(!!m && /MathRPG\.visibleCourses\(COURSES, MathRPG\.courseToday\(location\.search\)\)/.test(src), file + ': 一覧は 日付で しぼって 出す'); return m ? vm.runInNewContext(m[1]) : []; };
+    const ri = coursesOf('index.html'), rp = coursesOf('pet.html'), ids = (l, d) => M.visibleCourses(l, d).map(c => c.id);
+    const G = ['suu1-3gakki-gakunenmatsu', 'suu2-3gakki-gakunenmatsu', 'suuA-3gakki-gakunenmatsu'], K2 = ['suu1-2gakki-kimatsu', 'suu2-2gakki-kimatsu', 'suuA-2gakki-kimatsu'];
+    ['2026-12-13', '2026-12-31', '2027-01-07'].forEach(function (d) {
+      ok(G.every(g => ids(ri, d).indexOf(g) < 0 && ids(rp, d).indexOf(g) < 0), d + ': 学年末の コースは まだ 出さない');
+      ok(K2.every(k => ids(ri, d).indexOf(k) >= 0 && ids(rp, d).indexOf(k) >= 0), d + ': 2学期期末は RPG・ペットとも 出す');
+    });
+    ['2027-01-08', '2027-03-31'].forEach(function (d) {
+      ok(G.every(g => ids(ri, d).indexOf(g) >= 0 && ids(rp, d).indexOf(g) >= 0), d + ': 学年末の コースを RPG・ペットとも 出す');
+      ok(K2.every(k => ids(ri, d).indexOf(k) >= 0), d + ': RPG の 2学期期末は 残す');
+      ok(K2.every(k => ids(rp, d).indexOf(k) < 0), d + ': ペットの 2学期期末は 出さない(学年末コースが 引き継ぐ)');
+    });
+    ok(ri.concat(rp).every(c => !!M.courses[c.id] && (!c.from || /^\d{4}-\d{2}-\d{2}$/.test(c.from)) && (!c.to || /^\d{4}-\d{2}-\d{2}$/.test(c.to))), 'コース一覧の コースは courses/ に あり、日付の 書き方が 正しい');
+    ok(M.courseToday('?date=2027-01-08', new Date(2026, 11, 13)) === '2027-01-08' && M.courseToday('', new Date(2026, 11, 3)) === '2026-12-03' && M.courseToday('?date=abc', new Date(2027, 0, 8)) === '2027-01-08', '今日の 日付(確認用の ?date= も)');
+  })();
 })();
 
 /* 入力画面の 置き場所(画面の大きさごと)。Chrome / Edge を 画面なしで 動かす 別の検査(tests/layout.js)。
@@ -1258,6 +1382,14 @@ if (process.env.MATHRPG_LAYOUT !== '0') {
   checks++;
   if (lr.status !== 0) { fails++; console.log('  ✗ 入力画面の 置き場所の検査に 失敗(上の ✗ を 見る。node tests/layout.js で くりかえせる)'); }
 } else console.log('\n■ 入力画面の 置き場所: MATHRPG_LAYOUT=0 なので とばした');
+
+/* 休み課題の ごほうび: コースを えらぶ画面から 入って 受け取れるか(ブラウザ。tests/kyuka.js)。
+   Chrome が ない パソコンでは とばす。MATHRPG_KYUKA=0 で とばせる */
+if (process.env.MATHRPG_KYUKA !== '0') {
+  const kr = spawnSync(process.execPath, [path.join(__dirname, 'kyuka.js')], { stdio: 'inherit', timeout: 300000 });
+  checks++;
+  if (kr.status !== 0) { fails++; console.log('  ✗ 休み課題の ごほうび(ブラウザ)の 検査に 失敗(node tests/kyuka.js で くりかえせる)'); }
+} else console.log('\n■ 休み課題の ごほうび(ブラウザ): MATHRPG_KYUKA=0 なので とばした');
 
 console.log('\n' + (fails ? '✗ ' + fails + ' 件の 失敗(検査 ' + checks + ' 件)' : '✓ すべて合格(検査 ' + checks + ' 件)'));
 process.exit(fails ? 1 : 0);

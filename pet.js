@@ -70,8 +70,16 @@ const ITEMS = [
   { id: 'w_fuyu', cat: 'wall', name: 'ふゆ(ゆき)', price: 80 }, { id: 'w_yozora', cat: 'wall', name: 'よぞら', price: 120 },
   { id: 'y_wood', cat: 'floor', name: 'もくめ', price: 0 }, { id: 'y_check', cat: 'floor', name: 'チェック', price: 50 }, { id: 'y_shiba', cat: 'floor', name: 'しばふ', price: 70 }, { id: 'y_tile', cat: 'floor', name: 'タイル', price: 50 },
   { id: 'l_niji', cat: 'acc', slot: 'neck', name: 'にじの リボン', limited: 3 }, { id: 'l_hoshirug', cat: 'furn', on: 'floor', name: 'ほしぞらの ラグ', limited: 7, w: 96, h: 34, flat: true },
-  { id: 'l_aurora', cat: 'wall', name: 'オーロラ', limited: 14 }, { id: 'l_kin', cat: 'acc', slot: 'head', name: 'きんの かんむり', limited: 30 }
+  { id: 'l_aurora', cat: 'wall', name: 'オーロラ', limited: 14 }, { id: 'l_kin', cat: 'acc', slot: 'head', name: 'きんの かんむり', limited: 30 },
+  /* 休み課題の ごほうび(季節ごと 2つ。毎年 同じ季節には 同じ品。お店では 買えない)。これで 48個(記録のことばの 上限)に なった */
+  { id: 'k_yukiusa', cat: 'acc', slot: 'head', name: 'ゆきうさぎの ニットぼう', season: 'fuyu' }, { id: 'k_yukidaruma', cat: 'furn', on: 'floor', name: 'ゆきだるま', season: 'fuyu', w: 44, h: 60 },
+  { id: 'k_sakura', cat: 'acc', slot: 'head', name: 'さくらの かみかざり', season: 'haru' }, { id: 'k_kabin', cat: 'furn', on: 'floor', name: 'さくらの かびん', season: 'haru', w: 36, h: 64 },
+  { id: 'k_himawari', cat: 'acc', slot: 'neck', name: 'ひまわりの ブローチ', season: 'natsu' }, { id: 'k_fuurin', cat: 'furn', on: 'wall', name: 'ふうりん', season: 'natsu', w: 28, h: 44 }
 ];
+/* 休み課題(kyuka-kadai)の ごほうび。1回 完了ごとに おやつ(コイン)、全部の回で その季節の 品物 2つ。
+   すでに 持っている品の かわりは コイン。季節の 品物が ない休み(名前の 末尾が fuyu・haru・natsu 以外)は コイン。
+   課題の記録の 読み方は engine.js の M.kyuka。 */
+const KYUKA_PET = { roundCoins: 10, dupCoins: 50, items: { fuyu: ['k_yukiusa', 'k_yukidaruma'], haru: ['k_sakura', 'k_kabin'], natsu: ['k_himawari', 'k_fuurin'] } };
 function itemOf(id) { return ITEMS.find(function (i) { return i.id === id; }) || null; }
 const SLOTS = ['head', 'face', 'neck'];
 const ROOM = { w: 300, h: 240, floorY: 150 };
@@ -203,7 +211,7 @@ function newState(courseId) {
     days: { last: null, streak: 0, best: 0, total: 0, stamps: [] }, today: { date: null, fed: 0, done: false, snack: 0 },
     units: {}, stats: { types: {}, units: {}, mistakes: {}, correct: 0, wrong: 0, maxCombo: 0 }, review: [],
     owned: { w_cream: 1, y_wood: 1 }, room: { wall: 'w_cream', floor: 'y_wood', placed: [] }, zukan: {}, titles: [], title: null, rewards: {},
-    sound: false, figChoice: false, seen: {}, from: null, movedAt: null };
+    sound: false, figChoice: false, seen: {}, from: null, movedAt: null, kyuka: {} };       // kyuka: 休み課題の ごほうびの 受け取りずみの印
 }
 function stageOf(pet) { if (!pet) return 1; if (pet.legend) return 5; let s = 1; for (let i = 1; i < GROW.length; i++) if (pet.gp >= GROW[i]) s = i + 1; return s; }
 function stageName(pet) { return kindOf(pet.kind).stages[stageOf(pet) - 1]; }
@@ -295,7 +303,7 @@ function adopt(S, kind, look, name, now) {
 function restyle(pet, look, name) { pet.look = fixLook(pet.kind, look); if (name) pet.name = String(name).slice(0, 6); return pet; }
 function buy(S, id) {
   const it = itemOf(id);
-  if (!it || it.limited) return { ok: false, why: 'この品物は お店では 買えない' };
+  if (!it || it.limited || it.season) return { ok: false, why: 'この品物は お店では 買えない' };
   if (S.owned[id]) return { ok: false, why: 'もう 持っている' };
   if (S.coins < it.price) return { ok: false, why: 'コインが あと ' + (it.price - S.coins) + ' 足りない' };
   S.coins -= it.price; S.owned[id] = 1; return { ok: true };
@@ -348,6 +356,7 @@ function restore(raw, courseId) {
   S.title = S.titles.indexOf(d.title) >= 0 ? d.title : (S.titles[0] || null);
   S.rewards = obj(d.rewards); S.sound = !!d.sound; S.figChoice = !!d.figChoice; S.seen = obj(d.seen);
   S.from = typeof d.from === 'string' ? d.from : null; S.movedAt = typeof d.movedAt === 'string' ? d.movedAt : null;     // 前のコースから 引き継いだ記録の印
+  S.kyuka = M.kyuka.claims(d.kyuka);                                                                                    // 休み課題の ごほうび(引き継ぎでも そのまま 移る)
   S.pets.forEach(function (p) { registerZukan(S, p); });
   return S;
 }
@@ -381,6 +390,35 @@ function migrateSave(storage, course, now) {
   } catch (e) { return null; }
   if (!S) return null;
   try { storage.setItem('mathpet:' + course.id, JSON.stringify(S)); storage.setItem(movedKey(course.id), S.from + '|' + S.movedAt); } catch (e) { /* 保存できない端末でも 遊べるように */ }
+  return S;
+}
+
+/* ---------- 休み課題の ごほうび(recs は M.kyuka.read の もどり値。課題の記録は 読むだけ)----------
+   もどり値は 受け取ったものの 一覧 [{ rec, round, coins, items }](画面の 知らせ用)。同じ ごほうびは 1回だけ(S.kyuka の 印)。
+   ごほうびは 見た目と コインだけ。成長・段階・ずかんには 関係しない。 */
+function kyukaGive(S, recs) {
+  S.kyuka = M.kyuka.claims(S.kyuka);
+  const got = [];
+  M.kyuka.pending(S.kyuka, recs).forEach(function (p) {
+    const g = { rec: p.rec, round: p.round, coins: 0, items: [] };
+    if (p.round === 'all') {
+      const list = KYUKA_PET.items[p.rec.season] || [];
+      if (!list.length) g.coins += KYUKA_PET.dupCoins;
+      list.forEach(function (id) { if (S.owned[id]) g.coins += KYUKA_PET.dupCoins; else { S.owned[id] = 1; g.items.push(id); } });
+    } else g.coins = KYUKA_PET.roundCoins;
+    S.coins = Math.min(COIN.max, S.coins + g.coins);
+    S.kyuka[p.key] = 1; got.push(g);
+  });
+  return got;
+}
+/* 記録のことばで 再開したとき: 回ごとの ごほうびは 受け取りずみに する。全部の回の 品物は ことばに 入っているので、
+   その季節の 品物を 全部 持っていれば 受け取りずみ(持っていなければ このあと 受け取れる) */
+function kyukaMark(S, recs) {
+  S.kyuka = M.kyuka.claims(S.kyuka);
+  (recs || []).forEach(function (r) {
+    r.rounds.forEach(function (n) { S.kyuka[r.kadai + ':' + n] = 1; });
+    if (r.rounds.length >= r.total && (KYUKA_PET.items[r.season] || []).every(function (id) { return S.owned[id]; })) S.kyuka[r.kadai + ':all'] = 1;
+  });
   return S;
 }
 
@@ -469,6 +507,7 @@ function saveKeys(courseId) { const k = 'mathpet:' + courseId; return [k, k + ':
 function wipeSave(storage, courseId) { const keys = saveKeys(courseId); keys.forEach(function (k) { try { storage.removeItem(k); } catch (e) { /* 消せない端末でも 止まらない */ } }); return keys; }
 P.saveKeys = saveKeys; P.wipeSave = wipeSave; P.petFrom = petFrom; P.movedKey = movedKey; P.carryOver = carryOver; P.migrateSave = migrateSave;
 P.restore = restore; P.nameOk = nameOk; P.password = { encode: pwEncode, decode: pwDecode };
+P.KYUKA = KYUKA_PET; P.kyukaGive = kyukaGive; P.kyukaMark = kyukaMark;
 
 /* ===== 2. 絵(SVG を コードで かく。画像ファイルは 使わない)=====
    キャラクターは 120×120 の わくに かく(足もとは y = 108)。部品(形・色・目・もよう・髪型など)を 組み合わせる。 */
@@ -724,8 +763,26 @@ const ACC_ART = {
   a_tie: function (a) { return bow(a.x, a.y + 2, 0.85, '#5a6ab0', '#44528c'); },
   l_niji: function (a) { const b = bow(a.x, a.y + 2, 1.3, '#ff9db0', '#f47a9a'), x = a.x, y = a.y + 2; return b + ln('M' + f(x - 9) + ' ' + f(y - 2) + ' L' + f(x - 4) + ' ' + f(y - 0.6), '#ffe27a', 1.6) + ln('M' + f(x - 9) + ' ' + f(y + 1.6) + ' L' + f(x - 4) + ' ' + f(y + 0.8), '#8fd0f4', 1.6) + ln('M' + f(x + 9) + ' ' + f(y - 2) + ' L' + f(x + 4) + ' ' + f(y - 0.6), '#9be08a', 1.6) + ln('M' + f(x + 9) + ' ' + f(y + 1.6) + ' L' + f(x + 4) + ' ' + f(y + 0.8), '#c9a8f4', 1.6); },
   a_muffler: function (a) { const w = a.w; return rc(a.x - w / 2, a.y - 3, w, 7.5, 3.6, '#f08a70') + pa('M' + f(a.x + w / 2 - 9) + ' ' + f(a.y + 3) + ' l8 0 l1.5 12 l-9 0 Z', '#f08a70') + ln('M' + f(a.x - w / 2 + 6) + ' ' + f(a.y - 2.4) + ' l0 6.4 M' + f(a.x) + ' ' + f(a.y - 2.4) + ' l0 6.4 M' + f(a.x + w / 2 - 8.6) + ' ' + f(a.y + 10) + ' l8 0', '#fff3e0', 1.6); },
-  a_suzu: function (a) { const w = a.w; return ln('M' + f(a.x - w / 2 + 2) + ' ' + f(a.y - 1) + ' Q' + f(a.x) + ' ' + f(a.y + 5) + ' ' + f(a.x + w / 2 - 2) + ' ' + f(a.y - 1), '#e06a6a', 3) + ci(a.x, a.y + 5.6, 4, '#f4c84a') + ln('M' + f(a.x - 2) + ' ' + f(a.y + 6.4) + ' l4 0', OL, 1.2); }
+  a_suzu: function (a) { const w = a.w; return ln('M' + f(a.x - w / 2 + 2) + ' ' + f(a.y - 1) + ' Q' + f(a.x) + ' ' + f(a.y + 5) + ' ' + f(a.x + w / 2 - 2) + ' ' + f(a.y - 1), '#e06a6a', 3) + ci(a.x, a.y + 5.6, 4, '#f4c84a') + ln('M' + f(a.x - 2) + ' ' + f(a.y + 6.4) + ' l4 0', OL, 1.2); },
+  /* 休み課題の ごほうび(季節の 小物) */
+  k_yukiusa: function (a) {
+    const u = a.w / 30, ear = function (dx, rot) { return el(a.x + dx * u, a.y - 14 * u, 3.8 * u, 8.6 * u, '#fffaf6', undefined, rot) + el(a.x + dx * u, a.y - 13.4 * u, 1.7 * u, 5.6 * u, '#ffc2d0', ' stroke="none"', rot); };
+    return ear(-6, -14) + ear(6, 14) + pa('M' + f(a.x - 11.5 * u) + ' ' + f(a.y + 3 * u) + ' C' + f(a.x - 11.5 * u) + ' ' + f(a.y - 12 * u) + ' ' + f(a.x + 11.5 * u) + ' ' + f(a.y - 12 * u) + ' ' + f(a.x + 11.5 * u) + ' ' + f(a.y + 3 * u) + ' Z', '#fffaf6') +
+      rc(a.x - 12.5 * u, a.y + 0.5 * u, 25 * u, 5 * u, 2.5 * u, '#a8d8f8') + spark(a.x - 5 * u, a.y - 4 * u, 2.8 * u, '#a8d8f8') + spark(a.x + 5 * u, a.y - 5 * u, 2.2 * u, '#a8d8f8');
+  },
+  k_sakura: function (a) { const u = a.w / 30; return leaf(a.x - 2 * u, a.y + 1 * u, 9 * u, -20, '#9cdaa4') + sakuraFlower(a.x - 7 * u, a.y - 1 * u, 6.4 * u) + sakuraFlower(a.x + 3 * u, a.y - 4.5 * u, 5 * u) + sakuraFlower(a.x + 10 * u, a.y + 0.5 * u, 3.8 * u); },
+  k_himawari: function (a) {
+    const w = a.w, cy = a.y + 4; let h = ln('M' + f(a.x - w / 2 + 3) + ' ' + f(a.y - 1) + ' Q' + f(a.x) + ' ' + f(a.y + 4) + ' ' + f(a.x + w / 2 - 3) + ' ' + f(a.y - 1), '#7cc66a', 2.6);
+    for (let i = 0; i < 10; i++) { const t = i * 36, r = t * Math.PI / 180; h += el(a.x + Math.cos(r) * 4.6, cy + Math.sin(r) * 4.6, 1.9, 3.6, '#ffd94a', ' stroke="#e0a820" stroke-width="0.8"', t + 90); }
+    return h + ci(a.x, cy, 3.2, '#a0642c', ' stroke="' + OL + '" stroke-width="1"') + ci(a.x - 0.8, cy - 0.8, 0.8, '#d89a5a', ' stroke="none"');
+  }
 };
+/* さくらの 花(花びら 5まい)*/
+function sakuraFlower(cx, cy, r) {
+  let h = '';
+  for (let i = 0; i < 5; i++) { const t = -90 + i * 72, rad = t * Math.PI / 180; h += el(cx + Math.cos(rad) * r * 0.55, cy + Math.sin(rad) * r * 0.55, r * 0.42, r * 0.6, i % 2 ? '#ffd3dc' : '#ffc2d0', ' stroke="' + OL + '" stroke-width="1"', t + 90); }
+  return h + ci(cx, cy, r * 0.24, '#f47a9a', ' stroke="none"');
+}
 function bow(x, y, s, c, d) { return pa('M' + f(x) + ' ' + f(y) + ' L' + f(x - 9 * s) + ' ' + f(y - 5 * s) + ' L' + f(x - 9 * s) + ' ' + f(y + 5 * s) + ' Z', c) + pa('M' + f(x) + ' ' + f(y) + ' L' + f(x + 9 * s) + ' ' + f(y - 5 * s) + ' L' + f(x + 9 * s) + ' ' + f(y + 5 * s) + ' Z', c) + ci(x, y, 2.8 * s, d); }
 /* キャラクター 1人ぶんの SVG。o = { mood, stage, branch, legend, acc(false で 小物なし), cls } */
 function petSVG(pet, o) {
@@ -764,6 +821,21 @@ const FURN_ART = {
   f_clock: function () { return ci(17, 17, 15, '#fffaf0') + ci(17, 17, 15, 'none', ' stroke="#f29090" stroke-width="3"') + ln('M17 17 L17 8 M17 17 L23 20', INK, 2) + ci(17, 17, 1.6, INK, ' stroke="none"') + ci(17, 5.6, 1, INK, ' stroke="none"') + ci(17, 28.4, 1, INK, ' stroke="none"') + ci(5.6, 17, 1, INK, ' stroke="none"') + ci(28.4, 17, 1, INK, ' stroke="none"'); },
   f_picture: function () { const s = rc(5, 5, 36, 28, 1, '#cfeeff'); return rc(2, 2, 42, 34, 3, '#e8c08c') + s + clipTo(s, ci(32, 12, 4.4, '#ffe27a', ' stroke="none"') + pa('M2 34 L16 14 L26 28 L32 21 L44 34 Z', '#9cdaa4', ' stroke="none"')); },
   f_garland: function () { let h = ln('M3 5 Q55 30 107 5', '#b07f52', 1.6); [[14, 9.6, '#f29090'], [30, 15.4, '#f8de84'], [46, 18.6, '#9cdaa4'], [64, 18.6, '#90bcf2'], [80, 15.4, '#c4a4ea'], [96, 9.6, '#ffb7c5']].forEach(function (g) { h += pa('M' + (g[0] - 6) + ' ' + g[1] + ' L' + (g[0] + 6) + ' ' + g[1] + ' L' + g[0] + ' ' + f(g[1] + 11) + ' Z', g[2], ' stroke="' + OL + '" stroke-width="1.4" stroke-linejoin="round"'); }); return h; },
+  /* 休み課題の ごほうび(季節の 家具) */
+  k_yukidaruma: function () {
+    return el(22, 57, 18, 2.8, 'rgba(150,180,215,.45)', ' stroke="none"') + ln('M9 37 L1 29 M35 37 L43 29', '#b07f52', 2.2) + ci(22, 42, 15, '#fdfdff') + ci(22, 19, 11, '#fdfdff') +
+      rc(11, 26, 22, 5, 2.5, '#7ab0e6') + pa('M26 29 l5 12 l-5 1 Z', '#7ab0e6') + ci(18, 17, 1.4, INK, ' stroke="none"') + ci(26, 17, 1.4, INK, ' stroke="none"') + pa('M22 19.6 L30 21.6 L22 23 Z', '#f49a4a', ' stroke="none"') +
+      ci(22, 38, 1.5, INK, ' stroke="none"') + ci(22, 45, 1.5, INK, ' stroke="none"') + pa('M12.5 12 C12.5 2 31.5 2 31.5 12 Z', '#e87a7a') + rc(11.5, 10, 21, 4, 2, '#fff') + ci(22, 3.4, 2.8, '#fff');
+  },
+  k_kabin: function () {
+    return ln('M18 44 L18 22 L9 9 M18 30 L28 12 M18 22 L19 4', '#9a6a48', 2.2) + sakuraFlower(9, 9, 6) + sakuraFlower(28, 12, 6) + sakuraFlower(19, 5, 5) + sakuraFlower(12, 22, 4.4) + sakuraFlower(25, 26, 4.4) +
+      pa('M9 42 L27 42 L29 62 L7 62 Z', '#90bcf2') + rc(8, 40, 20, 4, 2, '#b8d8f8') + ln('M11 50 q7 4 14 0', '#fff', 1.6);
+  },
+  k_fuurin: function () {
+    const bell = pa('M4 18 C4 6 24 6 24 18 Z', 'rgba(210,238,255,.92)');
+    return ln('M14 0 L14 7', OL, 1.4) + bell + clipTo(bell, ci(10, 13, 2.4, '#f47a7a', ' stroke="none"') + ci(18, 11, 2, '#78a4e6', ' stroke="none"') + ci(15, 16, 1.6, '#f47a7a', ' stroke="none"')) +
+      ln('M14 18 L14 26', OL, 1.2) + rc(9, 25, 10, 17, 1.5, '#fff3a0') + ln('M11 31 q1.5 -1.6 3 0 t3 0', '#7cc66a', 1.2) + ln('M11 36 q1.5 -1.6 3 0 t3 0', '#78a4e6', 1.2);
+  },
   f_wshelf: function () { return rc(2, 24, 56, 6, 2, '#e8c08c') + ln('M10 30 l0 3 M50 30 l0 3', '#b07f52', 2.4) + pa('M10 24 L22 24 L20 14 L12 14 Z', '#f0a888') + el(16, 10, 5, 7, '#84c670') + ln('M16 5 l0 8 M13.4 8 l5.2 0', '#eaffd8', 1) + rc(32, 14, 10, 10, 2, '#fffaf0') + ln('M42 16 q5 2 0 6', OL, 1.6) + rc(46, 11, 6, 13, 1, '#f29090', ' stroke="' + OL + '" stroke-width="1.2"'); }
 };
 function itemArt(id) { const it = itemOf(id); return it && FURN_ART[id] ? FURN_ART[id]() : ''; }
@@ -945,6 +1017,38 @@ P.start = function (courseId, app) {
     for (const t of ev.titles) { snd('buy'); await popup('<h3>あたらしい称号</h3><p class="ttl">『' + esc(t.name) + '』</p><p><small>' + esc(t.how) + '</small></p>'); }
   }
 
+  /* ---------- 休み課題の ごほうび(kyuka-kadai の 記録を 読むだけ。開発用表示の間は 読まない)---------- */
+  function kyukaRecs() { if (DEV) return []; try { return M.kyuka.read(localStorage, M.kyuka.subject(course)); } catch (e) { return []; } }
+  /* まだ受け取っていない ごほうびを 渡して 知らせる。小物は いまの子が その場所に 何も つけていなければ つけ、家具は 部屋に 置く */
+  async function kyukaCheck(recs) {
+    const got = kyukaGive(S, recs || kyukaRecs());
+    if (!got.length) return;
+    got.forEach(function (g) { g.items.forEach(function (id) { const it = itemOf(id); if (it.cat === 'acc' && pet() && !pet().acc[it.slot]) wear(S, S.cur, id); else if (it.cat === 'furn') place(S, id, 150 + (Math.random() * 100 - 50), it.on === 'wall' ? 70 : 205); }); });
+    save(); render();
+    const byKadai = {};
+    got.forEach(function (g) { (byKadai[g.rec.kadai] = byKadai[g.rec.kadai] || []).push(g); });
+    for (const k of Object.keys(byKadai)) {
+      const list = byKadai[k], rec = list[0].rec, se = M.kyuka.SEASONS[rec.season], rounds = list.filter(function (g) { return g.round !== 'all'; }), all = list.filter(function (g) { return g.round === 'all'; });
+      const coins = list.reduce(function (a, g) { return a + g.coins; }, 0), items = [].concat.apply([], all.map(function (g) { return g.items; }));
+      snd('buy');
+      await popup('<h3>' + (se ? se.mark + ' ' : '🎁 ') + esc(M.kyuka.name(rec)) + 'の ごほうび</h3>' +
+        (rounds.length ? '<p>' + esc(M.kyuka.rounds(rounds.map(function (g) { return g.round; }))) + 'を 完了!<br>' + ({ fuyu: 'ふゆの ', haru: 'はるの ', natsu: 'なつの ' }[rec.season] || '') + 'おやつ(コイン +' + rounds.length * KYUKA_PET.roundCoins + ')</p>' : '') +
+        (all.length ? '<p>' + rec.total + '回 ぜんぶ 完了! ' + (items.length ? '限定の 品物を もらった!' : 'コイン +' + all.reduce(function (a, g) { return a + g.coins; }, 0)) + '</p>' + (items.length ? '<div class="gift' + (items.length > 1 ? ' two' : '') + '">' + items.map(function (id) { return itemIcon(id); }).join('') + '</div><p><small>' + items.map(function (id) { return '「' + esc(itemOf(id).name) + '」'; }).join('') + '<br>(へやの「きがえ」「もようがえ」で つかえる)</small></p>' : '') : '') +
+        '<p>コイン ごうけい +' + coins + '</p><p><small>' + esc(M.kyuka.NOTE) + '。</small></p>');
+    }
+  }
+  /* メニューの「休み課題の ごほうび」: 完了の数・受け取ったもの・季節の 品物 */
+  function kyukaSheet(recsIn) {
+    const recs = recsIn || kyukaRecs();
+    sheet('休み課題の ごほうび', '<p class="note">ポータルの「休み中の課題」を 期間の中に 完了すると、ごほうびが もらえる(1回ごとに おやつ コイン +' + KYUKA_PET.roundCoins + '。全部の回で 季節の 品物 2つ。もう 持っている品は かわりに コイン +' + KYUKA_PET.dupCoins + ')。期間が すぎてから 完了した回は 対象外。<b>' + esc(M.kyuka.NOTE) + '。</b></p>' +
+      (recs.length ? recs.map(function (r) {
+        const se = M.kyuka.SEASONS[r.season], got = r.rounds.filter(function (n) { return S.kyuka[r.kadai + ':' + n]; });
+        return '<div class="lab">' + (se ? se.mark + ' ' : '') + esc(M.kyuka.name(r)) + (r.title ? '(' + esc(r.title) + ')' : '') + '</div><p class="note">期間の中に 完了: ' + r.rounds.length + ' / ' + r.total + ' 回' +
+          (got.length ? '<br>受け取った回: ' + esc(M.kyuka.rounds(got)) : '') + (S.kyuka[r.kadai + ':all'] ? '<br>全部の回の ごほうびも 受け取った' : '<br>あと ' + (r.total - r.rounds.length) + '回で 季節の 品物') + '</p>';
+      }).join('') : '<p class="note">この端末には まだ 休み課題の 記録が ない。(課題を 解いたのと 同じ端末・同じブラウザで 開いてね)</p>') +
+      '<div class="lab">季節の 品物</div><div class="grid">' + ITEMS.filter(function (it) { return it.season; }).map(function (it) { const own = !!S.owned[it.id]; return '<div class="card ' + (own ? 'own' : 'yet') + ' ltd">' + itemIcon(it.id) + '<span>' + esc(it.name) + '</span><small class="lim">' + M.kyuka.SEASONS[it.season].mark + M.kyuka.SEASONS[it.season].name + (own ? '・持っている' : '') + '</small></div>'; }).join('') + '</div>');
+  }
+
   /* ---------- なかまを つくる・かがみ ---------- */
   function createScreen(mode, base) {
     return new Promise(function (res) {
@@ -1038,11 +1142,11 @@ P.start = function (courseId, app) {
     sheet('おみせ', '<div class="coinline"><b class="coin"></b>' + S.coins + ' コイン</div><div class="seg">' + tabs.map(function (t) { return '<button data-a="tab" data-v="' + t[0] + '" class="' + (t[0] === shopTab ? 'sel' : '') + '">' + t[1] + '</button>'; }).join('') + '</div><div class="grid">' +
       list.map(function (it) {
         const own = !!S.owned[it.id]; let btn;
-        if (!own) btn = it.limited ? '<small class="lim">🔥' + it.limited + '日 れんぞくの ごほうび</small>' : '<button data-a="buy" data-v="' + it.id + '"' + (S.coins < it.price ? ' class="dim"' : '') + '><b class="coin"></b>' + it.price + '</button>';
+        if (!own) btn = it.season ? '<small class="lim">' + M.kyuka.SEASONS[it.season].mark + M.kyuka.SEASONS[it.season].name + '課題の ごほうび</small>' : it.limited ? '<small class="lim">🔥' + it.limited + '日 れんぞくの ごほうび</small>' : '<button data-a="buy" data-v="' + it.id + '"' + (S.coins < it.price ? ' class="dim"' : '') + '><b class="coin"></b>' + it.price + '</button>';
         else if (it.cat === 'acc') btn = '<button data-a="wear" data-v="' + it.id + '" class="' + (pet().acc[it.slot] === it.id ? 'sel' : '') + '">' + (pet().acc[it.slot] === it.id ? 'はずす' : 'つける') + '</button>';
         else if (it.cat === 'furn') { const pl = S.room.placed.some(function (p) { return p.id === it.id; }); btn = '<button data-a="put" data-v="' + it.id + '" class="' + (pl ? 'sel' : '') + '">' + (pl ? 'しまう' : 'おく') + '</button>'; }
         else btn = '<button data-a="use" data-v="' + it.id + '" class="' + (S.room[it.cat] === it.id ? 'sel' : '') + '">' + (S.room[it.cat] === it.id ? 'つかっている' : 'つかう') + '</button>';
-        return '<div class="card' + (own ? ' own' : '') + (it.limited ? ' ltd' : '') + '">' + itemIcon(it.id) + '<span>' + esc(it.name) + '</span>' + btn + '</div>';
+        return '<div class="card' + (own ? ' own' : '') + (it.limited || it.season ? ' ltd' : '') + '">' + itemIcon(it.id) + '<span>' + esc(it.name) + '</span>' + btn + '</div>';
       }).join('') + '</div>', {
       tab: function (v) { shopTab = v; shopSheet(); },
       buy: function (v) { const r = buy(S, v); if (r.ok) { snd('buy'); save(); toast('「' + itemOf(v).name + '」を 買った!'); const it = itemOf(v); if (it.cat === 'acc') wear(S, S.cur, v); else if (it.cat === 'furn') place(S, v, 150 + (Math.random() * 120 - 60), it.on === 'wall' ? 70 : 205); else setRoom(S, v); save(); } else toast(r.why); shopSheet(); },
@@ -1103,9 +1207,10 @@ P.start = function (courseId, app) {
   function menuSheet() {
     sheet('メニュー', '<div class="col"><button class="big" data-a="cal">カレンダー(スタンプ)</button><button class="big" data-a="photo">写真モード</button><button class="big" data-a="rec">きろく(単元ごとの 正解)</button>' +
       '<button class="big" data-a="snd">音: ' + (api.soundOn() ? 'オン' : 'オフ') + '</button><button class="big" data-a="fig">図の問題: ' + (S.figChoice ? 'えらぶ(4つの図から)' : 'かく') + '</button>' +
+      '<button class="big" data-a="kyuka">🎁 休み課題の ごほうび</button>' +
       '<button class="big" data-a="pw">記録のことば(機種変更・ひっこし)</button>' + (adoptInfo(S).can ? '<button class="big gold" data-a="adopt">あたらしい なかまを むかえる</button>' : '') +
       '<a class="big link" href="index.html?course=' + course.id + '">この範囲の RPG で あそぶ</a><a class="big link" href="pet.html">コースを えらびなおす</a><button class="big sub danger" data-a="reset">はじめから やり直す</button></div><p class="note">' + esc(course.title.replace('クエスト', '')) + ' / 記録は この端末に 自動で 保存されます。</p>',
-      { cal: function () { calSheet(0); }, photo: photoSheet, rec: recSheet, snd: function () { setSound(!api.soundOn()); menuSheet(); }, fig: function () { S.figChoice = !S.figChoice; save(); menuSheet(); }, pw: pwSheet, adopt: adoptFlow, reset: function () { resetSheet(1); } });
+      { cal: function () { calSheet(0); }, photo: photoSheet, rec: recSheet, snd: function () { setSound(!api.soundOn()); menuSheet(); }, fig: function () { S.figChoice = !S.figChoice; save(); menuSheet(); }, pw: pwSheet, adopt: adoptFlow, reset: function () { resetSheet(1); }, kyuka: function () { kyukaSheet(); } });
   }
   /* はじめから やり直す: 1回目は 記録のことばを 控える案内、2回目は 最後の確認。消すのは このコースの ペットの記録だけ */
   function resetSheet(step) {
@@ -1159,7 +1264,7 @@ P.start = function (courseId, app) {
     sheet('記録のことば', (pw ? '<p class="note">この ことばを メモして おくと、ほかの端末でも つづきから 遊べる(なかま・コイン・ずかん・れんぞく日数。家具の 置き場所は 引きつがれない)。</p><div class="pw">' + show + '</div><button class="big" data-a="copy">コピーする</button>' : '') +
       '<div class="lab">記録のことばを 入れる</div><textarea id="ppw" rows="3" placeholder="ここに 入力"></textarea><div class="err" id="ppwe"></div><button class="big" data-a="load">この ことばで つづきから</button><p class="note">入れると、この端末の いまの記録と 入れかわる。</p>',
       { copy: function () { try { navigator.clipboard.writeText(pw); toast('コピーした'); } catch (e) { toast('コピーできなかった。メモしてね'); } },
-        load: function () { const st = pwDecode(course, $('ppw').value, now()); if (!st) { $('ppwe').textContent = 'ことばが ちがうようだ。もう一度 たしかめよう'; return; } st.sound = S.sound; st.figChoice = S.figChoice; S = st; posX.length = 0; save(); closeSheet(); say('おかえり! つづきから 遊べるよ', 4500); } });
+        load: function () { const st = pwDecode(course, $('ppw').value, now()); if (!st) { $('ppwe').textContent = 'ことばが ちがうようだ。もう一度 たしかめよう'; return; } st.sound = S.sound; st.figChoice = S.figChoice; kyukaMark(st, kyukaRecs()); S = st; posX.length = 0; save(); closeSheet(); say('おかえり! つづきから 遊べるよ', 4500); kyukaCheck().catch(function () {}); } });
   }
   $('pnav').onclick = function (e) {
     const b = e.target.closest('[data-n]'); if (!b || !S || !S.pets.length || quizOn) return; snd('tap');
@@ -1186,6 +1291,7 @@ P.start = function (courseId, app) {
     }
     setSound(!!S.sound); greet(touch(S, now())); save(); render();
     if (justMoved) say(pet().name + 'も いっしょに 来たよ! 新しい 単元の 問題で 育てよう', 6000);
+    try { await kyukaCheck(); } catch (e) { /* ごほうびの 知らせで 止まらない */ }
   }
   /* 開発用: ?debug=room | gallery | items | quiz:型ID:種 | feed | shop | zukan | menu | photo | cal | rec | create | evo | auto(セーブはしない)
      &kind=animal &st=1〜5 &br=0〜3 &look=1,2,3,4 &all=1(品物を 全部 持つ)&done=1(今日のごはん ずみ)*/
@@ -1235,6 +1341,11 @@ P.start = function (courseId, app) {
         res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px' + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
     } else if (a[0] === 'evo') { const p = pet(); showEvents({ stageFrom: stageOf(p) - 1, stageTo: stageOf(p), legend: p.legend, rewards: [], titles: [] }); }
     else if (a[0] === 'reward') showEvents({ stageFrom: 1, stageTo: 1, rewards: [STREAK_REWARDS[1]], titles: [] });
+    else if (a[0] === 'kyuka') {           // 休み課題の ごほうびの 知らせと 画面(見本の記録。&n= で 完了した回の数、&season=haru|natsu)
+      const n = Math.max(0, Math.min(10, parseInt(params.get('n') || '10', 10))), rs = [], sn = params.get('season') || 'fuyu'; for (let i = 1; i <= n; i++) rs.push(i);
+      const recs = [{ key: 'kyukaKadai_2026' + sn + '_x', kadai: '2026' + sn, subject: M.kyuka.subject(course), season: M.kyuka.season(sn), title: '見本', total: 10, rounds: rs }];
+      kyukaCheck(recs).then(function () { kyukaSheet(recs); });
+    }
     else if (a[0] === 'create') { S.pets = []; createScreen('new'); }
     else if (a[0] === 'edit') { startEdit(); editSel = 'f_bed'; drawEdit(); render(); }
     else if (a[0] === 'reset') resetSheet(a[1] === '2' ? 2 : 1);
