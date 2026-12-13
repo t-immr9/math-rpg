@@ -1234,6 +1234,109 @@ function pwDecode(course, text) {
   return o;
 }
 
+/* ===== 6b. 休み課題(kyuka-kadai)の ごほうび(RPG・ペット共通。課題の記録は 読むだけで、書きかえも 削除も しない) =====
+   保存名は kyukaKadai_<休み>_<科目>(例 kyukaKadai_2026fuyu_suu1。kyuka-kadai の CLAUDE.md「記録の保存」)。
+   <休み> の 末尾の fuyu / haru / natsu が 季節。限定品は 年ごとではなく 季節ごと(毎年の 冬休み課題で 同じ 冬の品)。
+   ごほうびの対象は rounds の done と inPeriod が どちらも true の回だけ(期間の前・後に 完了した回は 対象外)。
+   先生の確認モード(…_test)と こわれた記録の 取っておき(…_broken)は 名前の形が ちがうので 読まない。
+   受け取った回は ゲームのセーブの kyuka に 「<休み>:<回>」「<休み>:all(全部の回)」で 記録する(同じ ごほうびは 1回だけ)。 */
+const KYUKA_RE = /^kyukaKadai_([0-9A-Za-z]+)_(suu1|suu2|suuA)$/;
+const KYUKA_SEASONS = { fuyu: { name: '冬休み', mark: '❄' }, haru: { name: '春休み', mark: '🌸' }, natsu: { name: '夏休み', mark: '🌻' } };
+const KYUKA_NOTE = 'ゲームのごほうびは成績に関係ありません';
+function kyukaSubject(course) { const s = course && (course.kyuka || (/^(suu1|suu2|suuA)-/.exec(String(course.id || '')) || [])[1]); return s || null; }
+function kyukaSeason(kadai) { const m = /(fuyu|haru|natsu)$/.exec(String(kadai)); return m ? m[1] : null; }
+function kyukaName(rec) { const s = KYUKA_SEASONS[rec.season]; return (s ? s.name : '休み') + '課題'; }
+/* 1つの記録を読む。読めない・形が ちがうときは null(記録は さわらない) */
+function kyukaParse(key, raw) {
+  const m = KYUKA_RE.exec(String(key)); if (!m) return null;
+  let d; try { d = JSON.parse(raw); } catch (e) { return null; }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+  const total = Number.isInteger(d.total) && d.total >= 1 && d.total <= 50 ? d.total : 10;
+  const rs = d.rounds && typeof d.rounds === 'object' && !Array.isArray(d.rounds) ? d.rounds : {};
+  const rounds = Object.keys(rs).filter(function (k) { return /^\d+$/.test(k); }).map(Number).filter(function (n) {
+    const r = rs[String(n)]; return n >= 1 && n <= total && !!r && typeof r === 'object' && r.done === true && r.inPeriod === true;
+  }).sort(function (a, b) { return a - b; });
+  return { key: String(key), kadai: m[1], subject: m[2], season: kyukaSeason(m[1]), title: typeof d.title === 'string' ? d.title.slice(0, 40) : '', total: total, rounds: rounds };
+}
+/* 端末の 休み課題の記録を 全部 読む(subject を 渡すと その科目だけ)。休みの 名前の順 */
+function kyukaRead(storage, subject) {
+  const out = [];
+  try {
+    const n = storage.length, keys = [];
+    for (let i = 0; i < n; i++) { const k = storage.key(i); if (k && KYUKA_RE.test(k)) keys.push(k); }
+    keys.forEach(function (k) { const r = kyukaParse(k, storage.getItem(k)); if (r && (!subject || r.subject === subject)) out.push(r); });
+  } catch (e) { /* 読めない端末でも 止まらない */ }
+  return out.sort(function (a, b) { return a.kadai < b.kadai ? -1 : a.kadai > b.kadai ? 1 : 0; });
+}
+/* 受け取りずみの印(セーブの kyuka)を 読み直す。形の ちがう項目は 捨てる */
+function kyukaClaims(x) {
+  const o = {};
+  if (x && typeof x === 'object' && !Array.isArray(x)) Object.keys(x).forEach(function (k) { if (/^[0-9A-Za-z]+:(\d+|all)$/.test(k) && x[k]) o[k] = 1; });
+  return o;
+}
+/* まだ受け取っていない ごほうび: [{ rec, key, round }]。round は 回の番号か、全部の回が そろったときの 'all' */
+function kyukaPending(claimed, recs) {
+  const out = []; claimed = claimed || {};
+  (recs || []).forEach(function (r) {
+    r.rounds.forEach(function (n) { const k = r.kadai + ':' + n; if (!claimed[k]) out.push({ rec: r, key: k, round: n }); });
+    const ka = r.kadai + ':all'; if (r.rounds.length >= r.total && !claimed[ka]) out.push({ rec: r, key: ka, round: 'all' });
+  });
+  return out;
+}
+/* 回の番号の 並び → 「第1〜3・5回」(3つ以上 続く番号は 〜 で まとめる) */
+function kyukaRounds(list) {
+  if (!list.length) return '';
+  const parts = []; let i = 0;
+  while (i < list.length) { let j = i; while (j + 1 < list.length && list[j + 1] === list[j] + 1) j++; parts.push(j - i >= 2 ? list[i] + '〜' + list[j] : list.slice(i, j + 1).join('・')); i = j + 1; }
+  return '第' + parts.join('・') + '回';
+}
+
+/* RPG の ごほうび。強さに 差が 出すぎないように 小さく(全部で 約 280G ぶん)。衣装は 見た目だけ。
+   衣装は 季節ごと(今は 冬だけ)。COSTUMES は 記録のことばに 入れない(同じ端末に 課題の記録が あれば、ことばで 再開しても もらい直せる)。 */
+const KYUKA_RPG = { round: function (n) { return n % 3 === 0 ? { herb: 1, book: 1 } : { herb: 1 }; }, dupGold: 100 };
+/* 主人公に かさねる ドット([x, y, 色])。16×16 の 主人公の絵の上に かく */
+const COSTUMES = {
+  fuyu: { season: 'fuyu', name: '冬の衣装(ゆきの ニットぼうと マフラー)', short: '冬の衣装',
+    dots: [[7, 0, 'W'], [8, 0, 'W'], [5, 1, 'R'], [6, 1, 'R'], [7, 1, 'R'], [8, 1, 'R'], [9, 1, 'R'], [10, 1, 'R'],                      // ニットぼう(赤・白い ぽんぽん)
+      [4, 2, 'W'], [5, 2, 'W'], [6, 2, 'W'], [7, 2, 'W'], [8, 2, 'W'], [9, 2, 'W'], [10, 2, 'W'], [11, 2, 'W'],
+      [4, 7, 'W'], [5, 7, 'W'], [6, 7, 'C'], [7, 7, 'W'], [8, 7, 'W'], [9, 7, 'C'], [10, 7, 'W'], [11, 7, 'W'], [10, 8, 'W'], [10, 9, 'C'], [10, 10, 'W']] }   // マフラー(白に 水色の しま)
+};
+/* RPG の セーブに ごほうびを 入れる。もどり値は 受け取ったものの 一覧(画面の 知らせ用) */
+function kyukaGiveRpg(st, recs) {
+  st.kyuka = kyukaClaims(st.kyuka); st.wardrobe = st.wardrobe && typeof st.wardrobe === 'object' ? st.wardrobe : {};
+  st.items = st.items || {}; ['herb', 'book'].forEach(function (k) { if (!Number.isInteger(st.items[k])) st.items[k] = 0; });
+  const got = [];
+  kyukaPending(st.kyuka, recs).forEach(function (p) {
+    const g = { rec: p.rec, round: p.round, herb: 0, book: 0, gold: 0, costume: null };
+    if (p.round === 'all') {
+      const cid = Object.keys(COSTUMES).filter(function (c) { return COSTUMES[c].season === p.rec.season; })[0];
+      if (cid && !st.wardrobe[cid]) { st.wardrobe[cid] = 1; g.costume = cid; }
+      else g.gold = KYUKA_RPG.dupGold;                                              // もう 持っている(または その季節の 衣装が ない)ときは ゴールド
+    } else { const r = KYUKA_RPG.round(p.round); g.herb = r.herb || 0; g.book = r.book || 0; }
+    st.items.herb = Math.min(99, st.items.herb + g.herb); st.items.book = Math.min(99, st.items.book + g.book);
+    st.gold = Math.min(99999, (st.gold || 0) + g.gold);
+    st.kyuka[p.key] = 1; got.push(g);
+  });
+  return got;
+}
+/* 記録のことばで 再開したとき: 回ごとの ごほうびは 受け取りずみに する(同じ ごほうびを 2回 もらわない)。
+   衣装は ことばに 入らないので、全部の回(all)は そのまま(このあと もらい直せる) */
+function kyukaMarkRpg(st, recs) {
+  st.kyuka = kyukaClaims(st.kyuka);
+  (recs || []).forEach(function (r) { r.rounds.forEach(function (n) { st.kyuka[r.kadai + ':' + n] = 1; }); });
+  return st;
+}
+
+/* ===== 6c. コースを えらぶ画面: 日付で 出す・かくす(index.html と pet.html の COURSES の from / to) =====
+   from: この日から 出す / to: この日まで 出す(どちらも 'YYYY-MM-DD'。端末の 日付で 決める)。
+   開発用に ?date=YYYY-MM-DD で その日として 表示できる。 */
+function dateStr(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function courseToday(search, now) {
+  const q = new URLSearchParams(search || '').get('date');
+  return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : dateStr(now || new Date());
+}
+function visibleCourses(list, today) { return (list || []).filter(function (c) { return (!c.from || today >= c.from) && (!c.to || today <= c.to); }); }
+
 /* ===== 7. ドット絵データ =====
  * 1文字 = 1ドット。'.' は透明。mirror:true は左半分だけ書いて左右対称にする。 */
 const PAL = {
@@ -1319,6 +1422,9 @@ M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPo
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
 M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
+M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
+  RPG: KYUKA_RPG, COSTUMES: COSTUMES, giveRpg: kyukaGiveRpg, markRpg: kyukaMarkRpg };
+M.courseToday = courseToday; M.visibleCourses = visibleCourses;
 M.art = { PAL: PAL, TILES: TILES, HEROES: HEROES, NPC: NPC, expandSprite: expandSprite, heroRows: heroRows, heroPal: heroPal };
 M.BASE_LEGEND = {
   '.': { tile: 'grass' }, ',': { tile: 'grass2' }, '=': { tile: 'road' }, 'T': { tile: 'tree', solid: true }, '~': { tile: 'water', solid: true },
@@ -1327,7 +1433,20 @@ M.BASE_LEGEND = {
 M.newState = function (c) {
   return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0, book: 0, charm: 0 },
     scrolls: {}, color: 0, flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
-    stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false };
+    stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false,
+    kyuka: {}, wardrobe: {}, costume: null };            // 休み課題の ごほうび: 受け取りずみの印・持っている衣装・着ている衣装
+};
+/* セーブを 読み直す(ブラウザの load と テストが 使う)。版が上がって 項目が増えても 消えないよう 初期値で 補う。読めなければ null */
+M.restoreState = function (d) {
+  if (!d || typeof d !== 'object' || !d.v) return null;
+  const base = M.newState({ name: d.name || 'ゆうしゃ', gender: d.gender, job: d.job || 'hero' });
+  const st = Object.assign(base, d);
+  st.stats = Object.assign(base.stats, d.stats || {}); st.items = Object.assign({ herb: 0, bell: 0, book: 0, charm: 0 }, d.items || {});
+  st.scrolls = d.scrolls && typeof d.scrolls === 'object' ? d.scrolls : {}; st.color = Number.isInteger(d.color) && COLORS[d.color] ? d.color : 0;
+  st.kyuka = kyukaClaims(d.kyuka);
+  st.wardrobe = {}; if (d.wardrobe && typeof d.wardrobe === 'object') Object.keys(COSTUMES).forEach(function (c) { if (d.wardrobe[c]) st.wardrobe[c] = 1; });
+  st.costume = COSTUMES[d.costume] && st.wardrobe[d.costume] ? d.costume : null;
+  st.v = 1; return st;
 };
 
 /* ===== 8. ブラウザ部 ===== */
@@ -1483,10 +1602,12 @@ M.start = function (courseId, mount, host) {
     if (sp.width === 8) { g.drawImage(sp, 0, 0); g.drawImage(sp, 8, 0); g.drawImage(sp, 0, 8); g.drawImage(sp, 8, 8); } else g.drawImage(sp, 0, 0);
     return (cache[key] = c);
   }
-  function heroCanvas(jobId, gender, color) {
-    const cc = color && COLORS[color] ? COLORS[color].c : null, key = 'h:' + jobId + gender + ':' + (cc || ''); if (cache[key]) return cache[key];
+  function heroCanvas(jobId, gender, color, costume) {
+    const cc = color && COLORS[color] ? COLORS[color].c : null, cs = COSTUMES[costume] ? costume : '', key = 'h:' + jobId + gender + ':' + (cc || '') + ':' + cs; if (cache[key]) return cache[key];
     const pal = heroPal(jobId, gender); if (cc) pal[1] = cc;           // 服の色(パレットの 1 番)を 入れかえる
-    return (cache[key] = makeSprite({ rows: heroRows(jobId, gender) }, pal));
+    const c = makeSprite({ rows: heroRows(jobId, gender) }, pal);
+    if (cs) { const g = c.getContext('2d'); COSTUMES[cs].dots.forEach(function (d) { g.fillStyle = PAL[d[2]]; g.fillRect(d[0], d[1], 1, 1); }); }      // 休み課題の 衣装を かさねる
+    return (cache[key] = c);
   }
   function npcCanvas(npc) {
     const key = 'n:' + JSON.stringify(npc); if (cache[key]) return cache[key];
@@ -1501,13 +1622,7 @@ M.start = function (courseId, mount, host) {
   function save() { if (!S || DEV) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 保存できない端末でも遊べるようにする */ } }
   function load() {
     try {
-      const d = JSON.parse(localStorage.getItem(SAVE_KEY));
-      if (!d || !d.v) return null;
-      const base = M.newState({ name: d.name || 'ゆうしゃ', gender: d.gender, job: d.job || 'hero' });   // 版が上がって項目が増えても消えないよう補う
-      const st = Object.assign(base, d);
-      st.stats = Object.assign(base.stats, d.stats || {}); st.items = Object.assign({ herb: 0, bell: 0, book: 0, charm: 0 }, d.items || {});
-      st.scrolls = d.scrolls && typeof d.scrolls === 'object' ? d.scrolls : {}; st.color = Number.isInteger(d.color) && COLORS[d.color] ? d.color : 0;
-      st.v = 1; return st;
+      return M.restoreState(JSON.parse(localStorage.getItem(SAVE_KEY)));      // 版が上がって項目が増えても消えないよう補う
     } catch (e) { return null; }
   }
   function dayStr(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
@@ -1899,7 +2014,7 @@ M.start = function (courseId, mount, host) {
       });
     }
     const bob = P.moving && P.t > 0.5 ? 1 : 0;
-    ctx.drawImage(heroCanvas(S.job, S.gender, S.color), Math.round(P.px) - camx, Math.round(P.py) - camy - 2 - bob);
+    ctx.drawImage(heroCanvas(S.job, S.gender, S.color, S.costume), Math.round(P.px) - camx, Math.round(P.py) - camy - 2 - bob);
   }
 
   /* ---------- 町の施設・メニュー ---------- */
@@ -2028,8 +2143,9 @@ M.start = function (courseId, mount, host) {
   }
   async function openMenu() {
     for (;;) {
-      const c = await choose(['つよさ・称号', 'どうぐ', '音:' + (soundOn ? 'オン' : 'オフ'), '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', 'とじる'],
+      const c = await choose(['つよさ・称号', 'どうぐ', '音:' + (soundOn ? 'オン' : 'オフ'), '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', '休み課題の ごほうび', 'とじる'],
         { cols: 2, prompt: 'メニュー(歩く:マップをタップ)' });
+      if (c === 7) { await kyukaScreen(); continue; }
       if (c === 0) await statusScreen();
       else if (c === 1) { if (await itemMenu(false) === 'bell') break; }
       else if (c === 2) setSound(!soundOn);
@@ -2511,7 +2627,7 @@ M.start = function (courseId, mount, host) {
           }).join('') + '</div><div class="lab">特別称号(タップで 名前の横に 付ける)</div><div class="tlist">' +
           (S.titles.length ? S.titles.map(function (id) { return '<button data-t="' + id + '" class="' + (S.title === id ? 'sel' : '') + '">' + escH(titleName(id)) + '</button>'; }).join('') : '<span class="note">まだ ありません。ボスを たおすと 手に入ります。</span>') +
           '</div><div class="cfoot">' + escH(course.title) + '</div><button id="clb" class="big">とじる</button></div>');
-        drawTo($('scv'), heroCanvas(S.job, S.gender, S.color));
+        drawTo($('scv'), heroCanvas(S.job, S.gender, S.color, S.costume));
         Array.from(ovEl.querySelectorAll('canvas[data-b]')).forEach(function (c) { drawTo(c, enemyCanvas(course.enemies[c.getAttribute('data-b')])); });
       }
       render();
@@ -2542,7 +2658,60 @@ M.start = function (courseId, mount, host) {
         o.bosses.forEach(function (id) { st.flags['boss:' + id] = 1; });
         o.scrolls.forEach(function (id) { st.scrolls[id] = 1; }); st.color = o.color; st.items.book = o.book; st.items.charm = o.charm;
         st.days.streak = o.streak; st.stats.maxCombo = o.maxCombo; st.hp = rules.maxHp(st.lv, st.job);
+        kyukaMarkRpg(st, kyukaRecs());                 // 休み課題の 回ごとの ごほうびは 受け取りずみに(衣装は このあと もらい直せる)
         ovClose(); res(st);
+      };
+    });
+  }
+
+  /* ---------- 休み課題の ごほうび(kyuka-kadai の 記録を 読むだけ。開発用表示の間は 読まない)---------- */
+  function kyukaRecs() { if (DEV) return []; try { return kyukaRead(localStorage, kyukaSubject(course)); } catch (e) { return []; } }
+  /* まだ受け取っていない ごほうびを 渡して 知らせる。recs を 渡すと それを使う(開発用の 見本) */
+  async function kyukaCheck(recs) {
+    const got = kyukaGiveRpg(S, recs || kyukaRecs());
+    if (!got.length) return;
+    save(); hud();
+    const byKadai = {};
+    got.forEach(function (g) { (byKadai[g.rec.kadai] = byKadai[g.rec.kadai] || []).push(g); });
+    for (const k of Object.keys(byKadai)) {
+      const list = byKadai[k], rec = list[0].rec, se = KYUKA_SEASONS[rec.season], rounds = list.filter(function (g) { return g.round !== 'all'; });
+      await banner((se ? se.mark + ' ' : '') + kyukaName(rec), 'ごほうび', 'chest');
+      if (rounds.length) {
+        const herb = rounds.reduce(function (a, g) { return a + g.herb; }, 0), book = rounds.reduce(function (a, g) { return a + g.book; }, 0);
+        await say(kyukaName(rec) + 'の ' + kyukaRounds(rounds.map(function (g) { return g.round; })) + 'を 完了した ごほうび!\nやくそう ×' + herb + (book ? '、ひらめきの書 ×' + book : '') + ' を 受け取った。');
+      }
+      for (const g of list.filter(function (x) { return x.round === 'all'; })) {
+        if (g.costume) {
+          S.costume = g.costume; save(); sfx('title');
+          await say(kyukaName(rec) + 'を ' + rec.total + '回 ぜんぶ 完了! 「' + COSTUMES[g.costume].name + '」を 手に入れた!\n(着がえは メニューの「休み課題の ごほうび」。強さは 変わらない)');
+        } else await say(kyukaName(rec) + 'を ' + rec.total + '回 ぜんぶ 完了! ' + g.gold + 'ゴールドを 受け取った。');
+      }
+    }
+    await say('(' + KYUKA_NOTE + ')');
+  }
+  /* メニューの「休み課題の ごほうび」: 完了の数・受け取ったもの・衣装の 着がえ */
+  function kyukaScreen(recsIn) {
+    return new Promise(function (res) {
+      function render() {
+        const recs = recsIn || kyukaRecs(), own = Object.keys(COSTUMES).filter(function (c) { return S.wardrobe && S.wardrobe[c]; });
+        ov('<div class="card"><h2>休み課題の ごほうび</h2>' +
+          '<p class="note">ポータルの「休み中の課題」を 期間の中に 完了すると、ここで ごほうびを 受け取れる(1回ごとに やくそう 1つ。3・6・9回目は ひらめきの書も。' +
+          '全部の回で 季節の 衣装)。期間が すぎてから 完了した回は 対象外。<b>' + KYUKA_NOTE + '。</b></p>' +
+          (recs.length ? recs.map(function (r) {
+            const se = KYUKA_SEASONS[r.season], got = r.rounds.filter(function (n) { return S.kyuka[r.kadai + ':' + n]; });
+            return '<div class="lab">' + (se ? se.mark + ' ' : '') + escH(kyukaName(r)) + (r.title ? '(' + escH(r.title) + ')' : '') + '</div><p class="note">期間の中に 完了: ' + r.rounds.length + ' / ' + r.total + ' 回' +
+              (got.length ? '<br>受け取った回: ' + escH(kyukaRounds(got)) : '') + (S.kyuka[r.kadai + ':all'] ? '<br>全部の回の ごほうびも 受け取った' : '<br>あと ' + (r.total - r.rounds.length) + '回で 全部の回の ごほうび') + '</p>';
+          }).join('') : '<p class="note">この端末には まだ 休み課題の 記録が ありません。<br>(課題を 解いたのと 同じ端末・同じブラウザで 開いてください)</p>') +
+          '<div class="lab">衣装(見た目だけ。強さは 変わらない)</div>' +
+          (own.length ? '<div class="row">' + own.map(function (c) { return '<button data-c="' + c + '" class="' + (S.costume === c ? 'sel' : '') + '">' + escH(COSTUMES[c].short) + (S.costume === c ? '(着ている)' : '') + '</button>'; }).join('') + '<button data-c="" class="' + (S.costume ? '' : 'sel') + '">衣装なし</button></div>' : '<p class="note">まだ ありません。</p>') +
+          '<div class="chead" style="justify-content:center;margin-top:10px"><canvas id="kcv" width="64" height="64"></canvas></div><button id="clb" class="big">とじる</button></div>');
+        drawTo($('kcv'), heroCanvas(S.job, S.gender, S.color, S.costume));
+      }
+      render();
+      ovEl.onclick = function (e) {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.id === 'clb') { ovClose(); save(); return res(); }
+        if (b.hasAttribute('data-c')) { const c = b.getAttribute('data-c'); S.costume = c && S.wardrobe[c] ? c : null; sfx('heal'); save(); const keep = ovEl.onclick; render(); ovEl.onclick = keep; }
       };
     });
   }
@@ -2565,6 +2734,7 @@ M.start = function (courseId, mount, host) {
     touchDays(); mode = 'map'; loadMap(); hud(); save(); playBgmFor();
     busy = true;
     if (fresh && course.intro) for (const l of course.intro) await say(l.replace('{n}', S.name));
+    try { await kyukaCheck(); } catch (e) { /* ごほうびの 知らせで 止まらない */ }
     await checkTitles(); showMsg(''); busy = false; save();
   }
   /* 開発用: ?debug=sprites | battle:敵ID | ask:型ID | explain:型ID | dun:ダンジョンID:階 | status | world | create (セーブはしない) */
@@ -2576,6 +2746,11 @@ M.start = function (courseId, mount, host) {
     if (params.get('rich') === '1') { S.gold = 9999; S.items.book = 2; S.items.charm = 2; S.stats.types = { [Object.keys(course.types)[0]]: [1, 3] }; hud(); }     // 買い物・道具・特訓の 確認用
     if (a[0] === 'tap') { tapTile(parseInt(a[1], 10), parseInt(a[2], 10)); }
     else if (a[0] === 'shop') { busy = true; await shop(); busy = false; }
+    else if (a[0] === 'kyuka') {              // 休み課題の ごほうびの 知らせと 画面(見本の記録。&n= で 完了した回の数)
+      const n = Math.max(0, Math.min(10, parseInt(params.get('n') || '10', 10))), rs = []; for (let i = 1; i <= n; i++) rs.push(i);
+      const recs = [{ key: 'kyukaKadai_2026fuyu_x', kadai: '2026fuyu', subject: kyukaSubject(course), season: 'fuyu', title: '見本', total: 10, rounds: rs }];
+      busy = true; await kyukaCheck(recs); await kyukaScreen(recs); busy = false;
+    }
     else if (a[0] === 'sprites') {
       const list = [];
       JOBS.forEach(function (j) { list.push(heroCanvas(j.id, 0)); list.push(heroCanvas(j.id, 1)); });
