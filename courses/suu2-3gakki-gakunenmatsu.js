@@ -373,8 +373,8 @@ types['t-on'] = {
       text: '曲線 y = ' + pstr(p) + ' 上の 点 (' + a + ', ' + b + ') における 接線の 方程式を 求めよ。', fig: tanFig(p, a, []),
       form: 'y = ' + F.form, answers: F.answers, keys: ['+'],
       verify: function (vals, raws) { return sameFn(pread(F.lay, vals, raws), target); }, accept: polyAccept(F.lay, target),
-      hint: "傾きは f'(" + a + ')。y - b = m(x - a) の 形に',
-      explain: ["y' = " + pstr(pder(p)) + " だから 傾きは " + m, 'y - ' + pm(Q(b)) + ' = ' + m + '(x - ' + pm(Q(a)) + ')、y = ' + pstr(L)],
+      hint: 'f(x) = ' + pstr(p) + " と すると、傾きは f'(" + a + ')。y - b = m(x - a) の 形に',
+      explain: ['f(x) = ' + pstr(p) + ' と すると', "f'(x) = " + pstr(pder(p)) + " だから 傾きは f'(" + a + ') = ' + m, 'y - ' + pm(Q(b)) + ' = ' + m + '(x - ' + pm(Q(a)) + ')、y = ' + pstr(L)],
       mistakes: U.mistakes(F.answers, [wrong1 && { answers: wrong1, tag: 'tan-sign', msg: 'y - b = m(x - a)。x - a の 符号に 注意' }, wrong2 && { answers: wrong2, tag: 'tan-slope', msg: "傾きは f(a) ではなく f'(a)" }])
     };
   }
@@ -401,8 +401,8 @@ types['t-from-a'] = {
       text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = ' + pstr(D.p) + ' に 引いた 接線の 接点の x 座標を すべて 求めよ。', fig: tanFig(D.p, D.s, [], [D.s, D.t]),
       form: 'x = □, □', answers: ans, unordered: [[0, 1]], keys: [], partialMsg: '接線は 2本 引ける',
       verify: function (x) { return x.length === 2 && x[0] !== x[1] && x.every(function (al) { const m = nder(function (u) { return pev(D.p, u); }, al); return close(m * (D.s - al) + pev(D.p, al), D.t); }); },
-      hint: '接点を (a, f(a)) と おいて 接線の 式を 作り、点 (' + D.s + ', ' + D.t + ') を 通る 条件',
-      explain: ['接点 (a, ' + pstr(D.p, 'a') + ') での 接線が 点 (' + D.s + ', ' + D.t + ') を 通る', pstr(Pl([1, -2 * D.s, D.al[0] * D.al[1]]), 'a') + ' = 0 より a = ' + D.al[0] + '、' + D.al[1]],
+      hint: 'f(x) = ' + pstr(D.p) + ' と すると、接点を (a, f(a)) と おいて 接線の 式を 作り、点 (' + D.s + ', ' + D.t + ') を 通る 条件',
+      explain: ['f(x) = ' + pstr(D.p) + ' と すると', '接点 (a, ' + pstr(D.p, 'a') + ') での 接線が 点 (' + D.s + ', ' + D.t + ') を 通る', pstr(Pl([1, -2 * D.s, D.al[0] * D.al[1]]), 'a') + ' = 0 より a = ' + D.al[0] + '、' + D.al[1]],
       mistakes: U.mistakes(ans, [{ answers: [N(-D.al[0]), N(-D.al[1])], tag: 'from-sign', msg: '接線の 式の 符号を 確かめよう', unordered: [[0, 1]] }], [[0, 1]])
     };
   }
@@ -429,8 +429,8 @@ types['t-from'] = {
       text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = ' + pstr(D.p) + ' に 引いた 2本の 接線の 方程式を 求めよ。(接点の x 座標の 小さい順)', fig: tanFig(D.p, D.s, [], [D.s, D.t]),
       form: 'y = ' + F1.form + '\ny = ' + F2.form, answers: ans, keys: ['+'],
       verify: function (vals, raws) { return okBoth(vals, raws); }, accept: accept,
-      hint: '接点 (a, f(a)) での 接線 y - f(a) = f\'(a)(x - a) が 点を 通る 条件から a を 求める',
-      explain: ['接点の x 座標は ' + D.al[0] + '、' + D.al[1], 'y = ' + pstr(L1) + '、y = ' + pstr(L2)],
+      hint: 'f(x) = ' + pstr(D.p) + ' と すると、接点 (a, f(a)) での 接線 y - f(a) = f\'(a)(x - a) が 点を 通る 条件から a を 求める',
+      explain: ['f(x) = ' + pstr(D.p) + ' と すると', '接点の x 座標は ' + D.al[0] + '、' + D.al[1], 'y = ' + pstr(L1) + '、y = ' + pstr(L2)],
       mistakes: U.mistakes(ans, [w && { answers: w.concat(F2.answers), tag: 'tan-sign', msg: 'y - f(a) = f\'(a)(x - a) の 符号に 注意' }, swapped.length === ans.length && false])
     };
   }
@@ -529,7 +529,7 @@ types['z-max'] = {
       text: '関数 y = ' + pstr(f) + ' (' + A + ' ≦ x ≦ ' + B + ')の 最大値と 最小値を 求めよ。', form: '最大値 □、最小値 □', answers: ans, keys: [],
       verify: function (x) { const n = (B - A) * 840; let hi = -Infinity, lo = Infinity; for (let i = 0; i <= n; i++) { const y = fn(A + i / 840); hi = Math.max(hi, y); lo = Math.min(lo, y); } return close(hi, x[0]) && close(lo, x[1]); },   /* 1/840 きざみ(整数の 点を 必ず 通る) */
       hint: '極値と 区間の 両はしの 値を くらべる',
-      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', xs.map(function (x) { return 'f(' + x + ') = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
+      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', xs.map(function (x) { return 'x = ' + x + ' のとき y = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
       mistakes: U.mistakes(ans, [{ answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: '区間の 両はしの 値も くらべよう' }])
     };
   }
@@ -893,8 +893,8 @@ types['hx-slope'] = {
     return {
       text: '[発展] 放物線 y = ' + pstr(p) + ' の 接線で、傾きが ' + m + ' の ものを 求めよ。', form: 'y = ' + F.form, answers: F.answers, keys: ['+'],
       verify: function (vals, raws) { const co = pread(F.lay, vals, raws); return sameFn(co, target) && close(nder(function (x) { return pev(p, x); }, t), co[1] || 0); }, accept: polyAccept(F.lay, target),
-      hint: "接点の x 座標を a と すると f'(a) = " + m,
-      explain: ["f'(a) = 2a + " + pm(Q(b)) + ' = ' + m + ' より a = ' + t + '、接点 (' + t + ', ' + pev(p, t) + ')', 'y = ' + pstr(L)],
+      hint: 'f(x) = ' + pstr(p) + " と すると、接点の x 座標を a として f'(a) = " + m,
+      explain: ['f(x) = ' + pstr(p) + ' と すると', "f'(a) = 2a + " + pm(Q(b)) + ' = ' + m + ' より a = ' + t + '、接点 (' + t + ', ' + pev(p, t) + ')', 'y = ' + pstr(L)],
       mistakes: U.mistakes(F.answers, [pans(F.lay, [Q(pev(p, t)), Q(m)]) && { answers: pans(F.lay, [Q(pev(p, t)), Q(m)]), tag: 'tan-sign', msg: 'y - f(a) = m(x - a) に 代入しよう' }])
     };
   }

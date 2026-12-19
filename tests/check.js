@@ -788,6 +788,22 @@ ids.forEach(function (cid) {
       ok(C.cards.tower.figs.length === 2 && JSON.stringify(rowOf(ys[0])) === JSON.stringify(['x', '…', '−1', '…', '1', '…']) && JSON.stringify(rowOf(ys[1])) === JSON.stringify(["f'(x)", '+', '0', '−', '0', '+']) &&
         has(tb, ['f(x)', '↗', '↘', '極大', '2', '極小', '−2']), '数学II ③ の 増減表: x・f\'(x)・f(x) の 3行(関数が f(x) = … なので f\'(x)・f(x))');
       ok(C.cards.tower.lines.some(l => l.indexOf('増減表の 見出し') >= 0 && l.indexOf("f'(x)") >= 0 && l.indexOf("y'") >= 0), '数学II ③ の カード: 増減表の 見出しの 決まり(f(x) = … なら f\'(x)・f(x)、y = … なら y\'・y)の 行');
+      /* 書き方の 決まり(授業プリント。2026-12-19 先生):問題が「y = …」で、ヒント・解説に f'(a)・f(a) などを 使う 型は、
+         ヒントと 解説の 最初に「f(x) = (問題の式) と すると」(教科書の 例題2・3)。増減表(表・解説の 表)の 見出しは y'・y。
+         まちがえたときの ひとことと 積分の 公式の f(x)(s-area)は 対象外(先生の指示) */
+      Object.keys(C.types).forEach(id => {
+        let bad = '';
+        for (let s = 1; s <= 40 && !bad; s++) {
+          const q = M.buildQuestion(C, id, U.makeRng(s)), T = String(q.text || '') + ' ' + String(q.expr || '');
+          if (/f\(x\) = /.test(T) || !/(^|[^a-zA-Z'])y = /.test(T)) continue;
+          const ex = q.explain || [], m = /y = (.+?)(?: 上の| の| に|\s*\()/.exec(T), def = m && 'f(x) = ' + m[1].trim() + ' と すると';
+          if (/f'\(|f\((?!x\))/.test(String(q.hint || '') + ex.join(' '))) {
+            if (!def || String(q.hint || '').indexOf(def) !== 0 || ex[0] !== def) bad = '種 ' + s + ': ヒント「' + q.hint + '」/ 解説「' + ex[0] + '」';
+          }
+          [q.table, q.exTable].forEach(tb => { if (tb && /f'?\(x\)/.test(JSON.stringify(tb))) bad = bad || '種 ' + s + ': 増減表の 見出しが f(x)(問題は y = …)'; });
+        }
+        ok(!bad, '数学II ' + id + ': 問題が y = … なら ヒント・解説の 最初に「f(x) = … と すると」、増減表は y\'・y(' + bad + ')');
+      });
     }
     // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
     const inExtra = {}, inMain = {};
