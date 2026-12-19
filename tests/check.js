@@ -13,6 +13,8 @@ const M = require('../engine.js');
 const dir = path.join(__dirname, '..', 'courses');
 fs.readdirSync(dir).filter(f => f.endsWith('.js')).forEach(f => require(path.join(dir, f)));
 const U = M.util, D = M.dungeon, R = M.rules;
+/* KaTeX(公式カードの 数式だけに 使う。katex/ フォルダ。ブラウザと 同じ ファイルを Node でも 読む) */
+const KX = (function () { try { return require('../katex/katex.min.js'); } catch (e) { return null; } })();
 
 /* 「止まらないこと」の確認は 別プロセスで 最初に行う(終わらないループがあっても、時間切れで 打ち切って 場所を報告できる) */
 const { spawnSync } = require('child_process');
@@ -510,6 +512,7 @@ const STRAIGHT = (function () {
 /* ---------- 2〜4. コースごと ---------- */
 const ids = Object.keys(M.courses);
 ok(ids.length > 0, 'コースが 1つ以上ある');
+let cardTex = 0;                     // 公式カードの KaTeX の 数式の 数(全コースの 合計)
 ids.forEach(function (cid) {
   const C = M.courses[cid];
   console.log('\n══════ コース: ' + cid + '(' + C.title + ') ══════');
@@ -695,7 +698,21 @@ ids.forEach(function (cid) {
       ok(typeof c.name === 'string' && c.name.length > 0, 'カード ' + id + ': name がある');
       ok(Array.isArray(c.lines) && c.lines.length >= 1 && c.lines.length <= 6, 'カード ' + id + ': 公式(lines)は 1〜6行');
       ok(c.ex === undefined || (Array.isArray(c.ex) && c.ex.length <= 4), 'カード ' + id + ': 例(ex)は 4行まで');
-      (c.lines || []).concat(c.ex || []).forEach((l, k) => { renderOk('カード ' + id + ' ' + (k + 1) + '行目', l); ok(!/□/.test(l), 'カード ' + id + ': □ を 書かない'); });
+      // 文面は KaTeX の 書き方: $…$ の 中が 数式(KaTeX で 表示できる。日本語は \text{…} の 中だけ)、外は 文字(数式の 記号を 残さない)
+      (c.lines || []).concat(c.ex || []).forEach((l, k) => {
+        const tag = 'カード ' + id + ' ' + (k + 1) + '行目';
+        if (!ok(typeof l === 'string' && l.length > 0, tag + ': 文字列が ある')) return;
+        ok(!/□/.test(l), tag + ': □ を 書かない');
+        const parts = l.split('$');
+        if (!ok(parts.length % 2 === 1, tag + ': $ が 2つずつ 対に なっている「' + l + '」')) return;
+        parts.forEach((s, i) => {
+          if (i % 2) {
+            ok(s.trim().length > 0, tag + ': 空の $$ が ある');
+            if (KX) { try { KX.renderToString(s, { throwOnError: true, strict: 'error' }); cardTex++; } catch (e) { ok(false, tag + ': KaTeX で 表示できない「' + s + '」(' + e.message + ')'); } }
+          } else ok(!/[\\^_{}]/.test(s) && !/undefined|NaN/.test(s), tag + ': $ の 外に 数式の 記号(\\ ^ _ { })が 残っている「' + s + '」');
+        });
+        if (KX) { const h = M.cardLineHTML(l, KX); ok(h.indexOf('katex-error') < 0 && (parts.length === 1 || h.indexOf('class="katex"') >= 0), tag + ': エンジンの 表示(cardLineHTML)で 数式が 出る'); }
+      });
     });
     // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
     const inExtra = {}, inMain = {};
@@ -705,7 +722,7 @@ ids.forEach(function (cid) {
     const miss = Object.keys(inMain).filter(t => !cm[t]);
     ok(miss.length === 0, '発展以外の 全部の型に 公式カードが ある(ない型: ' + miss.join(',') + ')');
     Object.keys(cm).forEach(t => ok(!!C.types[t] && cm[t].every(id => !!C.cards[id]), '型 ' + t + ' の カードが ある'));
-    console.log('  カード ' + cids.length + ' 枚 / カードの ある型 ' + Object.keys(cm).length + ' / 発展だけの型 ' + Object.keys(inExtra).filter(t => !inMain[t]).length);
+    console.log('  カード ' + cids.length + ' 枚 / カードの ある型 ' + Object.keys(cm).length + ' / 発展だけの型 ' + Object.keys(inExtra).filter(t => !inMain[t]).length + ' / KaTeX の 数式 ' + cardTex + ' 個(ここまでの 合計)');
   }
 
   section('ダンジョン生成(1200 回 × 3 階)');
@@ -1448,6 +1465,33 @@ const P = require('../pet.js');
     ok(ri.concat(rp).every(c => !!M.courses[c.id] && (!c.from || /^\d{4}-\d{2}-\d{2}$/.test(c.from)) && (!c.to || /^\d{4}-\d{2}-\d{2}$/.test(c.to))), 'コース一覧の コースは courses/ に あり、日付の 書き方が 正しい');
     ok(M.courseToday('?date=2027-01-08', new Date(2026, 11, 13)) === '2027-01-08' && M.courseToday('', new Date(2026, 11, 3)) === '2026-12-03' && M.courseToday('?date=abc', new Date(2027, 0, 8)) === '2027-01-08', '今日の 日付(確認用の ?date= も)');
   })();
+})();
+
+/* KaTeX(公式カードの 数式だけに 使う。作業ルールの 例外:katex/ フォルダと 公式カードだけ) */
+section('KaTeX(公式カードの 数式)');
+(function () {
+  const root = path.join(__dirname, '..'), kd = path.join(root, 'katex');
+  ok(!!KX && typeof KX.renderToString === 'function', 'katex/katex.min.js が 読める');
+  ok(!!KX && KX.version === '0.16.11', 'KaTeX の 版は 0.16.11(先生の ほかの 教材と 同じ。今は ' + (KX && KX.version) + ')');
+  ['katex.min.js', 'katex.min.css', 'LICENSE'].forEach(f => ok(fs.existsSync(path.join(kd, f)), 'katex/' + f + ' が ある'));
+  const css = fs.existsSync(path.join(kd, 'katex.min.css')) ? fs.readFileSync(path.join(kd, 'katex.min.css'), 'utf8') : '';
+  const fonts = (css.match(/url\(fonts\/[^)]+\.woff2\)/g) || []).map(u => u.slice(4, -1));
+  ok(fonts.length >= 20, 'CSS が 文字の形(woff2)を 読む(' + fonts.length + ' 個)');
+  fonts.forEach(f => ok(fs.existsSync(path.join(kd, f)), 'katex/' + f + ' が ある'));
+  ['index.html', 'pet.html'].forEach(function (g) {
+    const src = fs.readFileSync(path.join(root, g), 'utf8'), head = src.split('</head>')[0];
+    ok(head.indexOf('<link rel="stylesheet" href="katex/katex.min.css">') >= 0, g + ': head で katex/katex.min.css を 読む');
+    ok(head.indexOf('<script defer src="katex/katex.min.js"></script>') >= 0, g + ': head で katex/katex.min.js を defer で 読む');
+    ok(!/https?:\/\/[^"']*katex/i.test(src), g + ': KaTeX を CDN から 読まない');
+  });
+  ok(cardTex > 0, '公式カードの 数式を KaTeX で 確かめた(' + cardTex + ' 個)');
+  // カードの 1行の 表示(エンジン): $ の 外は エスケープ、数式は KaTeX、$ が 奇数なら 文字のまま、KaTeX が なければ 文字のまま
+  if (KX) {
+    const h = M.cardLineHTML('a < b の とき $x^2$', KX);
+    ok(h.indexOf('a &lt; b の とき ') === 0 && h.indexOf('class="katex"') > 0, 'カードの 行: 文字は エスケープ、$…$ は KaTeX');
+    ok(M.cardLineHTML('$x^2', KX) === '$x^2' && M.cardLineHTML('<b>$x$</b>', null) === '&lt;b&gt;$x$&lt;/b&gt;', 'カードの 行: $ が 対に ならない・KaTeX が ない ときは 文字のまま');
+    ok(M.cardLineHTML('$\\frac{1}{$', KX).indexOf('katex-error') > 0, 'カードの 行: 書き方の まちがいでも 止まらない(赤い 文字で 出る)');
+  }
 })();
 
 /* 入力画面の 置き場所(画面の大きさごと)。Chrome / Edge を 画面なしで 動かす 別の検査(tests/layout.js)。

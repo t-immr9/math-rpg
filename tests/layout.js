@@ -5,6 +5,7 @@
  * パソコンの Chrome(または Edge)を 画面なしで 動かし、index.html / pet.html の &debug=fit を 開く。
  * 図のある問題・選ぶ・並べ替え・不等式・図をかく・表の 全部の型について、答えの部分と キーが
  * スクロールしなくても 画面の中に あるかを 調べる(判定は engine.js の M.layoutCheck)。
+ * 公式カード(KaTeX)も 組み合わせごとに 開いて、数式が 出るか・横や となりの行に はみ出さないかを 調べる(M.cardCheck)。
  * 外部ライブラリは 使わない(Chrome の DevTools プロトコルを Node の WebSocket で 直接 使う)。
  * Chrome が 見つからないときは「とばす」と 表示して 終わる(失敗には しない)。
  * 場所を 指定するときは 環境変数 MATHRPG_CHROME に 実行ファイルの パスを 書く。
@@ -70,13 +71,13 @@ async function main() {
           if (F.w !== size[0] || F.h !== size[1]) { fails++; console.log('  ✗ ' + label + ': 画面の大きさが ちがう(' + F.w + '×' + F.h + ')'); continue; }
           const ng = F.res.filter(function (r) { return r.bad.length; });
           checks += F.res.length;
-          const sc = F.res.filter(function (r) { return r.m && r.m.scroll; }).length;
+          const sc = F.res.filter(function (r) { return r.m && r.m.scroll; }).length, nc = F.res.filter(function (r) { return r.input === 'card'; }).length;
           if (ng.length) {
             fails += ng.length;
             console.log('  ✗ ' + label + ': ' + ng.length + ' / ' + F.res.length + ' 問で 問題あり');
             ng.slice(0, 12).forEach(function (r) { console.log('      ' + r.type + '#' + r.seed + ' ' + r.input + ': ' + r.bad.join(' / ')); });
             if (ng.length > 12) console.log('      …ほか ' + (ng.length - 12) + ' 問');
-          } else console.log('  ✓ ' + label + ': ' + F.res.length + ' 問(問題文を スクロールする問題 ' + sc + ')');
+          } else console.log('  ✓ ' + label + ': ' + (F.res.length - nc) + ' 問(問題文を スクロールする問題 ' + sc + ')' + (nc ? ' + 公式カード ' + nc + ' 組' : ''));
         }
       }
     }

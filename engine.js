@@ -1191,6 +1191,40 @@ function trainFoes(course, did) {
 }
 /* 問題の 数字の しるし(まちがえたあと 同じ型で もう一度 出すとき、まったく同じ問題を さけるため。RPG と ペットが 使う) */
 function qSig(q) { return JSON.stringify([q.text, q.expr || '', q.form || '', q.answers || null, q.sol || null, q.plot || null, q.table || null, q.order || null, (q.choice || []).map(function (c) { return c.text || ''; }).sort()]); }
+/* 公式カードの 文面は KaTeX で 表示する(カードだけ。問題文・解説・入力画面・巻物は mathHTML のまま)。
+   1行の 書き方: $…$ の 中が 数式(KaTeX の 書き方)、外は 文字のまま。$ の 数が 奇数の行は 全部 文字のまま 出す(テストで 見つける) */
+function katexLib() { const K = root.katex; return K && typeof K.renderToString === 'function' ? K : null; }
+function cardLineHTML(l, K) {
+  const p = String(l).split('$');
+  if (p.length % 2 === 0 || !K) return escH(l);
+  return p.map(function (s, i) {
+    if (!(i % 2)) return escH(s);
+    try { return K.renderToString(s, { throwOnError: false }); } catch (e) { return escH(s); }
+  }).join('');
+}
+/* 開いている 公式カードの 検査(&debug=fit・tests/layout.js・&debug=auto)。bad が 空なら 合格。
+   数式が KaTeX で 出ているか、書き方の まちがい(.katex-error)が ないか、行・数式が 横に はみ出さないか、数式が 行の 上下に はみ出して となりの行に かからないか */
+M.cardCheck = function (doc) {
+  doc = doc || document;
+  const win = doc.defaultView, card = doc.getElementById('card'), bad = [], E = 1;
+  if (!card || card.className !== 'on') return { bad: ['カードが 開いていない'], m: {} };
+  const err = card.querySelector('.katex-error');
+  if (err) bad.push('数式の 書き方の まちがい(' + err.textContent.slice(0, 40) + ')');
+  if (!card.querySelector('.katex')) bad.push('数式が KaTeX で 表示されていない(' + card.textContent.slice(0, 30) + ')');
+  if (card.scrollWidth > card.clientWidth + E) bad.push('カードが 横に はみ出す(' + card.scrollWidth + 'px / ' + card.clientWidth + 'px)');
+  Array.from(card.querySelectorAll('.sl')).forEach(function (sl) {
+    const r = sl.getBoundingClientRect(), head = sl.textContent.replace(/\s+/g, ' ').slice(0, 16);
+    if (sl.scrollWidth > sl.clientWidth + E) bad.push('行が 横に はみ出す: ' + head);
+    Array.from(sl.querySelectorAll('.katex-html .base')).forEach(function (b) {
+      const q = b.getBoundingClientRect();
+      if (q.left < r.left - E || q.right > r.right + E) bad.push('数式が 横に はみ出す: ' + head);
+      else if (q.top < r.top - E || q.bottom > r.bottom + E) bad.push('数式が 行の 上下に はみ出す: ' + head);
+    });
+  });
+  if (doc.documentElement.scrollWidth > win.innerWidth + E) bad.push('横に はみ出す');
+  return { bad: bad.filter(function (b, i) { return bad.indexOf(b) === i; }), m: { card: Math.round(card.scrollHeight) } };
+};
+M.cardLineHTML = cardLineHTML; M.katexLib = katexLib;
 /* 公式カード(コースの cards: { ダンジョンID: { name, lines: [公式], ex: [短い例] } })。もどり値は { 型ID: [カードID, …] }。
    型 → カードは 自動で決める: ① その型を出す ダンジョン(階の敵・ボス)の カード ② 草原の型は pet.basic の 単元
    ③ まだ ないとき(魔王の城だけの型など)は、同じ敵の ほかの型の カード。コースの cardOf: { 型ID: 'カードID' か [ … ] } で 上書きできる */
@@ -2522,17 +2556,54 @@ M.start = function (courseId, mount, host) {
       modal = { A: go, B: go, explain: true };
     });
   }
-  /* 公式カード(コースの cards)。入力画面の「📖公式」キーと、解説の ボタンから 開く。タップで とじる(ターンは 進まない) */
+  /* 公式カード(コースの cards)。入力画面の「📖公式」キーと、解説の ボタンから 開く。タップで とじる(ターンは 進まない)。
+     文面の $…$ は KaTeX で 表示する(katex/ フォルダ。index.html・pet.html が defer で 読みこむ)。カードの ほかは 今までどおり mathHTML。
+     KaTeX が まだ 読みこまれていないときは「読みこみ中」を 出して 0.2秒ごとに 待ち、読みこまれたら かき直す(10秒で あきらめる) */
   const cardEl = $('card');
-  function cardHTML(ids) {
+  let cardIds = null, cardPoll = 0;
+  function cardHTML(ids, fail) {
+    const K = katexLib();
+    if (!K) return '<div class="cin"><div class="cd"><h3>📖 公式カード</h3><div class="scroll"><div class="sl">' +
+      (fail ? '公式カードを 読みこめませんでした。ページを 読みなおしてね' : '読みこみ中…') + '</div></div></div><div class="zt">タップで とじる</div></div>';
+    const line = function (l) { return '<div class="sl">' + cardLineHTML(l, K) + '</div>'; };
     return '<div class="cin">' + ids.map(function (id) {
       const c = course.cards[id];
-      return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3><div class="scroll">' + c.lines.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div>' +
-        (c.ex && c.ex.length ? '<div class="cx"><b>例</b>' + c.ex.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div>' : '') + '</div>';
+      return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3><div class="scroll">' + c.lines.map(line).join('') + '</div>' +
+        (c.ex && c.ex.length ? '<div class="cx"><b>例</b>' + c.ex.map(line).join('') + '</div>' : '') + '</div>';
     }).join('') + '<div class="zt">タップで とじる</div></div>';
   }
-  function openCard(t) { const ids = CARDS[t]; if (!ids) return false; cardEl.innerHTML = cardHTML(ids); cardEl.className = 'on'; cardEl.scrollTop = 0; sfx('cursor'); return true; }
-  function closeCard() { cardEl.className = ''; cardEl.innerHTML = ''; }
+  function openCard(t) {
+    const ids = CARDS[t]; if (!ids) return false;
+    clearInterval(cardPoll); cardIds = ids;
+    cardEl.innerHTML = cardHTML(ids); cardEl.className = 'on'; cardEl.scrollTop = 0; sfx('cursor');
+    if (!katexLib()) {
+      let n = 0;
+      cardPoll = setInterval(function () {
+        if (cardEl.className !== 'on' || cardIds !== ids) { clearInterval(cardPoll); return; }
+        const ready = !!katexLib();
+        if (ready || ++n >= 50) { clearInterval(cardPoll); cardEl.innerHTML = cardHTML(ids, !ready); }
+      }, 200);
+    }
+    return true;
+  }
+  function closeCard() { clearInterval(cardPoll); cardIds = null; cardEl.className = ''; cardEl.innerHTML = ''; }
+  /* 公式カードの 表示の検査(&debug=fit と tests/layout.js。RPG と 育成ゲームで 共通):型の一覧が 使う カードの 組み合わせを 1つずつ 開いて 測る */
+  async function checkCards(types) {
+    const out = [], seen = {};
+    if (!course.cards) return out;
+    for (let i = 0; i < 100 && !katexLib(); i++) await wait(100);
+    for (const t of types) {
+      const ids = CARDS[t]; if (!ids || seen[ids.join('+')]) continue;
+      seen[ids.join('+')] = 1;
+      openCard(t); cardEl.getBoundingClientRect();
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      await wait(0);
+      const r = M.cardCheck(document);
+      out.push({ type: '📖' + ids.join('+'), seed: 0, input: 'card', bad: r.bad, m: r.m });
+      closeCard();
+    }
+    return out;
+  }
   cardEl.addEventListener('click', function (e) { e.stopPropagation(); closeCard(); });
   async function cutin(name, line, sprite) {
     const el = $('cutin');
@@ -2940,10 +3011,11 @@ M.start = function (courseId, mount, host) {
           }
         }
       }
+      res.push.apply(res, await checkCards(ids));             // 公式カード(KaTeX)も 同じ画面の大きさで 測る
       const ng = res.filter(function (r) { return r.bad.length; });
       window.__fit = { done: true, w: innerWidth, h: innerHeight, res: res };
       ov('<div style="font-size:11px;line-height:1.5;font-weight:normal;word-break:break-all">画面 ' + innerWidth + '×' + innerHeight + ' / 調べた問題 ' + res.length + ' / 問題あり ' + ng.length + '<br>' +
-        res.map(function (r) { return escH(r.type + '#' + r.seed + ' ' + r.input + ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px 図' + r.m.fig + 'px' + (r.m.scroll ? ' (問題文スクロール)' : '') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
+        res.map(function (r) { return escH(r.type + '#' + r.seed + ' ' + r.input + (r.input === 'card' ? ' カードの高さ' + r.m.card + 'px' : ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px 図' + r.m.fig + 'px') + (r.m.scroll ? ' (問題文スクロール)' : '') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
     } else if (a[0] === 'dun') {
       S.dun = { id: a[1], floor: parseInt(a[2] || '0', 10), seed: 12345, opened: {}, ret: course.start, x: 0, y: 0 };
       S.dun.met = { [S.dun.floor]: parseInt(params.get('met') || '0', 10) };          // &met= で この階で もう 出会った 敵の数
@@ -3076,15 +3148,17 @@ M.start = function (courseId, mount, host) {
         /* 公式カード: 入力画面の 📖 キー → 開く → タップで とじる。解説の ボタンからも 開く */
         const cardType = Object.keys(course.types).filter(function (t) { return CARDS[t]; })[0];
         if (cardType) {
+          for (let i = 0; i < 100 && !katexLib(); i++) await wait(100);
           const pr = askAnswer(buildQuestion(course, cardType, makeRng(4)), { hints: 1 });
           const hasKey = !!keysEl.querySelector('[data-k="card"]'); modal.key({ key: 'c' });
-          const opened = cardEl.className === 'on' && cardEl.querySelectorAll('.cd').length > 0; cardEl.click();
+          const opened = cardEl.className === 'on' && cardEl.querySelectorAll('.cd').length > 0;
+          const tex = !!cardEl.querySelector('.katex') && !cardEl.querySelector('.katex-error'); cardEl.click();
           const closed = cardEl.className === '', still = !!modal && !!msgEl.querySelector('.qans');
           modal.key({ key: 'Escape' }); await pr;
           const qc = buildQuestion(course, cardType, makeRng(6)), pc = showExplain(qc, { mistake: qc.mistakes[0] });
           const btn = msgEl.querySelector('.cardbtn'); if (btn) btn.click();
           const opened2 = cardEl.className === 'on'; modal.A(); const kept = !!modal; cardEl.click(); await pc;
-          log.push('公式カード(' + cardType + ' → ' + CARDS[cardType].join(',') + '): 📖キー=' + hasKey + ' 開く=' + opened + ' タップで とじる=' + closed + ' 入力画面は そのまま=' + still +
+          log.push('公式カード(' + cardType + ' → ' + CARDS[cardType].join(',') + '): 📖キー=' + hasKey + ' 開く=' + opened + ' KaTeX=' + tex + ' タップで とじる=' + closed + ' 入力画面は そのまま=' + still +
             ' / 解説の ボタンで 開く=' + opened2 + ' カードの 上の タップで 解説は 閉じない=' + kept);
           const noCard = Object.keys(course.types).filter(function (t) { return !CARDS[t]; });
           log.push('公式カードの ない型 ' + noCard.length + ' 個' + (noCard.length ? '(' + noCard.join(',') + ')' : ''));
@@ -3120,6 +3194,7 @@ M.start = function (courseId, mount, host) {
   if (host) {
     return {
       ask: askAnswer, explain: showExplain, clear: function () { modal = null; showMsg(''); zoomClose(); closeCard(); }, card: openCard, cardOpen: function () { return cardEl.className === 'on'; },
+      cardIds: function (t) { return CARDS[t] ? CARDS[t].slice() : null; }, checkCards: checkCards,
       sfx: sfx, setSound: setSound, soundOn: function () { return soundOn; },
       tone: function (freq, delay, dur, type, vol) { if (!soundOn) return; ensureAudio(); if (AC) tone(freq, AC.currentTime + 0.01 + delay, dur, type || 'sine', vol || 0.05); },
       dev: function () { return modal && modal.dev; }, key: function (k) { if (modal && modal.key) modal.key({ key: k }); }, tap: function () { if (modal && modal.A) modal.A(); }

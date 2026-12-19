@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>すうがくRPG</title>
+<!-- KaTeX(公式カードの 数式だけに 使う。katex/ フォルダ。defer なので ゲームの 起動を 待たせない) -->
+<link rel="stylesheet" href="katex/katex.min.css">
+<script defer src="katex/katex.min.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fcfcfc;overscroll-behavior:none;touch-action:manipulation;user-select:none;-webkit-user-select:none}
@@ -166,6 +169,12 @@ sup:has(.mf){vertical-align:.9em}
 #card .cd{margin-bottom:12px}#card h3{font-size:17px;color:#f8d820;margin:4px 0;text-align:center}
 #card .cx{border:2px dashed #3cbcfc;border-radius:8px;padding:4px 12px;margin-top:8px}#card .cx b{font-size:13px;color:#3cbcfc}#card .cx .sl{font-size:16px;line-height:2.1}
 #card .zt{text-align:center;font-size:13px;color:#bcbcbc;line-height:2.4}
+/* 公式カードの 数式(KaTeX)。分数が となりの行に かからないよう 行の高さを 数式に 合わせる。道具屋の 巻物(.scroll .sl)は 変えない。
+   右の 2px は、KaTeX が 添字(x₀ など)の 右に 置く 見えない すきま(2px)の 場所(行の 右はしで 横に はみ出さないように) */
+#card .katex{font-size:1.08em}
+#card .katex .text{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Meiryo",sans-serif;font-weight:bold}
+#card .scroll .sl,#card .cx .sl{line-height:1.5;padding:5px 2px 5px 0}
+#card .sl .katex .base{margin:.2em 0}
 /* ダンジョンの 階の 敵の のこり(マップの 右下) */
 #foes{display:none;position:absolute;right:4px;bottom:4px;font-size:12px;line-height:1.5;padding:0 6px;background:rgba(0,0,0,.75);border:1px solid #bcbcbc;border-radius:4px;pointer-events:none}
 #foes.on{display:block}
