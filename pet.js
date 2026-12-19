@@ -974,7 +974,18 @@ P.start = function (courseId, app) {
     '<div id="pnav"><button data-n="feed"><i>🍚</i>ごはん</button><button data-n="shop"><i>🛍</i>おみせ</button><button data-n="zukan"><i>📖</i>ずかん</button><button data-n="room"><i>🏠</i>へや</button><button data-n="menu"><i>☰</i>メニュー</button></div>' +
     '<div id="psheet"></div><div id="pquiz"><div id="pqhead"><div id="pqpet"></div><div id="pqside"><div id="pqprog"></div><div id="pqsay"></div></div></div><div id="quiz"></div></div><div id="pfx"></div><div id="ptoast"></div>';
   const api = M.start(courseId, $('quiz'), true);
-  let S = null, editSel = null, editing = false, quizOn = false, auto = null;
+  let S = null, editSel = null, editing = false, quizOn = false, auto = null, okShown = 0;
+  /* 正解の 札「せいかい!」(2026-12-19 先生の承認ずみ)。見えている 画面の 真ん中に 出す(position:fixed。画面が 下に ずれていても 見える)。
+     約1.1秒 見えて 消え、OK_MS で 次の問題へ。ふきだしの「もぐもぐ」は そのまま。keep: 消さない(&debug=seikai)*/
+  const OK_MS = 1300;
+  function okBadge(combo, coins, keep) {
+    const old = $('pok'); if (old) old.remove();
+    const o = document.createElement('div'); o.id = 'pok'; if (keep) o.className = 'keep';
+    o.innerHTML = '<i></i><b>せいかい!</b><small>' + (combo >= 3 ? combo + '問 れんぞく! ' : '') + 'コイン +' + coins + '</small>';
+    app.appendChild(o); okShown++;
+    if (!keep) setTimeout(function () { o.remove(); }, OK_MS);
+    return o;
+  }
   const posX = [], napUntil = [], now = function () { return new Date(); }, seed = function () { return Math.floor(Math.random() * 4294967296); };
 
   /* ---------- 音 ---------- */
@@ -1211,7 +1222,8 @@ P.start = function (courseId, app) {
           retry = null; idx++; snd('ok'); snd('eat');
           qhead(mode, 'eat', (S.combo >= 3 ? S.combo + '問 れんぞく 正解! ' : '正解! ') + (ev.grew ? 'もぐもぐ……おいしい! ' : '') + 'コイン +' + ev.coins);
           $('pqpet').classList.remove('munch'); void $('pqpet').offsetWidth; $('pqpet').classList.add('munch'); api.clear();
-          await wait(auto ? 5 : 1100);
+          const ob = okBadge(S.combo, ev.coins);
+          await wait(auto ? 5 : OK_MS); ob.remove();
           await showEvents(ev);
           if (ev.mealDone) {
             snd('stamp'); await popup(mealDoneHTML());
@@ -1228,6 +1240,7 @@ P.start = function (courseId, app) {
         }
       }
     } catch (e) { console.error(e); }
+    if ($('pok')) $('pok').remove();
     api.clear(); quizOn = false; app.classList.remove('quiz'); render();
     if (S.today.done && mode === 'meal') say('ごちそうさま! ' + pet().name + 'は とっても げんき!', 4500);
   }
@@ -1398,7 +1411,7 @@ P.start = function (courseId, app) {
     if (justMoved) say(pet().name + 'も いっしょに 来たよ! 新しい 単元の 問題で 育てよう', 6000);
     try { await kyukaCheck(); } catch (e) { /* ごほうびの 知らせで 止まらない */ }
   }
-  /* 開発用: ?debug=room | gallery | items | quiz:型ID:種 | feed | shop | zukan | menu | photo | cal | rec | create | evo | auto(セーブはしない)
+  /* 開発用: ?debug=room | gallery | items | quiz:型ID:種 | seikai(正解の 札。&combo=3)| feed | shop | zukan | menu | photo | cal | rec | create | evo | auto(セーブはしない)
      &kind=animal &st=1〜5 &br=0〜3 &look=1,2,3,4 &all=1(品物を 全部 持つ)&done=1(今日のごはん ずみ)*/
   async function debugMain() {
     const a = debug.split(':'), kd = params.get('kind') || 'mystic', stg = parseInt(params.get('st') || '3', 10);
@@ -1447,10 +1460,26 @@ P.start = function (courseId, app) {
         api.key('Escape'); await pr;
       }
       res.push.apply(res, await api.checkCards(ids));          // 公式カード(KaTeX)も 測る(engine.js の checkCards)
-      window.__fit = { done: true, w: innerWidth, h: innerHeight, res: res };
+      /* 正解の 札: 見えている 画面の 真ん中に 収まるか。ページが 画面より 長く、下まで ずれたときも 調べる */
+      api.clear();
+      for (const tall of [false, true]) {
+        if (tall) { app.style.height = (innerHeight + 150) + 'px'; scrollTo(0, 99999); }
+        const o = okBadge(12, 2, true); await wait(0);
+        const r = o.getBoundingClientRect(), bad = [];
+        if (tall && !(document.scrollingElement.scrollTop > 0)) bad.push('ページが ずれない(検査の 準備が できない)');
+        if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) bad.push('札が 画面から はみ出す');
+        if (Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) > 4 || Math.abs((r.left + r.right) / 2 - innerWidth / 2) > 4) bad.push('札が 画面の 真ん中に ない');
+        if (o.querySelector('b').getBoundingClientRect().height > 50 || o.querySelector('small').getBoundingClientRect().height > 30) bad.push('札の 文字が 2行に なる');
+        res.push({ type: 'せいかいの札' + (tall ? '(画面が ずれた)' : ''), seed: 0, input: 'ok', bad: bad, m: {} });
+        o.remove(); if (tall) { app.style.height = ''; scrollTo(0, 0); }
+      }
+      window.__fit ={ done: true, w: innerWidth, h: innerHeight, res: res };
       const ng = res.filter(function (r) { return r.bad.length; });
       sheet('入力画面の 置き場所', '<div style="font-size:11px;line-height:1.5;word-break:break-all">画面 ' + innerWidth + '×' + innerHeight + ' / 調べた問題 ' + res.length + ' / 問題あり ' + ng.length + '<br>' +
-        res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + (r.input === 'card' ? ' カードの高さ' + r.m.card + 'px' : ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
+        res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + (r.input === 'ok' ? '' : r.input === 'card' ? ' カードの高さ' + r.m.card + 'px' : ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
+    } else if (a[0] === 'seikai') {                                                  // 正解の 札(消さない)。&combo=3 で れんぞく
+      quizOn = true; app.classList.add('quiz'); S.today.fed = 3; S.combo = parseInt(params.get('combo') || '1', 10) || 1;
+      qhead('meal', 'eat', (S.combo >= 3 ? S.combo + '問 れんぞく 正解! ' : '正解! ') + 'もぐもぐ……おいしい! コイン +2'); okBadge(S.combo, 2, true);
     } else if (a[0] === 'howto') howtoSheet();
     else if (a[0] === 'greet') greet(r0);                                            // &rest=1 / &ok=1 と いっしょに(ふきだし)
     else if (a[0] === 'tip') {                                                       // はじめての案内(印は 見ない)。tip:welcome|news|meal|snack|evo|okawari、tip:rest は ふきだし
@@ -1490,6 +1519,7 @@ P.start = function (courseId, app) {
       S = newState(course.id); adopt(S, 'mystic', [1, 2, 3, 4], 'てすと', now()); touch(S, now()); render();
       log.push('単元: ' + units.map(function (u) { return u.id + '(基本' + u.basic.length + '/標準' + u.standard.length + '/応用' + u.advanced.length + ')'; }).join(' ') + ' 発展 ' + legendPool(course).length);
       auto.max = 99; budget = 0; wrongNext = true; await runQuiz('meal');
+      log.push('せいかいの札: ' + okShown + '回(正解 ' + S.stats.correct + '問と 同じ=' + (okShown === S.stats.correct && okShown > 0) + ')');
       log.push('ごはん: 出た型 ' + seenTypes.join(' → ')); log.push('ごはん 5問 → fed=' + S.today.fed + ' done=' + S.today.done + ' 成長=' + pet().gp + ' 段階=' + stageOf(pet()) + '(' + stageName(pet()) + ') コイン=' + S.coins + ' れんぞく=' + S.days.streak + ' スタンプ=' + S.days.stamps.length + ' まちがい=' + S.stats.wrong);
       const gp0 = pet().gp, c0 = S.coins; for (const tier of ['basic', 'standard', 'advanced']) { auto.max = 3; budget = 0; await runQuiz('snack', tier); }
       log.push('おやつ 9問(基本・標準・応用)→ 成長=' + pet().gp + '(かわらない=' + (pet().gp === gp0) + ') コイン ' + c0 + ' → ' + S.coins);
