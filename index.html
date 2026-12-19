@@ -106,6 +106,10 @@ sup:has(.mf){vertical-align:.9em}
 #msg.asking{overflow:hidden;display:flex;flex-direction:column;padding-bottom:4px}
 #msg.asking .q{flex:1;min-height:0;display:flex;flex-direction:column}
 #msg.asking .qtop{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+/* 問題文の部分に 続きが あるときの「▼ 下に つづく」(高さ 0 の 目印。engine.js の moreUpd。pet.html と 同じ) */
+.qmore{display:none}
+#msg.asking .qtop.qcont .qmore{display:block;position:sticky;bottom:0;height:0;overflow:visible;pointer-events:none}
+#msg.asking .qtop.qcont .qmore span{position:absolute;left:50%;bottom:2px;transform:translateX(-50%);font-size:11px;line-height:1.6;padding:0 10px;border-radius:9px;background:rgba(0,0,0,.75);color:#fcfcfc;white-space:nowrap;font-weight:bold}
 #msg.asking .qans{flex:none;border-top:1px dashed #44446a;margin-top:2px}
 #msg.asking .qans.scroll{overflow-y:auto;overscroll-behavior:contain}
 #msg.asking .qn:empty{min-height:0}

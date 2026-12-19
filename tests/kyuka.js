@@ -134,18 +134,25 @@ async function main() {
       }
       return pops;
     };
-    let pops = await petRun('suu1-2gakki-kimatsu');
+    // 見本の記録は 更新の前から 遊んでいる人なので、はじめに「あたらしく なったよ」(1回だけ)が 出る。ごほうびの 知らせは その あと
+    // 見本の ペットは きのう ごはんが なかったので、はじめての「おかわり」の 案内も 出る(案内は どれも「💡 ひとこと」)
+    const NEWS = 'あたらしく なったよ', TIP = '💡 ひとこと', news = function (ps) { return ps.filter(function (t) { return t.indexOf(NEWS) >= 0; }).length; }, gifts = function (ps) { return ps.filter(function (t) { return t.indexOf(TIP) < 0; }); };
+    let all = await petRun('suu1-2gakki-kimatsu'), pops = gifts(all);
+    ok(news(all) === 1 && all[0].indexOf(NEWS) >= 0, 'ペット(数学I): 更新のあと はじめて 開くと「' + NEWS + '」が 1回 出る');
+    ok(all.filter(function (t) { return t.indexOf('おかわり') >= 0 && t.indexOf(TIP) >= 0 && t.indexOf(NEWS) < 0; }).length === 1 && all.indexOf(pops[0]) === all.length - 1, 'ペット(数学I): おかわりの 案内も 1回、ごほうびの 知らせは 案内の あと');
     const p0 = JSON.parse(data['mathpet:suu1-2gakki-kimatsu']), p1 = await save('mathpet:suu1-2gakki-kimatsu');
     ok(pops.length === 1 && pops[0].indexOf('冬休み課題') >= 0 && pops[0].indexOf('第1〜10回') >= 0 && pops[0].indexOf('コイン +100') >= 0, 'ペット(数学I): 「冬休み課題の ごほうび 第1〜10回を 完了! おやつ コイン +100」');
     ok(pops.length === 1 && pops[0].indexOf('限定の 品物') >= 0 && pops[0].indexOf(M.kyuka.NOTE) >= 0, 'ペット(数学I): 冬の 品物と「' + M.kyuka.NOTE + '」');
     ok(!!p1 && p1.coins === p0.coins + 100 && p1.owned.k_yukiusa === 1 && p1.owned.k_yukidaruma === 1 && p1.pets[0].acc.head === 'k_yukiusa' && p1.room.placed.some(function (x) { return x.id === 'k_yukidaruma'; }), 'ペット(数学I): コイン・ニットぼう(かぶる)・ゆきだるま(部屋に 置く)');
     ok(!!p1 && JSON.stringify([p1.pets[0].gp, p1.pets[0].name, p1.pets[0].kind, p1.days.total, p1.titles]) === JSON.stringify([p0.pets[0].gp, p0.pets[0].name, p0.pets[0].kind, p0.days.total, p0.titles]), 'ペット(数学I): 今のセーブ(なかま・成長・日数・称号)は そのまま');
-    pops = await petRun('suu2-2gakki-kimatsu');
+    all = await petRun('suu2-2gakki-kimatsu'); pops = gifts(all);
+    ok(news(all) === 1, 'ペット(数学II): 「' + NEWS + '」が 1回 出る');
     const q0 = JSON.parse(data['mathpet:suu2-2gakki-kimatsu']), q1 = await save('mathpet:suu2-2gakki-kimatsu');
     ok(pops.length === 1 && pops[0].indexOf('第1〜3回') >= 0 && pops[0].indexOf('第4') < 0 && !!q1 && q1.coins === q0.coins + 30 && !q1.owned.k_yukiusa && !q1.kyuka['2026fuyu:4'], 'ペット(数学II): 期間後(1/8)に 完了した 第4回は 対象外(3回ぶん コイン +30)');
-    pops = await petRun('suu1-2gakki-kimatsu');
+    all = await petRun('suu1-2gakki-kimatsu'); pops = gifts(all);
     const p2 = await save('mathpet:suu1-2gakki-kimatsu');
     ok(pops.length === 0 && p2.coins === p1.coins, 'ペット: 開き直しても 同じ ごほうびは もらわない');
+    ok(news(all) === 0 && !!p2.seen && p2.seen.news === 1, 'ペット: 開き直すと「' + NEWS + '」は もう 出ない(印は セーブの seen)');
 
     /* 4. 課題の記録は 1文字も 変えない */
     const after = await ev('JSON.stringify(Object.keys(localStorage).filter(k => /^kyukaKadai_/.test(k)).sort().map(k => localStorage.getItem(k)))');
