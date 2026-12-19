@@ -73,6 +73,53 @@ function triFig(ang, lab, red, circ, more) {
   ['A', 'B', 'C'].forEach(function (s) { if (lab[s] || red === s) items.push({ t: 'angle', at: vx[s][0], a: vx[s][1], b: vx[s][2], label: lab[s] || '', color: red === s ? 'acc' : undefined }); });
   return { type: 'geo', items: items.concat(more ? more({ A: A, B: B, C: C, c: ce }) : [], [pnt(A, 'A', ce), pnt(B, 'B', ce), pnt(C, 'C', ce)]) };
 }
+/* 公式カードの 図(cards の figs。2026-12-19 先生の承認ずみ:公式の 上・小)。向きは 問題の図と 同じ
+   (直角三角形は rightFig と 同じ A 左下・C 右下が 直角・B は C の 真上、三角形は triFig と 同じ BC が 下)。
+   図の 文字は 全部 KaTeX(tex。2026-12-19 先生の承認ずみ):点の 名前は 立てた字(\mathrm)、辺・変数は 斜めの字、日本語は \text(太字)。
+   KaTeX の 文字は 後ろに 四角が あるので、線・点・ほかの 文字に かからない 位置に 置く(tests/layout.js の M.cardCheck が 調べる) */
+function colored(it, color) { it.color = color; return it; }
+function texd(it, tex) { it.tex = tex; return it; }                                     // 図の 部品に KaTeX の 書き方を 付ける
+function pntT(p, label, c) { return texd(pnt(p, label, c), '\\mathrm{' + label + '}'); }
+function cardFigMori() {
+  const A = [0, 0], C = [4, 0], B = [4, 3], c = cen3(A, B, C);
+  const big = { type: 'geo', pad: 16, maxH: 128, view: [-0.4, -0.7, 7.4, 3.25], items: [
+    { t: 'poly', pts: [A, B, C] }, { t: 'right', at: C, a: A, b: B }, { t: 'angle', at: A, a: C, b: B, label: '' },
+    { t: 'seg', a: B, b: C, color: 'acc', w: 2.6 }, { t: 'seg', a: A, b: C, color: 'acc2', w: 2.6 },
+    texd(sideText(A, B, c, '斜辺', 0.8), TX`\text{斜辺}`), { t: 'text', p: [5.85, 1.5], s: '対辺(高さ)', color: 'acc', tex: TX`\text{対辺(高さ)}` },
+    texd(colored(sideText(A, C, c, '隣辺(底辺)', 0.5), 'acc2'), TX`\text{隣辺(底辺)}`),
+    pntT(A, 'A', c), pntT(B, 'B', c), pntT(C, 'C', c)] };
+  /* 小さい 2つ(30°・60°・90° と 45°・45°・90°。同じ 向き。辺の比 1 : 2 : √3 と 1 : 1 : √2)。小さいので 角の 文字は 手で 置き、少し 小さくする */
+  const s3 = Math.sqrt(3), o = 2.7, a1 = [0, 0], c1 = [s3, 0], b1 = [s3, 1], a2 = [o, 0], c2 = [o + 1.5, 0], b2 = [o + 1.5, 1.5], ts = function (p, s, tex) { return { t: 'text', p: p, s: s, size: 11, tex: tex }; };
+  const small = { type: 'geo', pad: 10, maxH: 112, view: [-0.25, -0.42, 4.6, 1.62], items: [
+    { t: 'poly', pts: [a1, b1, c1] }, { t: 'right', at: c1, a: a1, b: b1 }, { t: 'angle', at: a1, a: c1, b: b1, r: 15 }, { t: 'angle', at: b1, a: a1, b: c1, r: 9 },
+    ts([0.72, 0.15], '30°', TX`30^\circ`), ts([s3 - 0.27, 0.55], '60°', TX`60^\circ`), ts([s3 / 2, -0.25], '√3', TX`\sqrt{3}`), ts([s3 + 0.22, 0.5], '1', '1'), ts([0.7, 0.75], '2', '2'),
+    { t: 'poly', pts: [a2, b2, c2] }, { t: 'right', at: c2, a: a2, b: b2 }, { t: 'angle', at: a2, a: c2, b: b2, r: 15 }, { t: 'angle', at: b2, a: a2, b: c2, r: 9 },
+    ts([o + 0.62, 0.2], '45°', TX`45^\circ`), ts([o + 1.21, 0.8], '45°', TX`45^\circ`), ts([o + 0.75, -0.25], '1', '1'), ts([o + 1.72, 0.75], '1', '1'), ts([o + 0.5, 1.0], '√2', TX`\sqrt{2}`)] };
+  return [big, small];
+}
+/* 半径 2 の 半円と 点 P(−1, √3)、θ = 120°(カードの 例と 同じ)*/
+function cardFigTower() {
+  const P = [-1, Math.sqrt(3)], H = [-1, 0], arc = [];
+  for (let k = 0; k <= 48; k++) arc.push([2 * Math.cos(Math.PI * k / 48), 2 * Math.sin(Math.PI * k / 48)]);
+  return [{ type: 'geo', pad: 14, maxH: 128, view: [-3.7, -0.45, 2.6, 2.6], items: [
+    { t: 'axis', x: [-2.3, 2.3], y: [0, 2.2], tex: { x: 'x', y: 'y', O: TX`\mathrm{O}` } }, { t: 'curve', pts: arc },
+    { t: 'seg', a: [0, 0], b: P, color: 'acc', w: 2.4 }, { t: 'text', p: [0.55, 1.3], s: 'r = 2', color: 'acc', tex: 'r = 2' },
+    { t: 'seg', a: P, b: H, dash: true, color: 'acc2' },
+    { t: 'angle', at: [0, 0], a: [2, 0], b: P, label: '', r: 14, color: 'acc' }, { t: 'text', p: [0.92, 0.68], s: 'θ = 120°', size: 12, color: 'acc', tex: TX`\theta = 120^\circ` },
+    { t: 'point', p: P, name: 'P' }, { t: 'text', p: [-1.9, 2.02], s: 'P(x, y)', tex: TX`\mathrm{P}(x,\ y)` }, { t: 'point', p: [2, 0], label: 'A', pos: 's', tex: TX`\mathrm{A}` },
+    { t: 'text', p: [-1.5, -0.3], s: 'x = −1', color: 'acc2', tex: 'x = -1' }, { t: 'text', p: [-2.9, 0.85], s: 'y = √3', color: 'acc2', tex: TX`y = \sqrt{3}` },
+    { t: 'seg', a: [-2.15, 0.85], b: [-1.08, 0.85], color: 'acc2', w: 1 }] }];
+}
+/* 三角形 ABC(BC が 下)と 辺 a・b・c、外接円(中心 O、半径 R)*/
+function cardFigShinden() {
+  const aA = 58, aB = 70, a = Math.sin(aA * RAD), c = Math.sin((180 - aA - aB) * RAD), B = [0, 0], C = [a, 0], A = [c * Math.cos(aB * RAD), c * Math.sin(aB * RAD)], ce = cen3(A, B, C), cc = G.circum(A, B, C);
+  return [{ type: 'geo', pad: 16, maxH: 128, items: [
+    { t: 'circle', c: cc.c, r: cc.r, color: 'dim' }, { t: 'poly', pts: [A, B, C] },
+    texd(colored(sideText(B, C, ce, 'a', 0.11), 'acc'), 'a'), texd(colored(sideText(C, A, ce, 'b', 0.1), 'acc'), 'b'), texd(colored(sideText(A, B, ce, 'c', 0.1), 'acc'), 'c'),
+    { t: 'seg', a: cc.c, b: A, dash: true, color: 'acc2' }, { t: 'text', p: G.lerp(G.lerp(cc.c, A, 0.5), B, 0.2), s: 'R', color: 'acc2', tex: 'R' },
+    { t: 'point', p: cc.c, label: 'O', pos: 's', color: 'acc2', tex: TX`\mathrm{O}` },
+    pntT(A, 'A', ce), pntT(B, 'B', ce), pntT(C, 'C', ce)] }];
+}
 /* 3辺 → 形(∠A, ∠B) */
 function shape3(a, b, c) { const g = function (x, y, z) { return Math.acos((y * y + z * z - x * x) / (2 * y * z)) / RAD; }; return { A: g(a, b, c), B: g(b, c, a) }; }
 
@@ -979,9 +1026,10 @@ M.registerCourse({
     { id: 'shinden', name: '三角形の巻物', price: 300, lines: ['正弦定理 {a/sin A} = {b/sin B} = {c/sin C} = 2R', '余弦定理 a^2 = b^2 + c^2 - 2bc cos A、cos A = {b^2 + c^2 - a^2/2bc}', '面積 S = {1/2}bc sin A'] }],
   /* 公式カード(入力画面の「📖公式」・解説の ボタンで 見る。無料・何度でも)。2026-12-19 先生の承認ずみ。
      カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない。
-     文面は KaTeX の 書き方(2026-12-19 先生の承認ずみ):$…$ の 中が 数式、日本語は $ の 外か \text{…} */
+     文面は KaTeX の 書き方(2026-12-19 先生の承認ずみ):$…$ の 中が 数式、日本語は $ の 外か \text{…}
+     図(figs)は ①③④ だけ(2026-12-19 先生の承認ずみ。cardFigMori など。②には 図を 付けない) */
   cards: {
-    mori: { name: '鋭角の三角比',
+    mori: { name: '鋭角の三角比', figs: cardFigMori(),
       lines: [TX`$\sin A = \dfrac{\text{対辺(高さ)}}{\text{斜辺}}$、$\cos A = \dfrac{\text{隣辺(底辺)}}{\text{斜辺}}$、$\tan A = \dfrac{\text{対辺(高さ)}}{\text{隣辺(底辺)}}$`,
         TX`$30^\circ$・$60^\circ$・$90^\circ$ の 直角三角形の 辺の比は $1 : 2 : \sqrt{3}$`,
         TX`$45^\circ$・$45^\circ$・$90^\circ$ の 直角三角形の 辺の比は $1 : 1 : \sqrt{2}$`,
@@ -997,14 +1045,14 @@ M.registerCourse({
         TX`鋭角 $A$ では $\sin A$、$\cos A$、$\tan A$ は どれも 正`],
       ex: [TX`$\sin A = \dfrac{3}{5}$($A$ は鋭角)→ $\cos^2 A = 1 - \dfrac{9}{25} = \dfrac{16}{25}$、$\cos A = \dfrac{4}{5}$`,
         TX`$\tan A = \dfrac{\sin A}{\cos A} = \dfrac{3}{5} \div \dfrac{4}{5} = \dfrac{3}{4}$`] },
-    tower: { name: '0° 〜 180° の三角比',
+    tower: { name: '0° 〜 180° の三角比', figs: cardFigTower(),
       lines: [TX`半径 $r$ の 半円上の 点 $\mathrm{P}(x,\ y)$、$\angle\mathrm{AOP} = \theta$ のとき $\sin\theta = \dfrac{y}{r}$、$\cos\theta = \dfrac{x}{r}$、$\tan\theta = \dfrac{y}{x}$`,
         TX`$\sin(180^\circ - \theta) = \sin\theta$、$\cos(180^\circ - \theta) = -\cos\theta$、$\tan(180^\circ - \theta) = -\tan\theta$`,
         TX`鈍角では $\sin$ は 正、$\cos$ と $\tan$ は 負`,
         TX`$0^\circ < \theta < 180^\circ$ で $\sin\theta = k$($0 < k < 1$)の $\theta$ は 2つ($\theta$ と $180^\circ - \theta$)`],
       ex: [TX`$120^\circ$:半径 2 の 半円上の 点 $(-1,\ \sqrt{3})$。$\sin 120^\circ = \dfrac{\sqrt{3}}{2}$、$\cos 120^\circ = -\dfrac{1}{2}$、$\tan 120^\circ = -\sqrt{3}$`,
         TX`$\sin\theta = \dfrac{1}{2}$ → $\theta = 30^\circ,\ 150^\circ$`] },
-    shinden: { name: '正弦定理・余弦定理・三角形の面積',
+    shinden: { name: '正弦定理・余弦定理・三角形の面積', figs: cardFigShinden(),
       lines: [TX`正弦定理 $\dfrac{a}{\sin A} = \dfrac{b}{\sin B} = \dfrac{c}{\sin C} = 2R$($R$ は 外接円の 半径)`,
         TX`余弦定理 $a^2 = b^2 + c^2 - 2bc\cos A$`,
         TX`$\cos A = \dfrac{b^2 + c^2 - a^2}{2bc}$`,

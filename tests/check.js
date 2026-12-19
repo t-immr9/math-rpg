@@ -513,6 +513,17 @@ const STRAIGHT = (function () {
 const ids = Object.keys(M.courses);
 ok(ids.length > 0, 'コースが 1つ以上ある');
 let cardTex = 0;                     // 公式カードの KaTeX の 数式の 数(全コースの 合計)
+/* 図(geo)の 中の 文字の 一覧 [{ s: 図の 文字, tex: KaTeX の 書き方 }](公式カードの 図の 検査用。角の 印の 空の ラベルは のぞく) */
+function figLabels(f) {
+  const out = [];
+  (f.items || []).forEach(it => {
+    if (it.t === 'text') out.push({ s: String(it.s), tex: it.tex });
+    else if ((it.t === 'point' || it.t === 'seg' || it.t === 'angle') && it.label !== undefined && String(it.label) !== '') out.push({ s: String(it.label), tex: it.tex });
+    else if (it.t === 'axis') { const tx = it.tex || {}; out.push({ s: it.xl || 'x', tex: tx.x }); if (it.y) out.push({ s: it.yl || 'y', tex: tx.y }, { s: 'O', tex: tx.O }); }
+  });
+  return out;
+}
+function figTexOf(f) { return figLabels(f).filter(l => l.tex !== undefined); }
 ids.forEach(function (cid) {
   const C = M.courses[cid];
   console.log('\n══════ コース: ' + cid + '(' + C.title + ') ══════');
@@ -713,7 +724,46 @@ ids.forEach(function (cid) {
         });
         if (KX) { const h = M.cardLineHTML(l, KX); ok(h.indexOf('katex-error') < 0 && (parts.length === 1 || h.indexOf('class="katex"') >= 0), tag + ': エンジンの 表示(cardLineHTML)で 数式が 出る'); }
       });
+      // カードの 図(figs。なくてもよい):問題の図と 同じ しくみ(figureSVG)で かける。2つまで
+      if (c.figs !== undefined && ok(Array.isArray(c.figs) && c.figs.length >= 1 && c.figs.length <= 2, 'カード ' + id + ': 図(figs)は 1〜2個の 配列')) {
+        c.figs.forEach((f, k) => {
+          let s = ''; try { s = M.figure.svg(f); } catch (e) { s = 'ERR ' + e.message; }
+          ok(/^<svg /.test(s) && !/NaN|undefined|Infinity/.test(s), 'カード ' + id + ' の 図 ' + (k + 1) + ': かける(' + s.slice(0, 60) + ')');
+          ok(!/□/.test(JSON.stringify(f)), 'カード ' + id + ' の 図 ' + (k + 1) + ': □ を 書かない');
+          // 図の 文字の KaTeX(tex)は strict で 表示できる(日本語は \text の 中だけ)。KaTeX が なくても 読めるよう ふつうの 文字も 図に かく
+          figTexOf(f).forEach(l => {
+            const tag = 'カード ' + id + ' の 図 ' + (k + 1) + ' の 文字「' + l.s + '」';
+            if (!ok(typeof l.tex === 'string' && l.tex.trim().length > 0 && l.tex.indexOf('$') < 0, tag + ': tex は $ の ない 文字列')) return;
+            if (KX) { try { KX.renderToString(l.tex, { throwOnError: true, strict: 'error' }); cardTex++; } catch (e) { ok(false, tag + ': KaTeX で 表示できない「' + l.tex + '」(' + e.message + ')'); } }
+            ok(s.indexOf('data-tex="' + l.tex.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') + '"') >= 0, tag + ': 図の 文字に KaTeX の 印(data-tex)が 付く');
+          });
+        });
+        const fh = M.cardFigsHTML(c);
+        ok(/^<div class="cfig">/.test(fh) && (fh.match(/<div class="cfw"/g) || []).length === c.figs.length && !/visibility/.test(fh), 'カード ' + id + ': 図は KaTeX が なくても ふつうの 文字で 出る(cardFigsHTML)');
+      }
     });
+    /* 数学I 学年末の カードの 図(2026-12-19 先生の承認ずみ):①③④ に 図、向きは 問題の図と 同じ */
+    if (C.id === 'suu1-3gakki-gakunenmatsu') {
+      ok(['mori', 'tower', 'shinden'].every(id => (C.cards[id].figs || []).length > 0) && !C.cards.cave.figs, '数学I 学年末: 図は ①③④ の カードだけ');
+      const pt = (f, l) => { const it = f.items.find(i => i.t === 'point' && (i.label === l || i.name === l)); return it && it.p; };   // name は 文字を 別に 置いた 点(③ の P)
+      const m = C.cards.mori.figs[0], A = pt(m, 'A'), B = pt(m, 'B'), Cc = pt(m, 'C');
+      ok(A && B && Cc && A[0] < Cc[0] && Math.abs(A[1] - Cc[1]) < 1e-9 && Math.abs(B[0] - Cc[0]) < 1e-9 && B[1] > Cc[1] && m.items.some(i => i.t === 'right' && i.at === Cc),
+        '数学I ① の 図: A が 左下・C が 右下で 直角・B が C の 真上(問題の図 rightFig と 同じ 向き)');
+      ok(C.cards.mori.figs.length === 2 && ['30°', '60°', '45°', '√3', '√2'].every(s => JSON.stringify(C.cards.mori.figs[1]).indexOf(s) >= 0), '数学I ① の 図: 30°・60°・90° と 45°・45°・90° の 三角形と 辺の比');
+      const s = C.cards.shinden.figs[0], sA = pt(s, 'A'), sB = pt(s, 'B'), sC = pt(s, 'C');
+      ok(sA && sB && sC && Math.abs(sB[1] - sC[1]) < 1e-9 && sB[0] < sC[0] && sA[1] > sB[1] && s.items.some(i => i.t === 'circle'), '数学I ④ の 図: BC が 下・A が 上・外接円(問題の図 triFig と 同じ 向き)');
+      const t = C.cards.tower.figs[0], P = pt(t, 'P');
+      ok(P && Math.abs(P[0] + 1) < 1e-9 && Math.abs(P[1] - Math.sqrt(3)) < 1e-9 && pt(t, 'A') && JSON.stringify(t).indexOf('θ = 120°') >= 0 && JSON.stringify(t).indexOf('P(x, y)') >= 0, '数学I ③ の 図: 半径 2・P(−1, √3)・θ = 120°(カードの 例と 同じ)・A がある');
+      // 図の 中の 文字は 全部 KaTeX(2026-12-19 先生の指示。角の 印の 空の ラベルは のぞく)。点の 名前は 立てた字、日本語は \text
+      ['mori', 'tower', 'shinden'].forEach(id => C.cards[id].figs.forEach((f, k) => {
+        const all = figLabels(f), tx = figTexOf(f);
+        ok(all.length > 0 && all.length === tx.length, '数学I ' + id + ' の 図 ' + (k + 1) + ': 文字が 全部 KaTeX(' + tx.length + ' / ' + all.length + '。ない文字: ' + all.filter(l => !l.tex).map(l => l.s).join(',') + ')');
+        tx.forEach(l => {
+          if (/^[A-Z]$/.test(l.s) && l.s !== 'R') ok(l.tex === '\\mathrm{' + l.s + '}', '数学I ' + id + ': 点 ' + l.s + ' は 立てた字(\\mathrm)');
+          if (/[ぁ-んァ-ン一-龥]/.test(l.s)) ok(l.tex === '\\text{' + l.s + '}', '数学I ' + id + ': 「' + l.s + '」は \\text(太字)');
+        });
+      }));
+    }
     // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
     const inExtra = {}, inMain = {};
     const mark = (o, e) => { const E = C.enemies[e]; if (E) E.types.concat(E.phase2 ? E.phase2.types : []).forEach(r => { o[typeof r === 'string' ? r : r.type] = 1; }); };
@@ -1553,6 +1603,10 @@ section('KaTeX(公式カードの 数式)');
     ok(!/https?:\/\/[^"']*katex/i.test(src), g + ': KaTeX を CDN から 読まない');
   });
   ok(cardTex > 0, '公式カードの 数式を KaTeX で 確かめた(' + cardTex + ' 個)');
+  // 図の 文字の KaTeX の 印(data-tex)は tex を 書いた 部品だけ(問題の図は 今までどおり ふつうの 文字)
+  const g0 = M.figure.svg({ type: 'geo', items: [{ t: 'text', p: [0, 0], s: '√2' }, { t: 'point', p: [1, 1], label: 'A' }, { t: 'axis', x: [-1, 1], y: [0, 1] }] });
+  const g1 = M.figure.svg({ type: 'geo', items: [{ t: 'text', p: [0, 0], s: '√2', tex: '\\sqrt{2}' }, { t: 'seg', a: [0, 0], b: [1, 0], label: 'a', tex: 'a' }, { t: 'axis', x: [-1, 1], y: [0, 1], tex: { x: 'x', y: 'y', O: '\\mathrm{O}' } }] });
+  ok(g0.indexOf('data-tex') < 0 && (g1.match(/data-tex=/g) || []).length === 5 && g1.indexOf('data-tex="\\sqrt{2}"') > 0, '図の 文字: tex の ある 部品だけ KaTeX の 印が 付く(問題の図は 変わらない)');
   // カードの 1行の 表示(エンジン): $ の 外は エスケープ、数式は KaTeX、$ が 奇数なら 文字のまま、KaTeX が なければ 文字のまま
   if (KX) {
     const h = M.cardLineHTML('a < b の とき $x^2$', KX);
