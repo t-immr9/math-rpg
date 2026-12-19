@@ -737,6 +737,14 @@ ids.forEach(function (cid) {
             if (KX) { try { KX.renderToString(l.tex, { throwOnError: true, strict: 'error' }); cardTex++; } catch (e) { ok(false, tag + ': KaTeX で 表示できない「' + l.tex + '」(' + e.message + ')'); } }
             ok(s.indexOf('data-tex="' + l.tex.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') + '"') >= 0, tag + ': 図の 文字に KaTeX の 印(data-tex)が 付く');
           });
+          // カードの 図の 文字は 全部 KaTeX(2026-12-19 先生の指示。角の 印の 空の ラベルは のぞく)。点の 名前は 立てた字、日本語は \text(太字)の 中
+          const all = figLabels(f), tx = figTexOf(f), fg = 'カード ' + id + ' の 図 ' + (k + 1);
+          ok(all.length > 0 && all.length === tx.length, fg + ': 文字が 全部 KaTeX(' + tx.length + ' / ' + all.length + '。ない文字: ' + all.filter(l => !l.tex).map(l => l.s).join(',') + ')');
+          tx.forEach(l => {
+            if (/^[A-Z]$/.test(l.s) && l.s !== 'R') ok(l.tex === '\\mathrm{' + l.s + '}', fg + ': 点 ' + l.s + ' は 立てた字(\\mathrm)');
+            const jp = (l.s.match(/[ぁ-んァ-ン一-龥ー]/g) || []).join(''), inText = (String(l.tex).match(/\\text\{[^}]*\}/g) || []).join('');
+            if (jp) ok(jp.split('').every(ch => inText.indexOf(ch) >= 0), fg + ': 「' + l.s + '」の 日本語は \\text の 中(太字)');
+          });
         });
         const fh = M.cardFigsHTML(c);
         ok(/^<div class="cfig">/.test(fh) && (fh.match(/<div class="cfw"/g) || []).length === c.figs.length && !/visibility/.test(fh), 'カード ' + id + ': 図は KaTeX が なくても ふつうの 文字で 出る(cardFigsHTML)');
@@ -754,15 +762,32 @@ ids.forEach(function (cid) {
       ok(sA && sB && sC && Math.abs(sB[1] - sC[1]) < 1e-9 && sB[0] < sC[0] && sA[1] > sB[1] && s.items.some(i => i.t === 'circle'), '数学I ④ の 図: BC が 下・A が 上・外接円(問題の図 triFig と 同じ 向き)');
       const t = C.cards.tower.figs[0], P = pt(t, 'P');
       ok(P && Math.abs(P[0] + 1) < 1e-9 && Math.abs(P[1] - Math.sqrt(3)) < 1e-9 && pt(t, 'A') && JSON.stringify(t).indexOf('θ = 120°') >= 0 && JSON.stringify(t).indexOf('P(x, y)') >= 0, '数学I ③ の 図: 半径 2・P(−1, √3)・θ = 120°(カードの 例と 同じ)・A がある');
-      // 図の 中の 文字は 全部 KaTeX(2026-12-19 先生の指示。角の 印の 空の ラベルは のぞく)。点の 名前は 立てた字、日本語は \text
-      ['mori', 'tower', 'shinden'].forEach(id => C.cards[id].figs.forEach((f, k) => {
-        const all = figLabels(f), tx = figTexOf(f);
-        ok(all.length > 0 && all.length === tx.length, '数学I ' + id + ' の 図 ' + (k + 1) + ': 文字が 全部 KaTeX(' + tx.length + ' / ' + all.length + '。ない文字: ' + all.filter(l => !l.tex).map(l => l.s).join(',') + ')');
-        tx.forEach(l => {
-          if (/^[A-Z]$/.test(l.s) && l.s !== 'R') ok(l.tex === '\\mathrm{' + l.s + '}', '数学I ' + id + ': 点 ' + l.s + ' は 立てた字(\\mathrm)');
-          if (/[ぁ-んァ-ン一-龥]/.test(l.s)) ok(l.tex === '\\text{' + l.s + '}', '数学I ' + id + ': 「' + l.s + '」は \\text(太字)');
-        });
-      }));
+      // 図の 中の 文字が 全部 KaTeX かは 上の カードごとの 検査(全コース)。数学I の 日本語は 文字 全体が \text
+      ['mori', 'tower', 'shinden'].forEach(id => C.cards[id].figs.forEach(f => figTexOf(f).forEach(l => {
+        if (/[ぁ-んァ-ン一-龥]/.test(l.s)) ok(l.tex === '\\text{' + l.s + '}', '数学I ' + id + ': 「' + l.s + '」は \\text(太字)');
+      })));
+    }
+    /* 数学II 学年末の カードの 図(2026-12-19 先生の承認ずみ):②接線・③増減。数は カードの 例と 同じ */
+    if (C.id === 'suu2-3gakki-gakunenmatsu') {
+      ok(['cave', 'tower'].every(id => (C.cards[id].figs || []).length > 0) && !C.cards.mori.figs && !C.cards.shinden.figs, '数学II 学年末: 図は ②③ の カードだけ');
+      const near = (a, b) => Math.abs(a - b) < 1e-9, txt = f => f.items.filter(i => i.t === 'text');
+      const has = (f, list) => list.every(s => txt(f).some(i => i.s === s));
+      /* ② y = x^2 上の 点 (1, 1) の 接線 y = 2x − 1(縦は k 倍に 縮めてある。点 (1, 1) の 高さが k) */
+      const cv = C.cards.cave.figs[0], P = cv.items.find(i => i.t === 'point' && i.name === 'P'), k2 = P && P.p[1];
+      const par = cv.items.find(i => i.t === 'curve'), tan = cv.items.find(i => i.t === 'seg' && i.color === 'acc2');
+      ok(P && near(P.p[0], 1) && k2 > 0 && par && par.pts.every(q => near(q[1], q[0] * q[0] * k2)) && tan && [tan.a, tan.b].every(q => near(q[1], (2 * q[0] - 1) * k2)),
+        '数学II ② の 図: 放物線 y = x²・点 (1, 1)・接線 y = 2x − 1(カードの 例と 同じ)');
+      ok(has(cv, ['(1, 1)', 'y = x²', 'y = 2x − 1', "傾き f'(1) = 2", '1', '2']), '数学II ② の 図: 点・曲線・接線・傾きの 文字');
+      /* ③ f(x) = x^3 − 3x の グラフ(極大 (−1, 2)、極小 (1, −2))と 増減表(見出しは f'(x)・f(x)) */
+      const g = C.cards.tower.figs[0], mx = g.items.find(i => i.name === 'max'), mn = g.items.find(i => i.name === 'min'), k3 = mx && mx.p[1] / 2;
+      const cu = g.items.find(i => i.t === 'curve');
+      ok(mx && mn && near(mx.p[0], -1) && near(mn.p[0], 1) && near(mn.p[1], -2 * k3) && cu.pts.every(q => near(q[1], (q[0] * q[0] * q[0] - 3 * q[0]) * k3)) && has(g, ['極大値 2', '極小値 −2']),
+        '数学II ③ の 図: y = x³ − 3x・極大値 2(x = −1)・極小値 −2(x = 1)(カードの 例と 同じ)');
+      const tb = C.cards.tower.figs[1], rowOf = y => txt(tb).filter(i => near(i.p[1], y)).sort((a, b) => a.p[0] - b.p[0]).map(i => i.s);
+      const ys = [...new Set(txt(tb).map(i => i.p[1]))].sort((a, b) => b - a);
+      ok(C.cards.tower.figs.length === 2 && JSON.stringify(rowOf(ys[0])) === JSON.stringify(['x', '…', '−1', '…', '1', '…']) && JSON.stringify(rowOf(ys[1])) === JSON.stringify(["f'(x)", '+', '0', '−', '0', '+']) &&
+        has(tb, ['f(x)', '↗', '↘', '極大', '2', '極小', '−2']), '数学II ③ の 増減表: x・f\'(x)・f(x) の 3行(関数が f(x) = … なので f\'(x)・f(x))');
+      ok(C.cards.tower.lines.some(l => l.indexOf('増減表の 見出し') >= 0 && l.indexOf("f'(x)") >= 0 && l.indexOf("y'") >= 0), '数学II ③ の カード: 増減表の 見出しの 決まり(f(x) = … なら f\'(x)・f(x)、y = … なら y\'・y)の 行');
     }
     // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
     const inExtra = {}, inMain = {};
