@@ -483,6 +483,30 @@ section('エンジン: こわれた問題・こわれた階でも 止まらな�
   ok(r3.path.length <= 78 && r3.goal.x >= 0 && r3.goal.y >= 0, '盤の外をタップしても 盤の中で止まる');
 })();
 
+/* ---------- 敵の出現(2026-12: 1つの階で 出会う敵は ENCOUNTER.floorFoes 体まで)---------- */
+/* 階段まで まっすぐ 進んだときに 1つの階で 出会う敵の数を、本物の階(genFloor)と engine.js の 出現の決まりで 数える。
+   engine.js の encounter と 同じ数え方: 階に 入ると floorStart 歩、出会うたびに dungeon 歩。にげても 1体。floorFoes 体で 出なくなる。乱数は 種で 固定 */
+const EN = M.ENCOUNTER;
+function floorBattles(steps, rng) {
+  const pick = r => r[0] + Math.floor(rng.next() * (r[1] - r[0] + 1));
+  let left = pick(EN.floorStart), n = 0;
+  for (let s = 0; s < steps && n < EN.floorFoes; s++) if (--left <= 0) { n++; left = pick(EN.dungeon); }
+  return n;
+}
+const STRAIGHT = (function () {
+  section('敵の出現');
+  const rng = U.makeRng(20261219); let sum = 0, max = 0; const N = 2000;
+  for (let i = 0; i < N; i++) { const f = D.genFloor((i * 2654435761) >>> 0), st = D.bfs(f.grid, f.start)[f.exit.y][f.exit.x], b = floorBattles(st, rng); sum += b; max = Math.max(max, b); }
+  const avg = sum / N;
+  ok(EN.floorFoes >= 1 && EN.floorFoes <= 4, '1つの階で 出会う敵は 1〜4体まで(' + EN.floorFoes + ')');
+  ok(EN.field[0] >= 8 && EN.dungeon[0] >= 6 && EN.floorStart[0] >= 4, '敵の間隔が 前(4〜9歩)より 広い(草原 ' + EN.field.join('〜') + '、ダンジョン ' + EN.dungeon.join('〜') + ' 歩)');
+  ok(max <= EN.floorFoes, '1つの階で 出会う敵は ' + EN.floorFoes + '体まで(最大 ' + max + ')');
+  ok(avg >= 1.5 && avg <= EN.floorFoes, '階段まで まっすぐ 進むと 1つの階で 平均 ' + avg.toFixed(2) + ' 体(1.5〜' + EN.floorFoes + ')');
+  console.log('  階段まで まっすぐ: 1つの階で 平均 ' + avg.toFixed(2) + ' 体 / ザコの 経験値・ゴールド ×' + M.FOE_REWARD);
+  ok(R.xpOf({ level: 5, hp: 1 }) === Math.round(19 * M.FOE_REWARD) && R.xpOf({ level: 5, hp: 1, boss: true }) === 19, 'ザコだけ 経験値が ×' + M.FOE_REWARD + '(ボスは そのまま)');
+  return avg;
+})();
+
 /* ---------- 2〜4. コースごと ---------- */
 const ids = Object.keys(M.courses);
 ok(ids.length > 0, 'コースが 1つ以上ある');
@@ -514,6 +538,8 @@ ids.forEach(function (cid) {
       renderOk(tag + ' hint', q.hint);
       ok(Array.isArray(q.explain) && q.explain.length >= 2 && q.explain.length <= 3, tag + ': 解説は 2〜3行');
       (q.explain || []).forEach((l, k) => renderOk(tag + ' 解説' + (k + 1), l));
+      // 「{ × 180°/4}」のように、かける数の ない × が 分数・行の はじめに 来ていない(2026-12 deg-rad の 表示の 不具合。「÷ a = × {1/a}」のような 書き方は よい)
+      (q.explain || []).forEach((l, k) => ok(!/(^|\{)\s*×/.test(String(l)), tag + ' 解説' + (k + 1) + ': かける数の ない ×(' + l + ')'));
       if (q.fig) { const fe = figOk(tryDo(tag + ' 図', () => M.figure.svg(q.fig))); ok(!fe, tag + ' 図: ' + fe); }
       ok(q.keys.length <= (q.input === 'ineq' ? 3 : 4) && q.keys.every(k => ['√', 'π', '分数', '+', '<', '>', '.', '±', 'α', 'β'].indexOf(k) >= 0), tag + ': 追加キーは 4つまで(不等式は 3つまで)・決まった名前');
       renderOk(tag + ' 正解の表示', M.answerText(q));
@@ -658,6 +684,29 @@ ids.forEach(function (cid) {
     ok(Object.keys(variety).length >= 4, label + ': 問題の種類が 少なすぎる(' + Object.keys(variety).length + ' 通り)');
   });
   console.log('  型 ' + Object.keys(C.types).length + ' 種類を 検査');
+
+  /* 公式カード(cards。書き方は docs/course-format.md)。カードの ある コースだけ 調べる */
+  if (C.cards) {
+    section('公式カード');
+    const cm = M.cardMap(C), cids = Object.keys(C.cards);
+    cids.forEach(function (id) {
+      const c = C.cards[id];
+      ok(!!C.dungeons[id] || Object.keys(C.cardOf || {}).some(t => [].concat(C.cardOf[t]).indexOf(id) >= 0), 'カード ' + id + ': ダンジョンID か cardOf で 使われている');
+      ok(typeof c.name === 'string' && c.name.length > 0, 'カード ' + id + ': name がある');
+      ok(Array.isArray(c.lines) && c.lines.length >= 1 && c.lines.length <= 6, 'カード ' + id + ': 公式(lines)は 1〜6行');
+      ok(c.ex === undefined || (Array.isArray(c.ex) && c.ex.length <= 4), 'カード ' + id + ': 例(ex)は 4行まで');
+      (c.lines || []).concat(c.ex || []).forEach((l, k) => { renderOk('カード ' + id + ' ' + (k + 1) + '行目', l); ok(!/□/.test(l), 'カード ' + id + ': □ を 書かない'); });
+    });
+    // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
+    const inExtra = {}, inMain = {};
+    const mark = (o, e) => { const E = C.enemies[e]; if (E) E.types.concat(E.phase2 ? E.phase2.types : []).forEach(r => { o[typeof r === 'string' ? r : r.type] = 1; }); };
+    Object.keys(C.dungeons).forEach(did => { const d = C.dungeons[did]; [d.boss].concat(...d.floors.map(f => f.enemies)).forEach(e => mark(d.extra ? inExtra : inMain, e)); });
+    Object.keys(C.zones || {}).forEach(z => C.zones[z].enemies.forEach(e => mark(inMain, e)));
+    const miss = Object.keys(inMain).filter(t => !cm[t]);
+    ok(miss.length === 0, '発展以外の 全部の型に 公式カードが ある(ない型: ' + miss.join(',') + ')');
+    Object.keys(cm).forEach(t => ok(!!C.types[t] && cm[t].every(id => !!C.cards[id]), '型 ' + t + ' の カードが ある'));
+    console.log('  カード ' + cids.length + ' 枚 / カードの ある型 ' + Object.keys(cm).length + ' / 発展だけの型 ' + Object.keys(inExtra).filter(t => !inMain[t]).length);
+  }
 
   section('ダンジョン生成(1200 回 × 3 階)');
   let stepSum = 0, n = 0;
@@ -896,6 +945,32 @@ ids.forEach(function (cid) {
     ok(w >= 5, '草原の ' + e + ': Lv1 でも 不正解 5回まで 耐えられる(' + w + ')');
     ok(R.enemyMaxHp(C.enemies[e]) <= R.playerDamage(1, 1, 'hero'), '草原の ' + e + ': Lv1 の 1問正解で 倒せる');
   }));
+  section('修行(入口の「修行する」で 戦う 敵)');
+  Object.keys(C.dungeons).filter(id => !C.dungeons[id].extra).forEach(function (id) {
+    const d = C.dungeons[id], tf = M.trainFoes(C, id), all = [].concat(...tf);
+    ok(tf.length > 0 && tf.length <= d.floors.length, id + ': 修行で 戦う ザコが いる(' + tf.length + ' 階ぶん)');
+    ok(all.every(e => C.enemies[e] && !C.enemies[e].boss && d.floors.some(f => f.enemies.indexOf(e) >= 0)), id + ': 修行の 敵は その ダンジョンの 階の ザコだけ(ボスは 出ない)');
+    ok(all.every(e => R.xpOf(C.enemies[e]) === Math.round((4 + 3 * C.enemies[e].level) * (C.enemies[e].hp || 1) * M.FOE_REWARD)), id + ': 修行の 経験値は ダンジョンの ザコと 同じ(×' + M.FOE_REWARD + ')');
+  });
+
+  section('出会う敵の数と レベル');
+  /* 「階段まで まっすぐ進み、草原では 戦わない」でも、各ボスの 目安レベル(ボスの level)に 届くこと。
+     順番は 入る条件(need)の ない ダンジョンを 目安レベルの 低い順 → need の ある ダンジョン(魔王の城)。発展(extra)は のぞく。経験値の 職業の 上乗せは 入れない */
+  (function () {
+    const ds = Object.keys(C.dungeons).filter(id => !C.dungeons[id].extra);
+    const order = ds.filter(id => !C.dungeons[id].need).sort((a, b) => C.dungeons[a].level - C.dungeons[b].level).concat(ds.filter(id => C.dungeons[id].need));
+    const lvOf = xp => { let lv = 1; while (xp >= R.needXp(lv)) { xp -= R.needXp(lv); lv++; } return lv; };
+    let xp = 0; const line = [];
+    order.forEach(function (id) {
+      const d = C.dungeons[id], B = C.enemies[d.boss];
+      d.floors.forEach(f => { xp += STRAIGHT * f.enemies.reduce((a, e) => a + R.xpOf(C.enemies[e]), 0) / f.enemies.length; });
+      const lv = lvOf(xp);
+      ok(lv >= B.level, id + ': 階段まで まっすぐでも ボスの 目安 Lv' + B.level + ' に 届く(Lv' + lv + ')');
+      line.push(id + ' Lv' + lv + '/' + B.level);
+      xp += R.xpOf(B);
+    });
+    console.log('  まっすぐ 進んだときの ボス前の レベル / ボスの 目安: ' + line.join('、'));
+  })();
   let total = 0; for (let lv = 1; lv < 20; lv++) total += R.needXp(lv);
   console.log('  Lv20 までの経験値 ' + total + '(Lv10 のザコ約 ' + Math.round(total / R.xpOf({ level: 10, hp: 1.2 })) + ' 体ぶん)');
   ok(R.levelCap(C, {}) === C.levelCap.base && R.levelCap(C, { [C.levelCap.extendFlag]: 1 }) === C.levelCap.extended, 'レベル上限の 切りかえ');
@@ -1390,6 +1465,14 @@ if (process.env.MATHRPG_KYUKA !== '0') {
   checks++;
   if (kr.status !== 0) { fails++; console.log('  ✗ 休み課題の ごほうび(ブラウザ)の 検査に 失敗(node tests/kyuka.js で くりかえせる)'); }
 } else console.log('\n■ 休み課題の ごほうび(ブラウザ): MATHRPG_KYUKA=0 なので とばした');
+
+/* 修行: ダンジョンの 入口の「修行する」(ブラウザ。tests/shugyo.js)。問題・ポイント欄・同じ型を もう一度・経験値・ゴールドを 調べる。
+   Chrome が ない パソコンでは とばす。MATHRPG_SHUGYO=0 で とばせる */
+if (process.env.MATHRPG_SHUGYO !== '0') {
+  const sr = spawnSync(process.execPath, [path.join(__dirname, 'shugyo.js')], { stdio: 'inherit', timeout: 900000 });
+  checks++;
+  if (sr.status !== 0) { fails++; console.log('  ✗ 修行(ブラウザ)の 検査に 失敗(node tests/shugyo.js で くりかえせる)'); }
+} else console.log('\n■ 修行(ブラウザ): MATHRPG_SHUGYO=0 なので とばした');
 
 console.log('\n' + (fails ? '✗ ' + fails + ' 件の 失敗(検査 ' + checks + ' 件)' : '✓ すべて合格(検査 ' + checks + ' 件)'));
 process.exit(fails ? 1 : 0);

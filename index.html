@@ -154,6 +154,21 @@ sup:has(.mf){vertical-align:.9em}
 .opt.figopt svg{width:100%;height:auto}
 .ex{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Meiryo",sans-serif;font-size:15px}
 .exa{color:#f8d820;line-height:2.4}.exf{font-size:19px;margin-left:.4em}.exl{line-height:2.3;border-top:1px dashed #444}
+/* 解説の「ポイント」欄(誤答の ひとこと と 使う公式)・「わかった」(1.5秒 たってから 出る)・公式カードの ボタン */
+.expt{border:2px solid #f8d820;border-radius:6px;background:#2a2a00;padding:3px 8px 4px;margin-bottom:2px;line-height:1.9}
+.ept{font-size:12px;color:#f8d820;line-height:1.6}.epm{color:#fc9838}.eph{font-size:15px}
+#msg .more.exok{font-size:13px;line-height:1.8;padding:0 10px;margin-top:4px;border:2px solid #fcfcfc;border-radius:6px;background:#d82800;animation:none}
+.cardbtn{display:block;margin:6px auto 2px;background:#000;border:2px solid #3cbcfc;border-radius:6px;color:#fcfcfc;font-size:14px;min-height:40px;padding:4px 12px;font-family:inherit;font-weight:bold}
+.k.ok.one{grid-column:span 1;font-size:15px}.k[data-k="card"]{white-space:nowrap}
+/* 公式カード(入力画面の 📖 キー・解説の ボタンから 開く。タップで とじる) */
+#card{display:none;position:absolute;inset:0;z-index:24;background:rgba(5,5,12,.95);overflow-y:auto;padding:12px;cursor:pointer;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Meiryo",sans-serif}
+#card.on{display:block}
+#card .cd{margin-bottom:12px}#card h3{font-size:17px;color:#f8d820;margin:4px 0;text-align:center}
+#card .cx{border:2px dashed #3cbcfc;border-radius:8px;padding:4px 12px;margin-top:8px}#card .cx b{font-size:13px;color:#3cbcfc}#card .cx .sl{font-size:16px;line-height:2.1}
+#card .zt{text-align:center;font-size:13px;color:#bcbcbc;line-height:2.4}
+/* ダンジョンの 階の 敵の のこり(マップの 右下) */
+#foes{display:none;position:absolute;right:4px;bottom:4px;font-size:12px;line-height:1.5;padding:0 6px;background:rgba(0,0,0,.75);border:1px solid #bcbcbc;border-radius:4px;pointer-events:none}
+#foes.on{display:block}
 /* 全画面の画面 */
 #ov{display:none;position:absolute;inset:0;z-index:20;background:#0f0f1b;overflow-y:auto;padding:14px;user-select:text;-webkit-user-select:text}
 #ov.on{display:block}

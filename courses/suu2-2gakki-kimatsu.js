@@ -104,7 +104,8 @@ types['deg-rad'] = {
     return {
       text: 'つぎの角を 度数法で表せ。', expr: am(rad), form: '□°', answers: [String(deg)], num: [deg],
       hint: 'π = 180° を 代入しよう',
-      explain: ['π = 180° を代入する', am(rad).replace('π', ' × 180°').replace(/^ × /, '') + ' = ' + deg + '°'],
+      // 係数が 1 の π(π、{π/4})は 180° に、2π・{5π/6} は 2 × 180°・{5 × 180°/6} に 置きかえる(2026-12: {π/4} が「{ × 180°/4}」と 出ていた)
+      explain: ['π = 180° を代入する', am(rad).replace(/(^|[{-])π/, '$1180°').replace('π', ' × 180°') + ' = ' + deg + '°'],
       mistakes: U.mistakes([String(deg)], [{ answers: [String(deg * 2)], tag: 'rad-360', msg: 'π = 180° だよ(360° ではない)' }])
     };
   }
