@@ -1098,14 +1098,16 @@ P.start = function (courseId, app) {
   async function runQuiz(mode, tier) {
     const us = selectedUnits(S, units), rng = U.makeRng(seed());
     const plan = mode === 'meal' ? pickMeal(us, rng, MEAL - S.today.fed, S.review) : null;
-    let idx = 0, prev = null, retry = null, fails = 0;
+    let idx = 0, prev = null, retry = null, fails = 0, lastSig = null;
     quizOn = true; app.classList.add('quiz');
     try {
       for (;;) {
         const item = retry || (mode === 'meal' ? plan[idx] : mode === 'legend' ? pickLegend(course, rng, prev, S.review) : pickSnack(us, tier, rng, prev, S.review));
         if (!item) break;
         let q = M.safeQuestion(course, [item.ref], item.ref, seed);
+        for (let k = 0; retry && q && k < 6 && M.qSig(q) === lastSig; k++) q = M.safeQuestion(course, [item.ref], item.ref, seed) || q;      // もう一度は 数字を 変える
         if (!q) { retry = null; idx++; if (++fails > 6) break; continue; }
+        lastSig = M.qSig(q);
         if (q.plot && S.figChoice) { const q2 = M.draw.asFigChoice(q, U.makeRng(seed())); if (q2 && !M.checkQuestion(q2)) q = q2; }
         prev = q.type;
         qhead(mode, mode === 'meal' ? 'hungry' : 'fine', retry ? '同じ型の 問題で もう一度! こんどは できるよ' : mode === 'meal' ? 'あと ' + (MEAL - S.today.fed) + '問で ごはん 完了!' : mode === 'legend' ? 'むずかしい 発展問題だよ。じっくり いこう' : 'おやつ、たのしみ!');
@@ -1125,8 +1127,8 @@ P.start = function (courseId, app) {
           if (ev.legend) break;
         } else {
           retry = item; snd('ng');
-          qhead(mode, 'fine', 'おしい! だいじょうぶ、何も へらないよ。' + (mk ? '\n💡 ' + mk.msg : '') + '\n(解説を 読んだら タップ)');
-          await api.explain(q);
+          qhead(mode, 'fine', 'おしい! だいじょうぶ、何も へらないよ。\n(解説を 読んだら タップ)');
+          await api.explain(q, { mistake: mk });               // 誤答の ひとことは 解説の「ポイント」欄に まとめる(engine.js の showExplain)
         }
       }
     } catch (e) { console.error(e); }
@@ -1318,7 +1320,7 @@ P.start = function (courseId, app) {
     } else if (a[0] === 'quiz') {
       quizOn = true; app.classList.add('quiz');
       const q = M.buildQuestion(course, a[1] || Object.keys(course.types)[0], U.makeRng(parseInt(a[2] || '1', 10)));
-      if (params.get('wrong') === '1') { qhead('meal', 'fine', 'おしい! だいじょうぶ、何も へらないよ。' + (q.mistakes[0] ? '\n💡 ' + q.mistakes[0].msg : '')); api.explain(q); }
+      if (params.get('wrong') === '1') { qhead('meal', 'fine', 'おしい! だいじょうぶ、何も へらないよ。\n(解説を 読んだら タップ)'); api.explain(q, { mistake: q.mistakes[0] }); }
       else { S.today.fed = 2; qhead('meal', 'hungry', 'あと 3問で ごはん 完了!'); api.ask(q, { hints: 1 }, q.answers); if (q.input !== 'form' && params.get('fill') !== '0') api.dev().fill(); }
     } else if (a[0] === 'fit') {
       /* 入力画面の 置き場所の検査(RPG の &debug=fit と 同じ。tests/layout.js が window.__fit を 読む) */

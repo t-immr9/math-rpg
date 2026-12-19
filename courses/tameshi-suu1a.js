@@ -466,6 +466,8 @@ M.registerCourse({
   maps: maps,
   dungeons: { lab: { name: '試しの洞窟', unit: '不等式の答え・見取り図', level: 2, theme: 'cave', boss: 'proto', floors: [{ enemies: ['ari2', 'kame2'] }] } },
   enemies: enemies, sprites: sprites, types: types,
+  /* 公式カードの 見本(書き方は docs/course-format.md の「公式カード」)。この洞窟の ボスが 全部の型を 出すので、全部の型で 📖 が 出る */
+  cards: { lab: { name: '見本: 2次不等式', lines: ['a > 0、α < β のとき', 'a(x - α)(x - β) > 0 ⇔ x < α, β < x', 'a(x - α)(x - β) < 0 ⇔ α < x < β'], ex: ['(x - 1)(x - 3) < 0 → 1 < x < 3', '(x - 1)(x - 3) > 0 → x < 1, 3 < x'] } },
   titles: { level: [{ lv: 1, name: '試しの旅人' }], special: [{ id: 'lab', name: '試しを終えし者', cond: { boss: 'proto' } }] }
 });
 })();

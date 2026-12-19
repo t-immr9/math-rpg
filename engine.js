@@ -1026,6 +1026,15 @@ function findPath(w, h, solid, from, to, avoid) {
 
 /* ===== 5. 強さ・レベルの計算 ===== */
 const MOVE_MS = 280;   // ★移動の速さ: 1マス歩くのにかかる時間(ミリ秒)。小さくすると速くなる
+/* ★敵の出現(2026-12 生徒アンケート「敵が出すぎ」を受けて): 草原は field 歩ごと。ダンジョンは dungeon 歩ごとで、
+   1つの階で 出会う敵は floorFoes 体まで(その階の のこりの数を 画面に出す。ダンジョンを 出て 入り直すと もどる)。階に 入った直後は floorStart 歩。
+   戦闘のあとも この間隔を そのまま使う(前は 戦闘のたびに 4〜9歩に もどっていた) */
+const ENCOUNTER = { field: [10, 18], dungeon: [8, 14], floorStart: [6, 11], floorFoes: 3 };
+/* ★ザコ(ボス以外)の 経験値・ゴールドの 倍率。出会う数を へらした分を おぎなう。
+   「階段まで まっすぐ進み、草原では 戦わない」でも 各ボスの 目安レベルに 届くこと(tests/check.js の「出会う敵の数と レベル」で 調べる) */
+const FOE_REWARD = 1.8;
+/* ★まちがえたあとの 解説は、この時間(ミリ秒)が たつまで 閉じない */
+const EXPLAIN_MIN_MS = 1500;
 const JOBS = [
   { id: 'hero', name: '勇者', desc: 'バランスがよい。経験値が すこし多い(+5%)', xp: 1.05 },
   { id: 'warrior', name: '戦士', desc: 'HPが 高い', hp: 1.2 },
@@ -1047,8 +1056,8 @@ const rules = {
     const f = Math.max(0.4, Math.min(3, 1 + 0.12 * (E.level - lv)));
     return Math.max(1, Math.round(rules.baseHp(E.level) / 3.5 * (E.atk || 1) * f));
   },
-  xpOf: function (E) { return E.xp || Math.round((4 + 3 * E.level) * (E.hp || 1)); },
-  goldOf: function (E) { return E.gold || Math.max(1, Math.round((3 + E.level) * (E.hp || 1))); },
+  xpOf: function (E) { return E.xp || Math.round((4 + 3 * E.level) * (E.hp || 1) * (E.boss ? 1 : FOE_REWARD)); },
+  goldOf: function (E) { return E.gold || Math.max(1, Math.round((3 + E.level) * (E.hp || 1) * (E.boss ? 1 : FOE_REWARD))); },
   levelCap: function (course, flags) { const c = course.levelCap || { base: 30 }; return (c.extendFlag && flags[c.extendFlag]) ? c.extended : c.base; }
 };
 function typeId(ref) { return typeof ref === 'string' ? ref : ref.type; }
@@ -1174,6 +1183,38 @@ function safeQuestion(course, refs, first, seedFn) {
   return null;
 }
 function bossIds(course) { return Object.keys(course.enemies).filter(function (id) { return course.enemies[id].boss; }); }
+/* 修行(ダンジョンの 入口の「修行する」)で 戦う 敵: その ダンジョンの 階ごとの ザコ(ボスは のぞく)。もどり値は [[敵ID, …](1階), …]。
+   1戦ごとに 階を 1つ えらび、その階の ザコから 1体(深い階の 敵も 同じ 割合で 出る) */
+function trainFoes(course, did) {
+  const d = course.dungeons[did]; if (!d) return [];
+  return d.floors.map(function (f) { return f.enemies.filter(function (e) { return course.enemies[e] && !course.enemies[e].boss; }); }).filter(function (l) { return l.length; });
+}
+/* 問題の 数字の しるし(まちがえたあと 同じ型で もう一度 出すとき、まったく同じ問題を さけるため。RPG と ペットが 使う) */
+function qSig(q) { return JSON.stringify([q.text, q.expr || '', q.form || '', q.answers || null, q.sol || null, q.plot || null, q.table || null, q.order || null, (q.choice || []).map(function (c) { return c.text || ''; }).sort()]); }
+/* 公式カード(コースの cards: { ダンジョンID: { name, lines: [公式], ex: [短い例] } })。もどり値は { 型ID: [カードID, …] }。
+   型 → カードは 自動で決める: ① その型を出す ダンジョン(階の敵・ボス)の カード ② 草原の型は pet.basic の 単元
+   ③ まだ ないとき(魔王の城だけの型など)は、同じ敵の ほかの型の カード。コースの cardOf: { 型ID: 'カードID' か [ … ] } で 上書きできる */
+function cardMap(course) {
+  const cards = course.cards || {}, map = {};
+  if (!Object.keys(cards).length) return map;
+  function add(t, cid) { if (!cards[cid]) return; const l = map[t] || (map[t] = []); if (l.indexOf(cid) < 0) l.push(cid); }
+  function refsOf(e) { const E = course.enemies[e]; return E ? E.types.concat(E.phase2 ? E.phase2.types : []) : []; }
+  Object.keys(course.dungeons || {}).forEach(function (did) {
+    if (!cards[did]) return;
+    const d = course.dungeons[did], es = [d.boss];
+    d.floors.forEach(function (f) { es.push.apply(es, f.enemies); });
+    es.forEach(function (e) { refsOf(e).forEach(function (r) { add(typeId(r), did); }); });
+  });
+  const basic = (course.pet && course.pet.basic) || {};
+  Object.keys(basic).forEach(function (t) { [].concat(basic[t]).forEach(function (cid) { add(t, cid); }); });
+  Object.keys(course.enemies).forEach(function (e) {
+    const ids = refsOf(e).map(typeId), sib = ids.filter(function (t) { return map[t]; })[0];
+    if (sib) ids.forEach(function (t) { if (!map[t]) add(t, map[sib][0]); });
+  });
+  const over = course.cardOf || {};
+  Object.keys(over).forEach(function (t) { map[t] = []; [].concat(over[t]).forEach(function (cid) { add(t, cid); }); if (!map[t].length) delete map[t]; });
+  return map;
+}
 
 /* ===== 6. 記録のことば(ひらがなの復活用パスワード) ===== */
 const PW = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわがぎぐげござじずぜぞだぢづでどばびぶべぼ';
@@ -1420,7 +1461,8 @@ M.judgeAny = judgeAny; M.correctInput = correctInput; M.wrongInput = wrongInput;
 M.sol = { markup: solMarkup, contains: solContains, shapes: SHAPE_ORDER };
 M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPos, histHit: histHit, scPos: scPos, scHit: scHit, plotFig: plotFig, answerFig: answerFig, asFigChoice: asFigChoice, autoAlts: autoAlts, tableHTML: tableHTML, step: plotStep, histMax: histMax };
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
-M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds;
+M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.trainFoes = trainFoes;
+M.ENCOUNTER = ENCOUNTER; M.FOE_REWARD = FOE_REWARD; M.EXPLAIN_MIN_MS = EXPLAIN_MIN_MS;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
 M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
   RPG: KYUKA_RPG, COSTUMES: COSTUMES, giveRpg: kyukaGiveRpg, markRpg: kyukaMarkRpg };
@@ -1502,14 +1544,16 @@ M.start = function (courseId, mount, host) {
   const DEV = ['debug', 'pad', 'lv', 'job', 'g'].some(function (k) { return params.has(k); });
   mount.innerHTML =
     '<div id="hud"><span id="hudl"></span><span id="hudr"><button id="mnu" class="mini">メニュー</button><button id="snd" class="mini">♪オフ</button></span></div>' +
-    '<div id="stage"><canvas id="cv" width="240" height="176"></canvas><div id="ename"></div><div id="toast"></div><div id="banner"></div><div id="cutin"></div><div id="fx"></div></div>' +
+    '<div id="stage"><canvas id="cv" width="240" height="176"></canvas><div id="ename"></div><div id="foes"></div><div id="toast"></div><div id="banner"></div><div id="cutin"></div><div id="fx"></div></div>' +
     '<div id="panel"><div id="msg" class="win"></div><div id="choices"></div></div>' +
     '<div id="pad"><div id="dpad"><i class="u">▲</i><i class="l">◀</i><i class="r">▶</i><i class="d">▼</i></div><div id="ab"><button id="bB">B</button><button id="bA">A</button></div></div>' +
-    '<div id="keys"></div><div id="zoom"></div><div id="ov"></div>';
+    '<div id="keys"></div><div id="zoom"></div><div id="card"></div><div id="ov"></div>';
   const $ = function (id) { return document.getElementById(id); };
   const cv = $('cv'), msgEl = $('msg'), chEl = $('choices'), ovEl = $('ov'), keysEl = $('keys'), padEl = $('pad'), stageEl = $('stage');
   let ctx = cv.getContext('2d');
-  let S = null, mode = 'title', busy = false, modal = null, cur = null, bt = null, stepsLeft = 8;
+  let S = null, mode = 'title', busy = false, modal = null, cur = null, bt = null, stepsLeft = randIn(ENCOUNTER.floorStart);
+  const CARDS = cardMap(course);
+  function randIn(r) { return r[0] + Math.floor(Math.random() * (r[1] - r[0] + 1)); }
   const P = { x: 0, y: 0, tx: 0, ty: 0, px: 0, py: 0, dir: 'down', moving: false, t: 0 };
   const input = { dir: null, lock: false };
   const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -1640,6 +1684,14 @@ M.start = function (courseId, mount, host) {
     const mh = maxHp(), low = S.hp <= mh * 0.3;
     $('hudl').innerHTML = escH(S.name) + ' Lv' + S.lv + ' <span class="' + (low ? 'low' : '') + '">HP ' + S.hp + '/' + mh + '</span> ' + S.gold + 'G' +
       (S.combo >= 2 ? ' <span class="cmb">' + S.combo + 'コンボ</span>' : '');
+    foesShow();
+  }
+  /* ダンジョンの 階で 出会う敵の のこり(ENCOUNTER.floorFoes 体まで)。S.dun.met = { 階: 出会った数 } */
+  function foesLeft() { return S && S.dun ? Math.max(0, ENCOUNTER.floorFoes - ((S.dun.met || {})[S.dun.floor] || 0)) : 0; }
+  function foesShow() {
+    const el = $('foes'), on = !!(S && S.dun && cur && cur.dun && !cur.isBoss && mode === 'map');
+    el.className = on ? 'on' : '';
+    el.textContent = on ? (foesLeft() ? 'この階の 敵 のこり ' + foesLeft() : 'この階の 敵は もう いない') : '';
   }
   function setStage(kind) {
     cv.height = kind === 'battle' ? 112 : 176; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -1758,12 +1810,14 @@ M.start = function (courseId, mount, host) {
   }
   window.addEventListener('resize', fitAsk);
   zoomEl.addEventListener('click', zoomClose);
-  $('panel').addEventListener('click', function (e) { const fg = e.target.closest('.qfig'); if (fg) { zoomFig(fg); return; } if (e.target.closest('#choices') || e.target.closest('.blank')) return; if (modal && modal.A && !modal.noTap) press('A'); });
+  $('panel').addEventListener('click', function (e) { const cb = e.target.closest('.cardbtn'); if (cb) { openCard(cb.getAttribute('data-t')); return; }
+    const fg = e.target.closest('.qfig'); if (fg) { zoomFig(fg); return; } if (e.target.closest('#choices') || e.target.closest('.blank')) return; if (modal && modal.A && !modal.noTap) press('A'); });
   const DIRKEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   let kheld = null;
   document.addEventListener('keydown', function (e) {
     if (ovEl.className === 'on') return;
     if (zoomEl.className === 'on') { e.preventDefault(); zoomClose(); return; }
+    if (cardEl.className === 'on') { e.preventDefault(); closeCard(); return; }          // 公式カードは どのキーでも とじる
     if (modal && modal.key && modal.key(e)) { e.preventDefault(); return; }
     if (DIRKEY[e.key]) { e.preventDefault(); kheld = e.key; if (!e.repeat || !modal) dirPress(DIRKEY[e.key]); }
     else if (e.key === 'Enter' || e.key === ' ' || e.key === 'z') { e.preventDefault(); if (!e.repeat) press('A'); }
@@ -1813,7 +1867,7 @@ M.start = function (courseId, mount, host) {
   /* 思わぬエラーのあと、操作できる状態(マップ)へ もどす。toTown なら 町へ(ゴールドなどは減らさない)。 */
   function recover(toTown) {
     try {
-      modal = null; route = null; bt = null; zoomClose(); mount.classList.remove('roomy', 'asking'); msgEl.classList.remove('asking');
+      modal = null; route = null; bt = null; zoomClose(); closeCard(); mount.classList.remove('roomy', 'asking'); msgEl.classList.remove('asking');
       chEl.innerHTML = ''; chEl.onclick = null; msgEl.onclick = null; keysEl.className = ''; keysEl.onpointerdown = null; padEl.style.display = '';
       $('cutin').className = ''; $('banner').className = ''; $('fx').className = '';
       if (!S) return;
@@ -1855,6 +1909,7 @@ M.start = function (courseId, mount, host) {
       try {
         const d = course.dungeons[S.dun.id]; if (!d) throw new Error('ダンジョンがない: ' + S.dun.id);
         S.dun.floor = Math.max(0, Math.min(d.floors.length, S.dun.floor | 0)); S.dun.opened = S.dun.opened || {}; S.dun.seed = S.dun.seed | 0;
+        if (!S.dun.met || typeof S.dun.met !== 'object') S.dun.met = {};          // 前の版の セーブには ない(出会った数 0 から)
         cur = dungeonMap();
         const f = cur.floor, c = cur.cell(S.dun.x, S.dun.y);
         if (!c || c.solid || bfs(f.grid, { x: S.dun.x, y: S.dun.y })[f.start.y][f.start.x] < 0) { S.dun.x = f.start.x; S.dun.y = f.start.y; }
@@ -1869,8 +1924,9 @@ M.start = function (courseId, mount, host) {
       P.x = S.pos.x; P.y = S.pos.y;
     }
     P.moving = false; P.px = P.x * 16; P.py = P.y * 16; route = null;
-    stepsLeft = 4 + Math.floor(Math.random() * 6);
+    /* 次の敵までの 歩数(stepsLeft)は ここでは もどさない(戦闘のあとも loadMap を 通るため。もどすのは 階に 入ったとき) */
     if (mode === 'map') playBgmFor();
+    foesShow();
   }
   function playBgmFor() { const b = cur.bgm; if (bgmName !== b || !bgmTracks) playBgm(b); }
   function setPos(x, y) { P.x = x; P.y = y; P.px = x * 16; P.py = y * 16; P.moving = false; if (S.dun) { S.dun.x = x; S.dun.y = y; } else { S.pos.x = x; S.pos.y = y; } }
@@ -1908,12 +1964,13 @@ M.start = function (courseId, mount, host) {
       if (cell.k === 'chest') return run(openChest);
       if (cell.k === 'warp') return run(async function () { await say('ひかりに つつまれ、外へ もどった。'); leaveDungeon(); });
       if (cell.k === 'hidden') return run(hiddenPassage);
-      if (!cur.isBoss) encounter(cur.dun.floors[S.dun.floor].enemies, 5, 11);
-    } else if (cell.zone && course.zones[cell.zone]) encounter(course.zones[cell.zone].enemies, 6, 13);
+      if (!cur.isBoss && foesLeft() > 0) encounter(cur.dun.floors[S.dun.floor].enemies, ENCOUNTER.dungeon);
+    } else if (cell.zone && course.zones[cell.zone]) encounter(course.zones[cell.zone].enemies, ENCOUNTER.field);
   }
-  function encounter(list, min, max) {
+  function encounter(list, range) {
     if (--stepsLeft > 0) return;
-    stepsLeft = min + Math.floor(Math.random() * (max - min + 1));
+    stepsLeft = randIn(range);
+    if (S.dun) { S.dun.met = S.dun.met || {}; S.dun.met[S.dun.floor] = (S.dun.met[S.dun.floor] || 0) + 1; }      // にげても 1体と数える(1つの階で 戦うのは floorFoes 回まで)
     const eid = list[Math.floor(Math.random() * list.length)];
     run(function () { return battle(eid); });
   }
@@ -1933,16 +1990,31 @@ M.start = function (courseId, mount, host) {
     const d = course.dungeons[id];
     if (d.need && !hasAll(d.need)) { await say(d.needText || 'いまは まだ 入れないようだ。'); return; }
     await say('【' + d.name + '】\n' + d.unit + '\n目安レベル ' + d.level + '〜' + (d.extra ? '\n※ここから先は 考査範囲外(発展)。挑戦は自分で決めよう。' : ''));
-    if (await choose(['はいる', 'やめる'], { cols: 2, prompt: d.name + 'に 入りますか?' }) !== 0) { showMsg(''); return; }
-    S.dun = { id: id, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, ret: ret, x: 0, y: 0 };
+    const c = await choose(['はいる', '修行する', 'やめる'], { cols: 3, prompt: d.name + 'に 入りますか?\n(修行する:この ダンジョンの 敵と すぐに 1戦)' });
+    if (c === 1) return shugyo(id);
+    if (c !== 0) { showMsg(''); return; }
+    S.dun = { id: id, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, met: {}, ret: ret, x: 0, y: 0 };
     await gotoFloor(0, 'start');
+  }
+  /* 修行: 入口の 前で、その ダンジョンの ザコと すぐに 1戦(問題・ポイント欄・同じ型を もう一度・経験値・ゴールドは ふつうの 戦闘と 同じ)。
+     勝つか にげると「もう一度 修行する/やめる」。負けたら ふつうと 同じ(町へ)。もどり値は 戦った 記録 [{ eid, result }](自動の 検査が 使う) */
+  async function shugyo(id) {
+    const d = course.dungeons[id], fl = trainFoes(course, id), log = [];
+    if (!fl.length) { await say('ここでは 修行できない。'); return log; }
+    for (;;) {
+      const list = fl[Math.floor(Math.random() * fl.length)], eid = list[Math.floor(Math.random() * list.length)];
+      const r = await battle(eid, null, { bg: themeOf(d).bg });
+      log.push({ eid: eid, result: r });
+      if (r === 'lose') return log;
+      if (await choose(['もう一度 修行する', 'やめる'], { cols: 2, prompt: d.name + 'の 前で もう一度 修行する?' }) !== 0) { showMsg(''); return log; }
+    }
   }
   async function gotoFloor(n, at) {
     sfx('stairs'); await fx('fade', 180);
     S.dun.floor = n; cur = dungeonMap();
     const p = at === 'exit' ? cur.floor.exit : cur.floor.start;
-    setPos(p.x, p.y); stepsLeft = 4 + Math.floor(Math.random() * 6); playBgmFor(); save();
-    const d = cur.dun; showMsg('');
+    setPos(p.x, p.y); stepsLeft = randIn(ENCOUNTER.floorStart); playBgmFor(); save();
+    const d = cur.dun; showMsg(''); foesShow();
     toast(d.name + ' ' + floorLabel(d, n) + (cur.isBoss ? '(目安Lv ' + course.enemies[d.boss].level + ')' : ''));
   }
   async function backStairs() {
@@ -1960,7 +2032,7 @@ M.start = function (courseId, mount, host) {
     const h = cur.dun.hidden, d = course.dungeons[h.to];
     await say('【' + d.name + '】\n' + d.unit + '\n目安レベル ' + d.level + '〜' + (d.extra ? '\n※ここから先は 考査範囲外(発展)。挑戦は自分で決めよう。' : ''));
     if (await choose(['すすむ', 'やめる'], { cols: 2, prompt: 'この先へ 進みますか?' }) !== 0) { showMsg(''); return; }
-    S.dun = { id: h.to, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, ret: S.dun.ret, x: 0, y: 0 };
+    S.dun = { id: h.to, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, met: {}, ret: S.dun.ret, x: 0, y: 0 };
     await gotoFloor(0, 'start');
   }
   function unlockedList() {
@@ -2199,7 +2271,7 @@ M.start = function (courseId, mount, host) {
     return '<div class="q"><div class="qtop"><div class="qt">' + mathHTML(q.text) + '</div>' + (q.fig ? '<div class="qfig">' + figureSVG(q.fig) + '<div class="qz">🔍 図をタップで 大きく表示</div></div>' : '') + (q.expr ? '<div class="qe">' + mathHTML(q.expr) + '</div>' : '') +
       (q.hintShown ? '<div class="qh">💡 ' + mathHTML(q.hint) + '</div>' : '') + '</div><div class="qans">' + (body || '') + '<div class="qn"></div></div></div>';
   }
-  const KEYLABEL = { '-': '−', '⌫': '⌫', '分数': '<span class="mf"><span class="mn">□</span><span class="md">□</span></span>', '+': '＋', '<': '＜', '>': '＞', '≦': '＜⇄≦', '.': '.', '±': '±', hint: '💡ヒント', back: 'もどる', undo: '1つ もどす' };
+  const KEYLABEL = { '-': '−', '⌫': '⌫', '分数': '<span class="mf"><span class="mn">□</span><span class="md">□</span></span>', '+': '＋', '<': '＜', '>': '＞', '≦': '＜⇄≦', '.': '.', '±': '±', hint: '💡ヒント', card: '📖公式', back: 'もどる', undo: '1つ もどす' };
   function partHTML(s) {
     if (s === '') return '&nbsp;';
     if (s === '+' || s === '<' || s === '>') return KEYLABEL[s];
@@ -2328,7 +2400,7 @@ M.start = function (courseId, mount, host) {
         const bp = e.target.closest('.bp'); if (bp && cells[act] && cells[act].den !== null) cells[act].part = bp.getAttribute('data-p');
         note = ''; render();
       };
-      function finish(v) { mount.classList.remove('roomy', 'asking'); msgEl.classList.remove('asking'); msgEl.onclick = null; keysEl.onpointerdown = null; keysEl.className = ''; padEl.style.display = ''; modal = null; res(v); }
+      function finish(v) { closeCard(); mount.classList.remove('roomy', 'asking'); msgEl.classList.remove('asking'); msgEl.onclick = null; keysEl.onpointerdown = null; keysEl.className = ''; padEl.style.display = ''; modal = null; res(v); }
       function submit() {
         if (kind === 'choice') { if (!picked.length) { note = 'えらんでから 決定しよう'; return render(); } return finish({ judge: judgeAny(q, picked) }); }
         if (kind === 'order') { if (picked.length < q.order.length) { note = 'すべてを 順に タップしよう'; return render(); } return finish({ judge: judgeAny(q, picked) }); }
@@ -2355,7 +2427,7 @@ M.start = function (courseId, mount, host) {
       }
       function key(k) {
         note = '';
-        if (shapesOpen && k !== 'hint' && k !== 'back') shapesOpen = false;      // 形の一覧を 開いたまま 打ちはじめたら、たたんで 空欄を 見せる
+        if (shapesOpen && k !== 'hint' && k !== 'back' && k !== 'card') shapesOpen = false;      // 形の一覧を 開いたまま 打ちはじめたら、たたんで 空欄を 見せる
         if (k === 'back') return finish(null);
         if (k === 'ok') return submit();
         if (k === 'hint') {
@@ -2364,6 +2436,7 @@ M.start = function (courseId, mount, host) {
           else { b.hints--; q.hintShown = true; sfx('chest'); }
           return render();
         }
+        if (k === 'card') { openCard(q.type); return; }                 // 公式カード(何度でも。ターンは 進まない)
         if (k === 'undo') { picked.pop(); sfx('cursor'); return render(); }
         if (kind === 'choice' || kind === 'order') return;
         if (isDraw) { drawKey(k); sfx('cursor'); return render(); }
@@ -2402,7 +2475,8 @@ M.start = function (courseId, mount, host) {
           h += ex[i] ? kb(ex[i], 'x') : '<span></span>';
         });
       }
-      h += kb('hint', 'f') + kb('back', 'f') + kb('ok', 'ok', 'けってい');
+      /* いちばん下の段: 公式カードの ある型は [ヒント][📖公式][もどる][けってい]、ない型は [ヒント][もどる][けってい(2つぶん)]。段の数は 変わらない */
+      h += kb('hint', 'f') + (CARDS[q.type] ? kb('card', 'f') + kb('back', 'f') + kb('ok', 'ok one', 'けってい') : kb('back', 'f') + kb('ok', 'ok', 'けってい'));
       keysEl.innerHTML = h; keysEl.className = 'on'; padEl.style.display = 'none';
       keysEl.onpointerdown = function (e) { const k = e.target.closest('.k'); if (k) { e.preventDefault(); ensureAudio(); key(k.getAttribute('data-k')); } };
       modal = { noTap: true, key: function (e) {
@@ -2413,7 +2487,7 @@ M.start = function (courseId, mount, host) {
         else if (k === 'Backspace') key(kind === 'order' ? 'undo' : '⌫'); else if (k === 'Enter') key('ok'); else if (k === 'Escape') key('back');
         else if (k === 'Tab' || k === 'ArrowRight' || k === 'ArrowDown') key('next');
         else if (k === '/' && q.keys.indexOf('分数') >= 0) key('分数'); else if ((k === 'r' || k === 's') && q.keys.indexOf('√') >= 0) key('√');
-        else if (k === 'p' && q.keys.indexOf('π') >= 0) key('π'); else if (k === 'e') key('≦'); else if (k === 'h') key('hint'); else return false;
+        else if (k === 'p' && q.keys.indexOf('π') >= 0) key('π'); else if (k === 'e') key('≦'); else if (k === 'h') key('hint'); else if (k === 'c' && CARDS[q.type]) key('card'); else return false;
         return true;
       },
       /* 動作確認用(&debug=): 画面の部品を 直接 操作する */
@@ -2425,20 +2499,41 @@ M.start = function (courseId, mount, host) {
       render();
     });
   }
-  function showExplain(q) {
+  /* まちがえたあとの 解説。いちばん上に「ポイント」(誤答の ひとこと + 使う公式 = ヒントの文。ヒントを 使っていなくても 出す)、
+     その下に こたえ・解説。EXPLAIN_MIN_MS たつまで 閉じない(そのあと「わかった」が 出て、タップで 閉じる)。
+     opt.mistake: 誤答の ひとこと({ msg })。その型に 公式カードが あれば「📖 公式カード」ボタンを 出す */
+  function showExplain(q, opt) {
+    opt = opt || {};
     return new Promise(function (res) {
-      const af = answerFig(q), isT = q.input === 'table';
-      showMsg('<div class="ex"><div class="exa">' + (q.plot ? 'こたえ(正しい図)' : isT ? 'こたえ(正しい表)' : 'こたえ <span class="exf">' + mathHTML(answerText(q)) + '</span>') + '</div>' +
+      const af = answerFig(q), isT = q.input === 'table', mk = opt.mistake;
+      showMsg('<div class="ex"><div class="expt"><div class="ept">ポイント</div>' + (mk && mk.msg ? '<div class="epm">💡 ' + mathHTML(mk.msg) + '</div>' : '') +
+        '<div class="eph">' + mathHTML(q.hint) + '</div></div>' +
+        '<div class="exa">' + (q.plot ? 'こたえ(正しい図)' : isT ? 'こたえ(正しい表)' : 'こたえ <span class="exf">' + mathHTML(answerText(q)) + '</span>') + '</div>' +
         (af ? '<div class="qfig">' + figureSVG(af) + '</div>' : '') + (isT ? '<div class="qtbl">' + tableHTML(q.table, 'answer') + '</div>' : '') +
         (q.exTable ? '<div class="qtbl extbl">' + tableHTML(q.exTable, 'answer') + '</div>' : '') +            // 解説の表(はばが 広いときは 横に スクロール)
-        q.explain.map(function (l) { return '<div class="exl">' + mathHTML(l) + '</div>'; }).join('') + '</div><span class="more">▼</span>');
+        q.explain.map(function (l) { return '<div class="exl">' + mathHTML(l) + '</div>'; }).join('') +
+        (CARDS[q.type] ? '<button class="cardbtn" data-t="' + escH(q.type) + '">📖 公式カードを 見る</button>' : '') + '</div><span class="more exok">わかった ▶</span>');
       const xt = msgEl.querySelector('.extbl');
       if (xt && xt.scrollWidth > xt.clientWidth + 1) xt.insertAdjacentHTML('afterend', '<div class="qz">← 表は 横に スクロールして 全部 見られる →</div>');
-      msgEl.classList.add('done');
-      const at = Date.now(), go = function () { if (Date.now() - at < 500) return; modal = null; msgEl.classList.remove('done'); res(); };
-      modal = { A: go, B: go };
+      const minMs = autoAnswer ? 0 : EXPLAIN_MIN_MS;          // 自動プレイ(&debug=auto の 戦闘)では 待たない
+      let ready = false, closed = false;
+      const tm = setTimeout(function () { if (closed) return; ready = true; msgEl.classList.add('done'); }, minMs);
+      const go = function () { if (!ready || cardEl.className === 'on') return; closed = true; clearTimeout(tm); modal = null; msgEl.classList.remove('done'); res(); };
+      modal = { A: go, B: go, explain: true };
     });
   }
+  /* 公式カード(コースの cards)。入力画面の「📖公式」キーと、解説の ボタンから 開く。タップで とじる(ターンは 進まない) */
+  const cardEl = $('card');
+  function cardHTML(ids) {
+    return '<div class="cin">' + ids.map(function (id) {
+      const c = course.cards[id];
+      return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3><div class="scroll">' + c.lines.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div>' +
+        (c.ex && c.ex.length ? '<div class="cx"><b>例</b>' + c.ex.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div>' : '') + '</div>';
+    }).join('') + '<div class="zt">タップで とじる</div></div>';
+  }
+  function openCard(t) { const ids = CARDS[t]; if (!ids) return false; cardEl.innerHTML = cardHTML(ids); cardEl.className = 'on'; cardEl.scrollTop = 0; sfx('cursor'); return true; }
+  function closeCard() { cardEl.className = ''; cardEl.innerHTML = ''; }
+  cardEl.addEventListener('click', function (e) { e.stopPropagation(); closeCard(); });
   async function cutin(name, line, sprite) {
     const el = $('cutin');
     el.innerHTML = '<div class="band"><canvas width="' + sprite.width + '" height="' + sprite.height + '"></canvas><div><div class="cn">' + escH(name) + '</div><div class="cl">' + escH(line || '') + '</div></div></div>';
@@ -2451,10 +2546,10 @@ M.start = function (courseId, mount, host) {
     await say(bt.name + 'の こうげき! ' + S.name + 'は ' + dmg + 'の ダメージを うけた!');
     return S.hp <= 0;
   }
-  async function battle(eid, Eo) {
-    const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手
+  async function battle(eid, Eo, opt) {
+    const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手。opt.bg: 背景(修行は ダンジョンの 背景)
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
-      spr: enemyCanvas(E), blink: 0, gone: false, bg: cur.bg, lastType: null };
+      spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null };
     S.stats.battles++;
     playBgm(null); sfx('encounter'); await fx('flash', 450);
     mode = 'battle'; setStage('battle'); enameUpdate(); playBgm(boss ? 'boss' : 'battle');
@@ -2463,8 +2558,14 @@ M.start = function (courseId, mount, host) {
     let result = null;
     while (!result) {
       bt.turn++;
-      let q = safeQuestion(course, bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, pickType(bt), function () { return Math.floor(Math.random() * 4294967296); });
+      /* まちがえた 次の問題は、同じ型で 数字を 変えて もう一度(bt.retry。変身して 型の一覧が 変わったときは ふつうに 選ぶ) */
+      const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, again = !!bt.retry && tlist.indexOf(bt.retry.ref) >= 0;
+      const seedFn = function () { return Math.floor(Math.random() * 4294967296); };
+      let q = safeQuestion(course, tlist, again ? bt.retry.ref : pickType(bt), seedFn);
+      for (let k = 0; again && q && k < 6 && qSig(q) === bt.retry.sig; k++) q = safeQuestion(course, tlist, bt.retry.ref, seedFn) || q;      // 同じ数字は さける
+      bt.retry = null;
       if (!q) { await say(bt.name + 'は ふしぎな けむりに つつまれて、どこかへ 消えてしまった……。'); result = 'flee'; break; }
+      if (again && q.type === bt.lastType) toast('同じ型の 問題で もう一度!');
       if (q.plot && S.figChoice) { const q2 = asFigChoice(q, makeRng(Math.floor(Math.random() * 4294967296))); if (q2 && !checkQuestion(q2)) q = q2; }
       bt.lastType = q.type;
       if (job().jest && Math.random() < 0.18) await say(JEST[Math.floor(Math.random() * JEST.length)].replace('{n}', S.name));
@@ -2494,8 +2595,9 @@ M.start = function (courseId, mount, host) {
             const mk = r.judge.mistake;
             if (mk) S.stats.mistakes[mk.tag] = (S.stats.mistakes[mk.tag] || 0) + 1;
             sfx('ng'); hud();
-            await say('ざんねん、不正解……。' + (mk ? '\n💡 ' + mk.msg : ''));
-            await showExplain(q);
+            bt.retry = { ref: tlist.find(function (r) { return typeId(r) === q.type; }) || q.type, sig: qSig(q) };
+            await say('ざんねん、不正解……。');
+            await showExplain(q, { mistake: mk });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
             if (E.training) await say('まとは びくとも しない。解説を 見直して、もう一度!');      // 特訓では 反撃しない
             else {
               const half = !!bt.charm; if (half) { bt.charm = false; await say('まもりの札が 光った! 反撃が 半分に なる。'); }
@@ -2751,6 +2853,49 @@ M.start = function (courseId, mount, host) {
       const recs = [{ key: 'kyukaKadai_2026fuyu_x', kadai: '2026fuyu', subject: kyukaSubject(course), season: 'fuyu', title: '見本', total: 10, rounds: rs }];
       busy = true; await kyukaCheck(recs); await kyukaScreen(recs); busy = false;
     }
+    else if (a[0] === 'shugyo') {
+      /* 修行の 検査(tests/shugyo.js が window.__shugyo を 読む)。発展 以外の 全部の ダンジョンで、本物の 入口の 画面から「修行する」を えらぶ。
+         1戦目の 1問目は まちがえ、ほかは 正解。1戦目の あと「もう一度 修行する」、2戦目の あと「やめる」 */
+      const res = [], asked = []; let point = false, again = 0;
+      bossIds(course).forEach(function (b) { S.flags['boss:' + b] = 1; });              // 魔王の城の 入る条件も みたす
+      S.job = 'warrior';                                                                  // 経験値・ゴールドの 上乗せの ない 職業
+      autoAnswer = function (q) { asked.push({ t: q.type, s: qSig(q) }); return { judge: judgeAny(q, asked.length === 1 ? wrongInput(q) : correctInput(q)) }; };
+      setInterval(function () {
+        if (!modal) return;
+        const labels = Array.from(chEl.querySelectorAll('.ch')).map(function (b) { return b.textContent; });
+        if (labels.length) {
+          const want = labels.indexOf('修行する') >= 0 ? labels.indexOf('修行する') : labels[0] === 'もう一度 修行する' ? (again++ === 0 ? 0 : 1) : 0;
+          for (let k = 0; k < want; k++) modal.dir('right');
+          modal.A(); return;
+        }
+        if (modal.explain && msgEl.querySelector('.expt .eph')) point = true;
+        if (modal.A) modal.A();
+      }, 5);
+      const totalXp = function () { let t = S.xp; for (let l = 1; l < S.lv; l++) t += rules.needXp(l); return t; };
+      busy = true;
+      try {
+        for (const id of Object.keys(course.dungeons).filter(function (d) { return !course.dungeons[d].extra; })) {
+          const fl = trainFoes(course, id), foes = [].concat.apply([], fl), types = {};
+          foes.forEach(function (e) { course.enemies[e].types.forEach(function (r) { types[typeId(r)] = 1; }); });
+          S.lv = Math.min(rules.levelCap(course, S.flags) - 3, Math.max.apply(null, foes.map(function (e) { return course.enemies[e].level; })) + 2);
+          S.hp = maxHp(); S.xp = 0; S.dun = null; S.pos = Object.assign({}, course.start); loadMap();
+          asked.length = 0; point = false; again = 0;
+          const g0 = S.gold, x0 = totalXp(), pos0 = JSON.stringify(S.pos);
+          const log = await enterDungeon(id, { map: S.pos.map, x: S.pos.x, y: S.pos.y }) || [];
+          const wins = log.filter(function (l) { return l.result === 'win'; });
+          res.push({ id: id, battles: log.map(function (l) { return l.eid + ':' + l.result; }),
+            foesOk: log.length > 0 && log.every(function (l) { return foes.indexOf(l.eid) >= 0 && !course.enemies[l.eid].boss; }),
+            typesOk: asked.length > 0 && asked.every(function (x) { return types[x.t]; }),
+            retry: asked.length > 1 && asked[0].t === asked[1].t, newNums: asked.length > 1 && asked[0].s !== asked[1].s, point: point,
+            xp: totalXp() - x0, xpWant: wins.reduce(function (s, l) { return s + rules.xpOf(course.enemies[l.eid]); }, 0),
+            gold: S.gold - g0, goldWant: wins.reduce(function (s, l) { return s + rules.goldOf(course.enemies[l.eid]); }, 0),
+            stay: !S.dun && JSON.stringify(S.pos) === pos0 && mode === 'map' });
+        }
+      } catch (e) { res.push({ error: String(e.stack || e) }); }
+      busy = false; autoAnswer = null;
+      window.__shugyo = { done: true, res: res };
+      ov('<div style="font-size:11px;line-height:1.6;font-weight:normal;word-break:break-all">修行の 検査<br>' + res.map(function (r) { return escH(JSON.stringify(r)); }).join('<br>') + '</div>');
+    }
     else if (a[0] === 'sprites') {
       const list = [];
       JOBS.forEach(function (j) { list.push(heroCanvas(j.id, 0)); list.push(heroCanvas(j.id, 1)); });
@@ -2767,7 +2912,8 @@ M.start = function (courseId, mount, host) {
       let q = buildQuestion(course, a[1], makeRng(parseInt(a[2] || '1', 10)));
       if (params.get('figchoice') === '1' && q.plot) q = asFigChoice(q, makeRng(7)) || q;
       q.hintShown = true;
-      if (a[0] === 'ask') { askAnswer(q, bt, q.answers); if (q.input !== 'form' && params.get('fill') !== '0') modal.dev.fill(); if (params.get('zoom') === '1' && msgEl.querySelector('.qfig')) msgEl.querySelector('.qfig').click(); } else showExplain(q);
+      if (a[0] === 'ask') { askAnswer(q, bt, q.answers); if (q.input !== 'form' && params.get('fill') !== '0') modal.dev.fill(); if (params.get('zoom') === '1' && msgEl.querySelector('.qfig')) msgEl.querySelector('.qfig').click(); if (params.get('card') === '1') openCard(q.type); }
+      else { showExplain(q, { mistake: params.get('mk') === '0' ? null : q.mistakes[0] }); if (params.get('card') === '1') openCard(q.type); }      // 解説: 1つ目の 誤答の ひとことを 出す(&mk=0 で 出さない)。&card=1 で 公式カードを 開いた状態
     } else if (a[0] === 'fit') {
       /* 入力画面の 置き場所の検査: 全部の型(図・選ぶ・並べ替え・不等式・かく図・表・空欄)を 出して(ヒントも 表示)、答えの部分と キーが 画面の中に あるかを 測る。
          結果は 画面と window.__fit に 出す(tests/layout.js が 読む)。&debug=fit:型ID で 1つの型だけ、&n= で 種の数 */
@@ -2800,7 +2946,8 @@ M.start = function (courseId, mount, host) {
         res.map(function (r) { return escH(r.type + '#' + r.seed + ' ' + r.input + ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px 図' + r.m.fig + 'px' + (r.m.scroll ? ' (問題文スクロール)' : '') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
     } else if (a[0] === 'dun') {
       S.dun = { id: a[1], floor: parseInt(a[2] || '0', 10), seed: 12345, opened: {}, ret: course.start, x: 0, y: 0 };
-      cur = dungeonMap(); setPos(cur.floor.start.x, cur.floor.start.y);
+      S.dun.met = { [S.dun.floor]: parseInt(params.get('met') || '0', 10) };          // &met= で この階で もう 出会った 敵の数
+      cur = dungeonMap(); setPos(cur.floor.start.x, cur.floor.start.y); foesShow();
     } else if (a[0] === 'world') {            // はじめのマップの出口の先(外の世界)へ
       const lg = Object.assign({}, M.BASE_LEGEND, course.legend || {}, course.maps[course.start.map].legend || {});
       const ex = Object.keys(lg).map(function (k) { return lg[k].event; }).filter(function (e) { return e && e.type === 'map'; })[0];
@@ -2862,6 +3009,14 @@ M.start = function (courseId, mount, host) {
         wrongMode = 2; const zr = [];
         for (const e of Object.keys(course.enemies)) { if (course.enemies[e].boss) continue; S.lv = course.enemies[e].level + 2; S.hp = maxHp(); zr.push(e + ':' + await battle(e)); }
         log.push('ザコ ' + zr.length + ' 体(正解と不正解を まぜる)→ ' + zr.join(' '));
+        /* まちがえた 次の問題は 同じ型で 数字を 変えて もう一度 */
+        const multi = Object.keys(course.enemies).filter(function (e) { const E2 = course.enemies[e]; return !E2.boss && E2.types.length > 1; })[0];
+        if (multi) {
+          const asked = [], a0 = autoAnswer; let nth = 0;
+          autoAnswer = function (q) { asked.push({ t: q.type, s: qSig(q) }); return { judge: judgeAny(q, nth++ === 0 ? wrongInput(q) : correctInput(q)) }; };
+          S.lv = course.enemies[multi].level + 2; S.hp = maxHp(); await battle(multi); autoAnswer = a0;
+          log.push('まちがえた 次の問題(' + multi + ')→ 同じ型=' + (asked.length > 1 && asked[0].t === asked[1].t) + ' 数字が ちがう=' + (asked.length > 1 && asked[0].s !== asked[1].s) + '(' + asked.map(function (x) { return x.t; }).join(' → ') + ')');
+        }
         /* 本物の入力画面で、全部の型の正解を 入力して 決定する(入力画面が止まらないかの確認) */
         const auto0 = autoAnswer; autoAnswer = null; let uiOk = 0; const uiNg = [], byKind = {};
         for (const tid of Object.keys(course.types)) {
@@ -2912,6 +3067,28 @@ M.start = function (courseId, mount, host) {
           modal.key({ key: 'Escape' }); await pr;
           log.push('図の拡大(' + figType + '): タップで 開く=' + opened + ' もう一度タップで とじる=' + closed + ' 入力画面は そのまま=' + still);
         }
+        /* 解説の「ポイント」欄と 1.5秒(自動プレイの 戦闘の外なので 本物と 同じ 待ち時間) */
+        const exType = Object.keys(course.types)[0], qx = buildQuestion(course, exType, makeRng(5)), t0 = Date.now();
+        const pex = showExplain(qx, { mistake: qx.mistakes[0] });
+        const point = !!msgEl.querySelector('.expt .eph'), early = (modal.A(), !!modal);          // すぐ タップしても 閉じない
+        await pex;
+        log.push('解説(' + exType + '): ポイント欄=' + point + ' すぐの タップでは 閉じない=' + early + ' 閉じるまで ' + (Date.now() - t0) + 'ms(' + EXPLAIN_MIN_MS + 'ms 以上)');
+        /* 公式カード: 入力画面の 📖 キー → 開く → タップで とじる。解説の ボタンからも 開く */
+        const cardType = Object.keys(course.types).filter(function (t) { return CARDS[t]; })[0];
+        if (cardType) {
+          const pr = askAnswer(buildQuestion(course, cardType, makeRng(4)), { hints: 1 });
+          const hasKey = !!keysEl.querySelector('[data-k="card"]'); modal.key({ key: 'c' });
+          const opened = cardEl.className === 'on' && cardEl.querySelectorAll('.cd').length > 0; cardEl.click();
+          const closed = cardEl.className === '', still = !!modal && !!msgEl.querySelector('.qans');
+          modal.key({ key: 'Escape' }); await pr;
+          const qc = buildQuestion(course, cardType, makeRng(6)), pc = showExplain(qc, { mistake: qc.mistakes[0] });
+          const btn = msgEl.querySelector('.cardbtn'); if (btn) btn.click();
+          const opened2 = cardEl.className === 'on'; modal.A(); const kept = !!modal; cardEl.click(); await pc;
+          log.push('公式カード(' + cardType + ' → ' + CARDS[cardType].join(',') + '): 📖キー=' + hasKey + ' 開く=' + opened + ' タップで とじる=' + closed + ' 入力画面は そのまま=' + still +
+            ' / 解説の ボタンで 開く=' + opened2 + ' カードの 上の タップで 解説は 閉じない=' + kept);
+          const noCard = Object.keys(course.types).filter(function (t) { return !CARDS[t]; });
+          log.push('公式カードの ない型 ' + noCard.length + ' 個' + (noCard.length ? '(' + noCard.join(',') + ')' : ''));
+        } else log.push('公式カード: このコースには まだ ない');
         autoAnswer = auto0;
         log.push('入力画面で 全型の正解を 入力 → 正解 ' + uiOk + ' 問 ' + JSON.stringify(byKind) + ' / 失敗 ' + (uiNg.length ? uiNg.join(', ') : 'なし'));
         S.dun = { id: 'nai', floor: 9, seed: 1, opened: null, x: -5, y: 99 }; loadMap(); log.push('こわれた再開データ(ない ダンジョン)→ dun=' + S.dun + ' map=' + S.pos.map);
@@ -2942,7 +3119,7 @@ M.start = function (courseId, mount, host) {
   /* ほかのゲーム(育成ゲーム pet.js)に、入力画面・解説・音だけを 貸し出す。host を わたしたときは RPG を 始めない(セーブも さわらない)。 */
   if (host) {
     return {
-      ask: askAnswer, explain: showExplain, clear: function () { modal = null; showMsg(''); zoomClose(); },
+      ask: askAnswer, explain: showExplain, clear: function () { modal = null; showMsg(''); zoomClose(); closeCard(); }, card: openCard, cardOpen: function () { return cardEl.className === 'on'; },
       sfx: sfx, setSound: setSound, soundOn: function () { return soundOn; },
       tone: function (freq, delay, dur, type, vol) { if (!soundOn) return; ensureAudio(); if (AC) tone(freq, AC.currentTime + 0.01 + delay, dur, type || 'sine', vol || 0.05); },
       dev: function () { return modal && modal.dev; }, key: function (k) { if (modal && modal.key) modal.key({ key: k }); }, tap: function () { if (modal && modal.A) modal.A(); }
