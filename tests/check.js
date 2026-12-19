@@ -805,6 +805,12 @@ ids.forEach(function (cid) {
         ok(!bad, '数学II ' + id + ': 問題が y = … なら ヒント・解説の 最初に「f(x) = … と すると」、増減表は y\'・y(' + bad + ')');
       });
     }
+    /* 公式の巻物は、同じ ID の カードを 開く(2026-12-20 先生の承認ずみ)。カードの ある コースでは 巻物と カードが 1対1 */
+    if ((C.scrolls || []).length) {
+      const si = C.scrolls.map(s => s.id).sort().join(','), ci = Object.keys(C.cards).sort().join(',');
+      ok(si === ci, C.id + ': 巻物と 公式カードが 1対1(巻物 ' + si + ' / カード ' + ci + ')');
+      ok(C.scrolls.every(s => Array.isArray(s.lines) && s.lines.length > 0), C.id + ': 巻物の 文も 残す(カードの ない とき・KaTeX が 読みこめない ときに 出す)');
+    }
     // 発展(隠しダンジョン)だけの型を のぞいて、草原・ダンジョン・魔王の城の 全部の型に カードが ある
     const inExtra = {}, inMain = {};
     const mark = (o, e) => { const E = C.enemies[e]; if (E) E.types.concat(E.phase2 ? E.phase2.types : []).forEach(r => { o[typeof r === 'string' ? r : r.type] = 1; }); };

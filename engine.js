@@ -2297,8 +2297,11 @@ M.start = function (courseId, mount, host) {
     await battle('#train', { name: '特訓の まと', sprite: '#train', level: S.lv, hp: SHOP_RULES.trainHp, atk: 1, xp: rules.xpOf({ level: S.lv, hp: 1 }), training: true, types: ts });
     return 'done';
   }
-  /* 公式の巻物を 読む(コースの scrolls: { id, name, price, lines }) */
-  function readScroll(s) {
+  /* 公式の巻物を 読む(コースの scrolls: { id, name, price, lines })。
+     巻物と 同じ ID の 公式カードが あり、KaTeX が 読みこまれていれば、そのカードを 開く(上に「📜 巻物の名前」。2026-12-20 先生の承認ずみ)。
+     カードの ない コース・KaTeX が 読みこめない ときは、今までどおり 巻物の 文を 出す。買った記録・記録のことばは 変わらない */
+  function readScroll(s, plain) {           // plain: 巻物の 文で 出す(開発用 &debug=scroll:ID&plain=1。KaTeX が 読みこめない ときの 見本)
+    if (!plain && course.cards && course.cards[s.id] && katexLib()) return new Promise(function (res) { showCards([s.id], { label: s.name, onClose: res }); });
     return new Promise(function (res) {
       ov('<div class="crt"><h2>' + escH(s.name) + '</h2><div class="scroll">' + s.lines.map(function (l) { return '<div class="sl">' + mathHTML(l) + '</div>'; }).join('') + '</div><button id="clb" class="big">とじる</button></div>');
       ovEl.onclick = function (e) { if (e.target.id === 'clb') { ovClose(); res(); } };
@@ -2670,14 +2673,14 @@ M.start = function (courseId, mount, host) {
      文面の $…$ は KaTeX で 表示する(katex/ フォルダ。index.html・pet.html が defer で 読みこむ)。カードの ほかは 今までどおり mathHTML。
      KaTeX が まだ 読みこまれていないときは「読みこみ中」を 出して 0.2秒ごとに 待ち、読みこまれたら かき直す(10秒で あきらめる) */
   const cardEl = $('card');
-  let cardIds = null, cardPoll = 0;
+  let cardIds = null, cardPoll = 0, cardOnClose = null, cardLabel = '';
   function cardHTML(ids, fail) {
-    const K = katexLib();
+    const K = katexLib(), lab = cardLabel ? '<div class="csl">📜 ' + escH(cardLabel) + '</div>' : '';      // 巻物から 開いたときの 見出し
     /* KaTeX が まだ ない・読みこめない ときも 図は ふつうの 文字で 出す(読みこまれたら かき直して KaTeX に 置きかえる) */
-    if (!K) return '<div class="cin"><div class="cd"><h3>📖 公式カード</h3>' + ids.map(function (id) { return cardFigsHTML(course.cards[id]); }).join('') + '<div class="scroll"><div class="sl">' +
+    if (!K) return '<div class="cin">' + lab + '<div class="cd"><h3>📖 公式カード</h3>' + ids.map(function (id) { return cardFigsHTML(course.cards[id]); }).join('') + '<div class="scroll"><div class="sl">' +
       (fail ? '公式カードを 読みこめませんでした。ページを 読みなおしてね' : '読みこみ中…') + '</div></div></div><div class="zt">タップで とじる</div></div>';
     const line = function (l) { return '<div class="sl">' + cardLineHTML(l, K) + '</div>'; };
-    return '<div class="cin">' + ids.map(function (id) {
+    return '<div class="cin">' + lab + ids.map(function (id) {
       const c = course.cards[id];
       return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3>' + cardFigsHTML(c) + '<div class="scroll">' + c.lines.map(line).join('') + '</div>' +
         (c.ex && c.ex.length ? '<div class="cx"><b>例</b>' + c.ex.map(line).join('') + '</div>' : '') + '</div>';
@@ -2685,7 +2688,12 @@ M.start = function (courseId, mount, host) {
   }
   function openCard(t) {
     const ids = CARDS[t]; if (!ids) return false;
-    clearInterval(cardPoll); cardIds = ids;
+    return showCards(ids);
+  }
+  /* カードを ID で 開く。opt.label: 上に 出す 巻物の 名前、opt.onClose: とじたときに 呼ぶ(巻物を 読む ときに 使う) */
+  function showCards(ids, opt) {
+    opt = opt || {};
+    clearInterval(cardPoll); cardIds = ids; cardLabel = opt.label || ''; cardOnClose = opt.onClose || null;
     cardEl.innerHTML = cardHTML(ids); cardEl.className = 'on'; cardEl.scrollTop = 0; sfx('cursor');
     cardTexFigs(cardEl, katexLib());
     if (!katexLib()) {
@@ -2698,7 +2706,11 @@ M.start = function (courseId, mount, host) {
     }
     return true;
   }
-  function closeCard() { clearInterval(cardPoll); cardIds = null; cardEl.className = ''; cardEl.innerHTML = ''; }
+  function closeCard() {
+    const f = cardOnClose;
+    clearInterval(cardPoll); cardIds = null; cardLabel = ''; cardOnClose = null; cardEl.className = ''; cardEl.innerHTML = '';
+    if (f) f();
+  }
   /* 公式カードの 表示の検査(&debug=fit と tests/layout.js。RPG と 育成ゲームで 共通):型の一覧が 使う カードの 組み合わせを 1つずつ 開いて 測る */
   async function checkCards(types) {
     const out = [], seen = {};
@@ -3032,6 +3044,10 @@ M.start = function (courseId, mount, host) {
     if (params.get('rich') === '1') { S.gold = 9999; S.items.book = 2; S.items.charm = 2; S.stats.types = { [Object.keys(course.types)[0]]: [1, 3] }; hud(); }     // 買い物・道具・特訓の 確認用
     if (a[0] === 'tap') { tapTile(parseInt(a[1], 10), parseInt(a[2], 10)); }
     else if (a[0] === 'shop') { busy = true; await shop(); busy = false; }
+    else if (a[0] === 'scroll') {             // 公式の巻物を 読んだ 画面(&debug=scroll:巻物ID。&plain=1 で 巻物の 文 = KaTeX が 読みこめない ときの 見本)
+      const s = (course.scrolls || []).filter(function (x) { return x.id === a[1]; })[0] || (course.scrolls || [])[0];
+      if (s) { for (let i = 0; i < 100 && !katexLib() && params.get('plain') !== '1'; i++) await wait(100); busy = true; await readScroll(s, params.get('plain') === '1'); busy = false; showMsg(''); }
+    }
     else if (a[0] === 'kyuka') {              // 休み課題の ごほうびの 知らせと 画面(見本の記録。&n= で 完了した回の数)
       const n = Math.max(0, Math.min(10, parseInt(params.get('n') || '10', 10))), rs = []; for (let i = 1; i <= n; i++) rs.push(i);
       const recs = [{ key: 'kyukaKadai_2026fuyu_x', kadai: '2026fuyu', subject: kyukaSubject(course), season: 'fuyu', title: '見本', total: 10, rounds: rs }];
@@ -3276,6 +3292,23 @@ M.start = function (courseId, mount, host) {
           const noCard = Object.keys(course.types).filter(function (t) { return !CARDS[t]; });
           log.push('公式カードの ない型 ' + noCard.length + ' 個' + (noCard.length ? '(' + noCard.join(',') + ')' : ''));
         } else log.push('公式カード: このコースには まだ ない');
+        /* 公式の巻物: カードの ある 巻物は カード(上に 📜 巻物の名前)、とじると もどる。ない 巻物・plain は 巻物の 文 */
+        if ((course.scrolls || []).length) {
+          for (let i = 0; i < 100 && !katexLib(); i++) await wait(100);
+          const sr = [];
+          for (const s of course.scrolls) {
+            let done = false; const pr = readScroll(s).then(function () { done = true; });
+            const asCard = cardEl.className === 'on', lab = asCard && cardEl.querySelector('.csl') && cardEl.querySelector('.csl').textContent.indexOf(s.name) >= 0;
+            const nm = asCard && cardEl.querySelector('.cd h3') ? cardEl.querySelector('.cd h3').textContent : '';
+            const tx = asCard && !!cardEl.querySelector('.katex') && !cardEl.querySelector('.katex-error');
+            if (asCard) cardEl.click(); else { const b = $('clb'); if (b) ovEl.onclick({ target: b }); }
+            await pr;
+            sr.push(s.id + (asCard ? '→カード「' + nm.replace('📖 ', '') + '」 見出し=' + lab + ' KaTeX=' + tx : '→巻物の文') + ' とじる=' + done);
+          }
+          const s0 = course.scrolls[0], pp = readScroll(s0, true), plainOk = ovEl.className === 'on' && !!ovEl.querySelector('.crt .sl') && cardEl.className !== 'on';
+          ovEl.onclick({ target: $('clb') }); await pp;
+          log.push('公式の巻物: ' + sr.join(' / ') + ' / KaTeX なしでは 巻物の文=' + plainOk);
+        }
         autoAnswer = auto0;
         log.push('入力画面で 全型の正解を 入力 → 正解 ' + uiOk + ' 問 ' + JSON.stringify(byKind) + ' / 失敗 ' + (uiNg.length ? uiNg.join(', ') : 'なし'));
         S.dun = { id: 'nai', floor: 9, seed: 1, opened: null, x: -5, y: 99 }; loadMap(); log.push('こわれた再開データ(ない ダンジョン)→ dun=' + S.dun + ' map=' + S.pos.map);
