@@ -1109,7 +1109,7 @@ P.start = function (courseId, app) {
   }
 
   /* ---------- 休み課題の ごほうび(kyuka-kadai の 記録を 読むだけ。開発用表示の間は 読まない)---------- */
-  function kyukaRecs() { if (DEV) return []; try { return M.kyuka.read(localStorage, M.kyuka.subject(course)); } catch (e) { return []; } }
+  function kyukaRecs() { const s = M.kyuka.subject(course); if (DEV || !s) return []; try { return M.kyuka.read(localStorage, s); } catch (e) { return []; } }     // kyuka: false の コースでは 渡さない
   /* まだ受け取っていない ごほうびを 渡して 知らせる。小物は いまの子が その場所に 何も つけていなければ つけ、家具は 部屋に 置く */
   async function kyukaCheck(recs) {
     const got = kyukaGive(S, recs || kyukaRecs());
@@ -1136,7 +1136,8 @@ P.start = function (courseId, app) {
         const se = M.kyuka.SEASONS[r.season], got = r.rounds.filter(function (n) { return S.kyuka[r.kadai + ':' + n]; });
         return '<div class="lab">' + (se ? se.mark + ' ' : '') + esc(M.kyuka.name(r)) + (r.title ? '(' + esc(r.title) + ')' : '') + '</div><p class="note">期間の中に 完了: ' + r.rounds.length + ' / ' + r.total + ' 回' +
           (got.length ? '<br>受け取った回: ' + esc(M.kyuka.rounds(got)) : '') + (S.kyuka[r.kadai + ':all'] ? '<br>全部の回の ごほうびも 受け取った' : '<br>あと ' + (r.total - r.rounds.length) + '回で 季節の 品物') + '</p>';
-      }).join('') : '<p class="note">この端末には まだ 休み課題の 記録が ない。(課題を 解いたのと 同じ端末・同じブラウザで 開いてね)</p>') +
+      }).join('') : !recsIn && !M.kyuka.subject(course) ? '<p class="note">この コースでは 休み課題の ごほうびは 渡していない。(新しい コースを ひらくと 受け取れるよ)</p>'
+        : '<p class="note">この端末には まだ 休み課題の 記録が ない。(課題を 解いたのと 同じ端末・同じブラウザで 開いてね)</p>') +
       '<div class="lab">季節の 品物</div><div class="grid">' + ITEMS.filter(function (it) { return it.season; }).map(function (it) { const own = !!S.owned[it.id]; return '<div class="card ' + (own ? 'own' : 'yet') + ' ltd">' + itemIcon(it.id) + '<span>' + esc(it.name) + '</span><small class="lim">' + M.kyuka.SEASONS[it.season].mark + M.kyuka.SEASONS[it.season].name + (own ? '・持っている' : '') + '</small></div>'; }).join('') + '</div>');
   }
 

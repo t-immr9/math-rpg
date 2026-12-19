@@ -335,16 +335,17 @@ sup:has(.mf){vertical-align:.9em}
 <script>
 /* コース一覧。コースを追加したら、ここに1行足す(RPG の index.html と 同じコースを 使う)。
    from: 'YYYY-MM-DD' … この日から 出す / to: 'YYYY-MM-DD' … この日まで 出す(端末の日付。確認は ?date=2027-01-08 のように 付けて開く)。
-   出していない日も ?course=<コースID> で 直接 開ける。 */
+   出していない日も ?course=<コースID> で 直接 開ける。
+   kyuka: false … 休み課題の ごほうびを 渡さない コース(コースの ファイルの kyuka: false と そろえる。🎁 を 付けない)。並びは 上から この順。 */
 var COURSES = [
-  /* 2学期期末の ペットは 2027-01-07 まで(2つのペットが 別々に 育たないように。記録は 消えずに残り、学年末コースが 引き継ぐ。2026-12-13 先生の指示) */
-  { id: 'suu1-2gakki-kimatsu', title: '数学I 2学期期末', sub: '2次方程式・2次不等式・データの分析', to: '2027-01-07' },
-  { id: 'suu2-2gakki-kimatsu', title: '数学II 2学期期末', sub: '加法定理 〜 指数関数・対数関数', to: '2027-01-07' },
-  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体', to: '2027-01-07' },
-  /* 学年末の 3コースは 3学期の初日(2027-01-08)から 出す */
-  { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量', from: '2027-01-08' },
-  { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)', from: '2027-01-08' },
-  { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式', from: '2027-01-08' }
+  /* 学年末の 3コースは 冬休みの 初日(2026-12-21)から 出す(冬休みの 予習。2026-12-20 先生の指示。前は 2027-01-08 から) */
+  { id: 'suu1-3gakki-gakunenmatsu', title: '数学I 学年末', sub: '三角比・正弦定理・余弦定理・三角形の面積・図形の計量', from: '2026-12-21' },
+  { id: 'suu2-3gakki-gakunenmatsu', title: '数学II 学年末', sub: '微分法と積分法(導関数・接線・極値・最大最小・積分・面積)', from: '2026-12-21' },
+  { id: 'suuA-3gakki-gakunenmatsu', title: '数学A 学年末', sub: '約数・最大公約数・互除法・互いに素・1次不定方程式', from: '2026-12-21' },
+  /* 2学期期末の ペットは 2026-12-20 まで(2つのペットが 別々に 育たないように。記録は 消えずに残り、学年末コースが 引き継ぐ。2026-12-20 先生の指示。前は 2027-01-07 まで) */
+  { id: 'suu1-2gakki-kimatsu', title: '数学I 2学期期末', sub: '2次方程式・2次不等式・データの分析', to: '2026-12-20', kyuka: false },
+  { id: 'suu2-2gakki-kimatsu', title: '数学II 2学期期末', sub: '加法定理 〜 指数関数・対数関数', to: '2026-12-20', kyuka: false },
+  { id: 'suuA-2gakki-kimatsu', title: '数学A 2学期期末', sub: '接弦定理・方べきの定理・2つの円・作図・空間図形・多面体', to: '2026-12-20', kyuka: false }
 ];
 (function () {
   var app = document.getElementById('app');
@@ -353,9 +354,10 @@ var COURSES = [
     /* 休み課題の 記録が ある科目の コースに 🎁 を つける(ごほうびは コースを ひらくと 受け取れる) */
     var gift = {}; MathRPG.kyuka.read(localStorage).forEach(function (r) { if (r.rounds.length) gift[r.subject] = 1; });
     var list = MathRPG.visibleCourses(COURSES, MathRPG.courseToday(location.search));
+    var mark = function (c) { return c.kyuka !== false && !!gift[c.id.split('-')[0]]; };     // kyuka: false の コースには 付けない
     app.innerHTML = '<div class="courses"><h1>すうがくペット</h1><p>毎日 3分、いっしょに 育とう。コースを えらんでね。</p>' +
-      (Object.keys(gift).length ? '<p class="kyk">🎁 休み課題の ごほうびは、🎁の コースを えらぶと 受け取れます。<br>' + MathRPG.kyuka.NOTE + '。</p>' : '') +
-      list.map(function (c) { return '<a href="?course=' + c.id + '">' + (gift[c.id.split('-')[0]] ? '🎁 ' : '') + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
+      (list.some(mark) ? '<p class="kyk">🎁 休み課題の ごほうびは、🎁の コースを えらぶと 受け取れます。<br>' + MathRPG.kyuka.NOTE + '。</p>' : '') +
+      list.map(function (c) { return '<a href="?course=' + c.id + '">' + (mark(c) ? '🎁 ' : '') + c.title + '<small>' + c.sub + '</small></a>'; }).join('') + '</div>';
     return;
   }
   var s = document.createElement('script');

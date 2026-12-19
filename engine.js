@@ -1415,7 +1415,9 @@ function pwDecode(course, text) {
 const KYUKA_RE = /^kyukaKadai_([0-9A-Za-z]+)_(suu1|suu2|suuA)$/;
 const KYUKA_SEASONS = { fuyu: { name: '冬休み', mark: '❄' }, haru: { name: '春休み', mark: '🌸' }, natsu: { name: '夏休み', mark: '🌻' } };
 const KYUKA_NOTE = 'ゲームのごほうびは成績に関係ありません';
-function kyukaSubject(course) { const s = course && (course.kyuka || (/^(suu1|suu2|suuA)-/.exec(String(course.id || '')) || [])[1]); return s || null; }
+/* コースの 科目(どの 課題の 記録を 読むか)。コースに kyuka: false と 書くと、その コースでは ごほうびを 渡さない(null。
+   2026-12-20 先生の指示:ごほうびは 学年末の コースだけで 渡す)。科目が 決まらない コースも 渡さない(全部の 科目を 読まない) */
+function kyukaSubject(course) { if (!course || course.kyuka === false) return null; const s = course.kyuka || (/^(suu1|suu2|suuA)-/.exec(String(course.id || '')) || [])[1]; return s || null; }
 function kyukaSeason(kadai) { const m = /(fuyu|haru|natsu)$/.exec(String(kadai)); return m ? m[1] : null; }
 function kyukaName(rec) { const s = KYUKA_SEASONS[rec.season]; return (s ? s.name : '休み') + '課題'; }
 /* 1つの記録を読む。読めない・形が ちがうときは null(記録は さわらない) */
@@ -2963,7 +2965,7 @@ M.start = function (courseId, mount, host) {
   }
 
   /* ---------- 休み課題の ごほうび(kyuka-kadai の 記録を 読むだけ。開発用表示の間は 読まない)---------- */
-  function kyukaRecs() { if (DEV) return []; try { return kyukaRead(localStorage, kyukaSubject(course)); } catch (e) { return []; } }
+  function kyukaRecs() { const s = kyukaSubject(course); if (DEV || !s) return []; try { return kyukaRead(localStorage, s); } catch (e) { return []; } }
   /* まだ受け取っていない ごほうびを 渡して 知らせる。recs を 渡すと それを使う(開発用の 見本) */
   async function kyukaCheck(recs) {
     const got = kyukaGiveRpg(S, recs || kyukaRecs());
@@ -2999,7 +3001,8 @@ M.start = function (courseId, mount, host) {
             const se = KYUKA_SEASONS[r.season], got = r.rounds.filter(function (n) { return S.kyuka[r.kadai + ':' + n]; });
             return '<div class="lab">' + (se ? se.mark + ' ' : '') + escH(kyukaName(r)) + (r.title ? '(' + escH(r.title) + ')' : '') + '</div><p class="note">期間の中に 完了: ' + r.rounds.length + ' / ' + r.total + ' 回' +
               (got.length ? '<br>受け取った回: ' + escH(kyukaRounds(got)) : '') + (S.kyuka[r.kadai + ':all'] ? '<br>全部の回の ごほうびも 受け取った' : '<br>あと ' + (r.total - r.rounds.length) + '回で 全部の回の ごほうび') + '</p>';
-          }).join('') : '<p class="note">この端末には まだ 休み課題の 記録が ありません。<br>(課題を 解いたのと 同じ端末・同じブラウザで 開いてください)</p>') +
+          }).join('') : !recsIn && !kyukaSubject(course) ? '<p class="note">この コースでは 休み課題の ごほうびは 渡していません。<br>(新しい コースを ひらくと 受け取れます)</p>'
+            : '<p class="note">この端末には まだ 休み課題の 記録が ありません。<br>(課題を 解いたのと 同じ端末・同じブラウザで 開いてください)</p>') +
           '<div class="lab">衣装(見た目だけ。強さは 変わらない)</div>' +
           (own.length ? '<div class="row">' + own.map(function (c) { return '<button data-c="' + c + '" class="' + (S.costume === c ? 'sel' : '') + '">' + escH(COSTUMES[c].short) + (S.costume === c ? '(着ている)' : '') + '</button>'; }).join('') + '<button data-c="" class="' + (S.costume ? '' : 'sel') + '">衣装なし</button></div>' : '<p class="note">まだ ありません。</p>') +
           '<div class="chead" style="justify-content:center;margin-top:10px"><canvas id="kcv" width="64" height="64"></canvas></div><button id="clb" class="big">とじる</button></div>');

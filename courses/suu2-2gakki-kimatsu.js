@@ -1259,6 +1259,8 @@ const dungeons = {
 
 M.registerCourse({
   id: 'suu2-2gakki-kimatsu',
+  /* 休み課題の ごほうびは 渡さない(学年末の コースだけで 渡す。2026-12-20 先生の指示。engine.js の kyukaSubject) */
+  kyuka: false,
   /* 育成ゲーム(pet.js)用: 草原の型が どの単元(ダンジョン)の 基本問題か。RPG では 使わない */
   pet: { basic: { 'trig-value': ['cave', 'tower'], 'deg-rad': ['cave', 'tower'], 'sqrt-basic': 'forest', 'pow-basic': ['forest', 'logtower'], 'log-basic': 'logtower' } },
   /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
