@@ -95,7 +95,8 @@ types['g-ratio'] = {
     return {
       text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, { a: N(a), b: N(b), c: N(c) }), form: f + ' A = □', answers: [ans], keys: ['分数'],
       num: [Math[f](ang)],
-      hint: 'sin A = {対辺(高さ)/斜辺}、cos A = {隣辺(底辺)/斜辺}、tan A = {対辺(高さ)/隣辺(底辺)}',
+      // ヒントは きかれている比の 1行だけ(2026-12-19 先生の承認。3つ ならべると ペットの 320×568 で 問題文の部分に 入りきらないため。3つ全部は 公式カード)
+      hint: { sin: 'sin A = {対辺(高さ)/斜辺}', cos: 'cos A = {隣辺(底辺)/斜辺}', tan: 'tan A = {対辺(高さ)/隣辺(底辺)}' }[f],
       explain: ['A の 対辺は BC = ' + a + '、隣辺は CA = ' + b + '、斜辺は AB = ' + c, f + ' A = ' + mk(ans)],
       mistakes: U.mistakes([ans], [mis])
     };

@@ -1110,10 +1110,12 @@ const P = require('../pet.js');
     const pet = S.pets[0], gp = pet.gp, st = P.stageOf(pet), coins = S.coins, total = S.days.total, best = S.days.best;
     const r = P.touch(S, day(3 + gap));
     ok(S.pets.length === 1 && pet.gp === gp && P.stageOf(pet) === st && S.coins === coins && S.days.total === total && S.days.best === best, gap + '日 放置: なかま・成長・段階・コイン・合計日数は そのまま');
-    ok(r.away === gap && P.mood(S, day(3 + gap)) === (gap >= 2 ? 'lonely' : 'hungry'), gap + '日 放置: 気分は ' + (gap >= 2 ? 'さみしそう' : 'おなかがすいた'));
-    ok(S.days.streak === (gap >= 2 ? 0 : 4), gap + '日 放置: 連続日数は ' + (gap >= 2 ? 'とぎれる' : 'つづく'));
+    // 1日だけ 休んだ おやすみの日は「おなかがすいた」(2026-12-19 先生の指示)。2日 以上は「さみしそう」
+    ok(r.away === gap && P.mood(S, day(3 + gap)) === (gap >= 3 ? 'lonely' : 'hungry'), gap + '日 放置: 気分は ' + (gap >= 3 ? 'さみしそう' : gap === 2 ? 'おなかがすいた(おやすみの日)' : 'おなかがすいた'));
+    // 1日だけ 休んだとき(gap = 2)は おやすみで 連続が つづく(1週間に 1回まで。2026-12-19 先生の承認)
+    ok(S.days.streak === (gap >= 3 ? 0 : 4), gap + '日 放置: 連続日数は ' + (gap >= 3 ? 'とぎれる' : gap === 2 ? 'おやすみで つづく' : 'つづく'));
     feed(S, U4, 3 + gap);
-    ok(P.mood(S, day(3 + gap)) === 'fine' && pet.gp === gp + P.MEAL && S.days.total === total + 1 && S.days.streak === (gap >= 2 ? 1 : 5) && S.days.best >= best, gap + '日 放置のあと ごはん: すぐ 元気・成長は つづきから');
+    ok(P.mood(S, day(3 + gap)) === 'fine' && pet.gp === gp + P.MEAL && S.days.total === total + 1 && S.days.streak === (gap >= 3 ? 1 : 5) && S.days.best >= best, gap + '日 放置のあと ごはん: すぐ 元気・成長は つづきから');
   });
   (function () {
     const S = fresh(); feed(S, U4, 5); const gp = S.pets[0].gp;
@@ -1125,17 +1127,83 @@ const P = require('../pet.js');
       const r = U.makeRng(900 + t); let S2 = fresh(r.pick(['mystic', 'animal', 'human'])), k = 0, gained = 0, today = 0;
       for (let i = 0; i < 160; i++) {
         const before = S2.pets.map(p => [p.gp, P.stageOf(p)]), n = S2.pets.length, tot = S2.days.total, best = S2.days.best, op = r.int(0, 11);
-        if (op === 0) { const j = r.pick([1, 1, 1, 2, 3, 9, 40]); k += j; today = k; gained = 0; P.touch(S2, day(k)); }
-        else if (op <= 6) { const g0 = S2.pets[S2.cur].gp; P.record(S2, U4, { mode: r.pick(['meal', 'meal', 'snack', 'legend']), type: 'ty' + r.int(0, 5), unit: r.pick(U4).id }, r.chance(0.75), 'tg', day(k)); gained += S2.pets[S2.cur].gp - g0; }
+        if (op === 0) {
+          const j = r.pick([1, 1, 1, 2, 3, 9, 40]), fedY = S2.days.last === P.dayKey(day(k + j - 1)); k += j; today = k; gained = 0; P.touch(S2, day(k));
+          if (!ok(!fedY || S2.today.bonus === 0, 'でたらめな操作 #' + t + ': きのう ごはんを あげた日は おかわり なし')) break;
+        }
+        else if (op <= 6) { const g0 = S2.pets[S2.cur].gp; P.record(S2, U4, { mode: r.pick(['meal', 'meal', 'okawari', 'okawari', 'snack', 'legend']), type: 'ty' + r.int(0, 5), unit: r.pick(U4).id }, r.chance(0.75), 'tg', day(k)); gained += S2.pets[S2.cur].gp - g0; }
         else if (op === 7) P.buy(S2, r.pick(P.ITEMS).id);
         else if (op === 8) { P.wear(S2, S2.cur, r.pick(P.ITEMS).id); P.place(S2, r.pick(P.ITEMS).id, r.int(-50, 400), r.int(-50, 400)); P.setRoom(S2, r.pick(P.ITEMS).id); }
         else if (op === 9) { P.adopt(S2, r.pick(P.adoptInfo(S2).kinds), [r.int(0, 5), r.int(0, 5), r.int(0, 5), r.int(0, 5), r.int(0, 5)], 'にごう', day(k)); if (S2.pets.length > n) { before.push([0, 1]); } S2.cur = r.int(0, S2.pets.length - 1); gained = Math.min(gained, P.MEAL); }
         else if (op === 10) P.restyle(S2.pets[S2.cur], [r.int(0, 9), r.int(0, 9), r.int(0, 9), r.int(0, 9), r.int(0, 9)], 'かえた');
         else S2 = P.restore(JSON.stringify(S2), 'x');
         if (!ok(S2 && S2.pets.length >= n && S2.pets.length <= P.MAX_PETS && S2.days.total >= tot && S2.days.best >= best && S2.coins >= 0 && before.every((b, j) => S2.pets[j].gp >= b[0] && P.stageOf(S2.pets[j]) >= b[1]), 'でたらめな操作 #' + t + ': 何も へらない(操作 ' + op + ')')) break;
-        if (!ok(gained <= P.MEAL && S2.today.fed <= P.MEAL, 'でたらめな操作 #' + t + ': 1日の成長は 5問まで(' + gained + ')')) break;
+        // 1日の成長は ごはん 5問 + おかわり(きのう ごはんが なかった日だけ 5問)まで
+        if (!ok(gained <= P.MEAL + S2.today.bonus && S2.today.fed <= P.MEAL && S2.today.bonus <= P.MEAL && S2.today.bfed <= S2.today.bonus, 'でたらめな操作 #' + t + ': 1日の成長は 5問(おかわりの日は 10問)まで(' + gained + ')')) break;
       }
     }
+  })();
+
+  section('育成ゲーム: おかわり・おやすみ・あそびかた(2026-12-19 先生の承認)');
+  (function () {
+    const rec = (S, mode, k) => P.record(S, U4, { mode: mode, type: 't', unit: 'a' }, true, null, day(k));
+    // おかわり: きのう ごはんが なかった日だけ、ごはんのあとに 5問 もっと 育つ(1日 10問ぶんまで)
+    const S = fresh(), pet = S.pets[0];
+    P.touch(S, day(0)); ok(S.today.bonus === 0, '生まれた日は おかわり なし');
+    feed(S, U4, 0); P.touch(S, day(1)); ok(S.today.bonus === 0, 'きのう ごはんを あげた日は おかわり なし');
+    feed(S, U4, 1);
+    const r3 = P.touch(S, day(3)); ok(S.today.bonus === P.MEAL && r3.bonus, 'きのう ごはんが なかった日は おかわり ' + P.MEAL + '問');
+    const g0 = pet.gp, e0 = rec(S, 'okawari', 3); ok(!e0.grew && pet.gp === g0 && S.today.bfed === 0, 'ごはんの 前の おかわりは 成長しない(おやつと 同じ)');
+    feed(S, U4, 3); ok(pet.gp === g0 + P.MEAL && S.today.done, 'おかわりの日も まず ごはん 5問');
+    const st0 = S.days.stamps.length, sk0 = S.days.streak, tot0 = S.days.total; let last = null;
+    for (let i = 0; i < P.MEAL; i++) { last = rec(S, 'okawari', 3); ok(last.grew && S.today.bfed === i + 1, 'おかわり ' + (i + 1) + '問目: 成長ゲージが 1 進む'); }
+    ok(last.okawariDone && pet.gp === g0 + 2 * P.MEAL, 'おかわり 5問で 完了(きのうの ぶんも 育つ)');
+    for (let i = 0; i < 12; i++) { const ev = rec(S, ['okawari', 'meal', 'snack'][i % 3], 3); ok(!ev.grew && ev.coins >= P.COIN.base, 'おかわりのあと: 成長しない・コインは もらえる'); }
+    ok(pet.gp === g0 + 2 * P.MEAL && S.days.stamps.length === st0 && S.days.streak === sk0 && S.days.total === tot0, '1日 10問ぶんまで。おかわりで スタンプ・連続・合計は 増えない');
+    P.touch(S, day(4)); ok(S.today.bonus === 0 && S.today.bfed === 0, 'おかわりの つぎの日は(きのう ごはんが あれば)おかわり なし');
+    const N = fresh(); const rn = P.touch(N, day(1)); ok(N.today.bonus === P.MEAL && rn.bonus, '生まれた つぎの日に まだ ごはんが なければ おかわり あり');
+    // 進化までの ことば(日数で 言う)
+    const L = fresh(), lp = L.pets[0]; P.touch(L, day(0));
+    ok(P.growLabel(L, lp) === 'つぎの姿まで あと 5問(きょう しんか!)', '成長ゲージ: きょう 進化できるとき(' + P.growLabel(L, lp) + ')');
+    feed(L, U4, 0); ok(P.growLabel(L, lp) === 'つぎの姿まで あと 2日(ごはん 10問)', '成長ゲージ: ごはんの あと(' + P.growLabel(L, lp) + ')');
+    P.touch(L, day(1)); ok(P.growLabel(L, lp) === 'つぎの姿まで あと 2日(ごはん 10問)', '成長ゲージ: つぎの日(今日も 数える)(' + P.growLabel(L, lp) + ')');
+    P.touch(L, day(3)); ok(L.today.bonus === P.MEAL && P.growLabel(L, lp) === 'つぎの姿まで あと 10問(きょう しんか!)', '成長ゲージ: おかわりの日は 10問ぶん 数える(' + P.growLabel(L, lp) + ')');
+    lp.gp = P.GROW[3]; ok(P.growLabel(L, lp) === P.gauge(lp).label, '成長ゲージ: おとなは 今までどおり(伝説まで)');
+
+    // おやすみ: 1日 休んでも 連続は つづく(1週間に 1回まで)。休んだ日は 数えない
+    const A = fresh(); for (let k = 0; k < 4; k++) feed(A, U4, k);
+    const ra = P.touch(A, day(5)); ok(ra.rest && A.days.streak === 4, 'おやすみ: 1日 休んだ つぎの日も 連続 4日の まま');
+    ok(P.mood(A, day(5)) === 'hungry', 'おやすみの日の 気分は「おなかがすいた」(さみしそう ではない)');
+    const ea = feed(A, U4, 5); ok(ea.rest && A.days.streak === 5 && A.days.rest === P.dayKey(day(4)) && A.days.total === 5 && A.days.stamps.indexOf(P.dayKey(day(4))) < 0, 'おやすみ: ごはんで 連続 5日(休んだ日は 数えない・スタンプも 押さない)');
+    for (let k = 6; k < 8; k++) feed(A, U4, k);
+    const rb = P.touch(A, day(9)); ok(!rb.rest && A.days.streak === 0, 'おやすみ: 1週間の うちに 2回目は とぎれる');
+    ok(P.mood(A, day(9)) === 'lonely', 'おやすみ: 2回目で とぎれた日の 気分は「さみしそう」');
+    feed(A, U4, 9); ok(A.days.streak === 1 && A.days.rest === P.dayKey(day(4)), 'おやすみ: とぎれたら 1日目から');
+    const B = fresh(); for (let k = 0; k < 4; k++) feed(B, U4, k); feed(B, U4, 5); for (let k = 6; k < 11; k++) feed(B, U4, k);
+    const rc = P.touch(B, day(12)); feed(B, U4, 12); ok(rc.rest && B.days.streak === 11 && B.days.rest === P.dayKey(day(11)), 'おやすみ: 前の おやすみから 7日 たてば また つづく(連続 ' + B.days.streak + ')');
+    const C = fresh(); for (let k = 0; k < 4; k++) feed(C, U4, k);
+    const rd = P.touch(C, day(6)); ok(!rd.rest && C.days.streak === 0, 'おやすみ: 2日 休むと とぎれる');
+    const D = fresh(); const rf = P.touch(D, day(2)); feed(D, U4, 2); ok(!rf.rest && D.days.streak === 1 && D.days.rest === null, 'おやすみ: まだ 連続が ないときは 関係ない');
+
+    // セーブ: 新しい項目は 読み直しても 同じ。おかしな値は 直す。古い記録には 初期値を 補う
+    const R = fresh(); P.touch(R, day(2)); R.today.bfed = 3; R.days.rest = P.dayKey(day(-5));
+    const R2 = P.restore(JSON.stringify(R), 'x'); ok(R2.today.bonus === P.MEAL && R2.today.bfed === 3 && R2.days.rest === P.dayKey(day(-5)), '保存 → 読み直し: おかわり・おやすみの 記録は そのまま');
+    [[{ bonus: 99, bfed: 99 }, P.MEAL, P.MEAL], [{ bonus: 3, bfed: 9 }, 3, 3], [{ bonus: -1, bfed: -1 }, 0, 0], [{ bonus: 'x', bfed: null }, 0, 0]].forEach(function (c) {
+      const j = JSON.parse(JSON.stringify(R)); Object.assign(j.today, c[0]); const X = P.restore(JSON.stringify(j), 'x');
+      ok(X.today.bonus === c[1] && X.today.bfed === c[2], 'おかしな おかわりの 値を 直す(' + JSON.stringify(c[0]) + ' → ' + X.today.bonus + '/' + X.today.bfed + ')');
+    });
+    ['abc', 5, null, {}].forEach(function (v) { const j = JSON.parse(JSON.stringify(R)); j.days.rest = v; ok(P.restore(JSON.stringify(j), 'x').days.rest === null, 'おかしな おやすみの 日付を 直す(' + JSON.stringify(v) + ')'); });
+    const old = JSON.parse(JSON.stringify(R)); delete old.today.bonus; delete old.today.bfed; delete old.days.rest;
+    const O = P.restore(JSON.stringify(old), 'x'); ok(O && O.today.bonus === 0 && O.today.bfed === 0 && O.days.rest === null, '古い記録(おかわり・おやすみの 項目が ない)にも 初期値を 補う');
+    const kp = Object.keys(P.newToday('2026-1-1')).sort().join(); ok(kp === Object.keys(O.today).sort().join(), '今日の記録の 項目が そろっている(' + kp + ')');
+    const CP = M.courses[mainCourses[0]], pw = P.password.encode(CP, A), back = P.password.decode(CP, pw, day(9));
+    ok(back && back.today.bonus === 0 && back.today.bfed === 0 && back.days.rest === null && back.days.streak === A.days.streak, '記録のことば: おかわり・おやすみは 入れない(初期値で 読める)');
+
+    // あそびかたの 文面(先生の承認どおり)
+    ok(P.HOWTO.top.length === 3 && P.HOWTO.top[0] === 'まずは「ごはん」5問 → ペットが 育つ。' && P.HOWTO.top[2] === 'こまったら 💡ヒント と 📖公式。', 'あそびかた: いちばん上の 3行の まとめ');
+    ok(P.HOWTO.items.length === 10 && P.HOWTO.items.map(x => x[0].split(' ')[0].replace(/\uFE0F/g, '')).join('') === '🍚🌱🍪🍽🔥🛍📖💡💤📱', 'あそびかた: 10項目が 承認の 順番');
+    ok(P.HOWTO.items[8][1] === 'いなくならないし、もとの姿に もどらない。2日 以上 休むと、れんぞく日数だけ 0 に もどる。', 'あそびかた: 💤 放っておいても の 文面');
+    ['welcome', 'news', 'meal', 'snack', 'evo', 'okawari', 'rest', 'mealDone', 'mealDoneOk', 'roomDone', 'roomOk', 'snackNote'].forEach(k => ok(P.TIPS[k] && !/[□]/.test(typeof P.TIPS[k] === 'function' ? P.TIPS[k](3) : P.TIPS[k]), 'はじめての案内・おしまいの表示: ' + k));
   })();
 
   section('育成ゲーム: 進化の分かれ道・伝説・なかま・ごほうび');

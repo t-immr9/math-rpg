@@ -1190,7 +1190,8 @@ function trainFoes(course, did) {
   return d.floors.map(function (f) { return f.enemies.filter(function (e) { return course.enemies[e] && !course.enemies[e].boss; }); }).filter(function (l) { return l.length; });
 }
 /* 問題の 数字の しるし(まちがえたあと 同じ型で もう一度 出すとき、まったく同じ問題を さけるため。RPG と ペットが 使う) */
-function qSig(q) { return JSON.stringify([q.text, q.expr || '', q.form || '', q.answers || null, q.sol || null, q.plot || null, q.table || null, q.order || null, (q.choice || []).map(function (c) { return c.text || ''; }).sort()]); }
+/* 問題の 中身の しるし(まちがえた 次の「同じ型で 数字を 変えて」で 同じ問題を さける)。図だけが ちがう 問題(散布図から 相関を 選ぶ など)も 見分けるよう、図と 図の選択肢も 入れる */
+function qSig(q) { return JSON.stringify([q.text, q.expr || '', q.form || '', q.answers || null, q.sol || null, q.plot || null, q.table || null, q.order || null, (q.choice || []).map(function (c) { return (c.text || '') + (c.fig ? JSON.stringify(c.fig) : ''); }).sort(), q.fig || null]); }
 /* 公式カードの 文面は KaTeX で 表示する(カードだけ。問題文・解説・入力画面・巻物は mathHTML のまま)。
    1行の 書き方: $…$ の 中が 数式(KaTeX の 書き方)、外は 文字のまま。$ の 数が 奇数の行は 全部 文字のまま 出す(テストで 見つける) */
 function katexLib() { const K = root.katex; return K && typeof K.renderToString === 'function' ? K : null; }
@@ -1842,7 +1843,7 @@ M.start = function (courseId, mount, host) {
       s.style.maxWidth = Math.floor(h * asp) + 'px';
     });
   }
-  window.addEventListener('resize', fitAsk);
+  window.addEventListener('resize', function () { fitAsk(); moreUpd(); });
   zoomEl.addEventListener('click', zoomClose);
   $('panel').addEventListener('click', function (e) { const cb = e.target.closest('.cardbtn'); if (cb) { openCard(cb.getAttribute('data-t')); return; }
     const fg = e.target.closest('.qfig'); if (fg) { zoomFig(fg); return; } if (e.target.closest('#choices') || e.target.closest('.blank')) return; if (modal && modal.A && !modal.noTap) press('A'); });
@@ -2303,7 +2304,19 @@ M.start = function (courseId, mount, host) {
   /* 問題の表示。上 = 問題文・図・式・ヒント(.qtop)、下 = 答えの部分(.qans)。入力画面では .qans を 下に固定する(fitAsk) */
   function qHTML(q, body) {
     return '<div class="q"><div class="qtop"><div class="qt">' + mathHTML(q.text) + '</div>' + (q.fig ? '<div class="qfig">' + figureSVG(q.fig) + '<div class="qz">🔍 図をタップで 大きく表示</div></div>' : '') + (q.expr ? '<div class="qe">' + mathHTML(q.expr) + '</div>' : '') +
-      (q.hintShown ? '<div class="qh">💡 ' + mathHTML(q.hint) + '</div>' : '') + '</div><div class="qans">' + (body || '') + '<div class="qn"></div></div></div>';
+      (q.hintShown ? '<div class="qh">💡 ' + mathHTML(q.hint) + '</div>' : '') + '<div class="qmore"><span>▼ 下に つづく</span></div></div><div class="qans">' + (body || '') + '<div class="qn"></div></div></div>';
+  }
+  /* 問題文の部分(.qtop)に 続きが あるときだけ、下の はしに「▼ 下に つづく」を 出す(.qmore は 高さ 0 で、置き場所の計算を 変えない) */
+  function moreUpd() {
+    const qt = msgEl.querySelector('.qtop'); if (!qt) return;
+    qt.classList.toggle('qcont', msgEl.classList.contains('asking') && qt.scrollHeight - qt.clientHeight - qt.scrollTop > 4);
+  }
+  /* 💡ヒントを 出したら、ヒントが 見える ところまで 問題文の部分を スクロールする */
+  function showHintArea() {
+    const qt = msgEl.querySelector('.qtop'), qh = qt && qt.querySelector('.qh'); if (!qh) return;
+    const d = qh.getBoundingClientRect().bottom - qt.getBoundingClientRect().bottom;
+    if (d > 0) qt.scrollTop += d;
+    moreUpd();
   }
   const KEYLABEL = { '-': '−', '⌫': '⌫', '分数': '<span class="mf"><span class="mn">□</span><span class="md">□</span></span>', '+': '＋', '<': '＜', '>': '＞', '≦': '＜⇄≦', '.': '.', '±': '±', hint: '💡ヒント', card: '📖公式', back: 'もどる', undo: '1つ もどす' };
   function partHTML(s) {
@@ -2403,6 +2416,7 @@ M.start = function (courseId, mount, host) {
         });
         fitAsk();
         msgEl.querySelector('.qtop').scrollTop = st; msgEl.querySelector('.qans').scrollTop = sa;      // 選択肢をタップしても 表示位置が 上へ もどらないように
+        msgEl.querySelector('.qtop').onscroll = moreUpd; moreUpd();
       }
       function pick(i) {
         if (kind === 'choice') {
@@ -2468,7 +2482,7 @@ M.start = function (courseId, mount, host) {
           if (q.hintShown) note = 'ヒントは 出ているよ';
           else if (b.hints <= 0) note = 'ひらめきは もう 使えない!';
           else { b.hints--; q.hintShown = true; sfx('chest'); }
-          return render();
+          render(); showHintArea(); return;
         }
         if (k === 'card') { openCard(q.type); return; }                 // 公式カード(何度でも。ターンは 進まない)
         if (k === 'undo') { picked.pop(); sfx('cursor'); return render(); }

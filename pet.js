@@ -105,6 +105,37 @@ const TITLES = [
   { id: 'c10', name: '十問れんぞくの名手', how: '10問 つづけて 正解', test: function (S) { return S.stats.maxCombo >= 10; } }
 ];
 
+/* あそびかた(メニュー)と はじめての案内の 文面(2026-12-19 先生の承認ずみ)。案内は 1回ずつ(S.seen に 印)*/
+const HOWTO = {
+  top: ['まずは「ごはん」5問 → ペットが 育つ。', 'そのあとは「おやつ」で コインあつめ。', 'こまったら 💡ヒント と 📖公式。'],
+  items: [
+    ['🍚 ごはん(毎日 5問)', '5問 正解すると「今日のごはん」完了。カレンダーに スタンプを 押すよ。まちがえても 何も へらない。解説のあと、同じ型の 問題で もう一度 ためせる。'],
+    ['🌱 成長', '成長するのは 1日 ごはん 5問ぶんまで。ごはん 1日で 姿が かわり、3日ぶん・7日ぶんで また かわる(7日ぶんで おとな)。おとなの姿は、いちばん よく解いた単元で 4通りに 分かれる。'],
+    ['🍪 おやつ(何問でも)', 'ごはんのあとは「おやつ」。成長は しないけれど、1問 正解で コインが 2〜4枚。基本・標準・応用から えらべる。'],
+    ['🍽️ おかわり', 'きのう ごはんを あげられなかった日は、ごはんのあとに「おかわり」5問。きのうの ぶんも 育つよ(1日 10問ぶんまで)。'],
+    ['🔥 れんぞく', '毎日 ごはんを あげると、れんぞく日数が のびる。3・7・14・30日で ごほうび。1日 休んでも、1週間に 1回までは とぎれない(おやすみ)。'],
+    ['🛍️ コインの つかいみち', '「おみせ」で 小物・家具・壁紙を 買える。「へや」で きがえ・もようがえ。'],
+    ['📖 ずかん・なかま', 'おとなに なると「ずかん」に のる。おとなが 発展問題に 10問 正解すると 伝説の姿に。おとなに なったら、メニューから 新しい なかまを むかえられる。'],
+    ['💡 こまったら', '問題の画面の 下に「💡ヒント」と「📖公式」。公式カードは 何度でも 見られる。'],
+    ['💤 放っておいても', 'いなくならないし、もとの姿に もどらない。2日 以上 休むと、れんぞく日数だけ 0 に もどる。'],
+    ['📱 記録', 'この端末に 自動で 保存。機種変更は メニューの「記録のことば」。学年末コースでは、同じ端末なら 2学期の なかまが そのまま 来る。']
+  ]
+};
+const TIPS = {
+  welcome: function (name) { return name + 'が やってきた! 下の『ごはん』から 5問 といてみよう。あそびかたは メニューの『あそびかた』で いつでも 見られるよ'; },
+  news: 'あたらしく なったよ:①きのう ごはんが なかった日は『おかわり』で きのうの ぶんも 育つ ②1週間に 1回までは 休んでも れんぞくが とぎれない ③メニューに『あそびかた』',
+  meal: 'きょうの 成長は ここまで(1日 ごはん 5問ぶん)。このあとの『おやつ』は 何問でも 解けて、コインが たまるよ。あしたの ごはんで また 育つ!',
+  snack: 'おやつでは 成長しないけれど、コインが たまる。コインで『おみせ』の 品を 買って、へやを かざろう',
+  evo: 'つぎの姿は ごはん 3日ぶん・7日ぶん。おとなの姿は、いちばん よく解いた単元で きまるよ(メニューの『きろく』で 見られる)',
+  okawari: 'きのうは ごはんが なかったから、きょうは『おかわり』5問で きのうの ぶんも 育つよ',
+  rest: function (n) { return 'きのうは おやすみ。🔥' + n + '日の れんぞくは つづいているよ(おやすみは 1週間に 1回まで)'; },
+  mealDone: 'きょうの 成長は ここまで(1日 5問ぶん)。このあとの おやつは 何問でも、コインが もらえるよ',
+  mealDoneOk: 'きのうの ぶんの おかわり 5問も できるよ',
+  roomDone: function (n) { return 'きょうの 成長は おしまい。おやつで コインあつめ(きょう ' + n + '問)'; },
+  roomOk: 'おかわり 5問で きのうの ぶんも 育つよ',
+  snackNote: function (n) { return 'きょうの 成長は おしまい(1日 ごはん 5問ぶん)。おやつは 何問でも。1問 正解で コイン 2〜4枚。きょうの おやつ:' + n + '問'; }
+};
+
 /* ---------- 日付(端末の時計)---------- */
 function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function dayNum(key) { const p = String(key).split('-').map(Number); if (p.length !== 3 || p.some(function (x) { return !isFinite(x); })) return NaN; return Math.round(new Date(p[0], p[1] - 1, p[2], 12).getTime() / 86400000); }
@@ -206,9 +237,11 @@ function pickLegend(course, rng, prevType, review) { return pickFrom(legendPool(
 function newPet(kind, look, name, now) {
   return { kind: kindOf(kind).id, look: fixLook(kind, look), name: String(name || 'なまえ').slice(0, 6), gp: 0, branch: null, legend: false, lg: 0, unitOk: {}, acc: {}, born: dayKey(now || new Date()) };
 }
+/* 今日の記録。bonus = おかわりで 育てられる数(きのう ごはんが なかった日だけ MEAL)、bfed = おかわりで 育てた数 */
+function newToday(date) { return { date: date || null, fed: 0, done: false, snack: 0, bonus: 0, bfed: 0 }; }
 function newState(courseId) {
   return { v: 1, ver: P.version, course: courseId, pets: [], cur: 0, coins: 0, combo: 0,
-    days: { last: null, streak: 0, best: 0, total: 0, stamps: [] }, today: { date: null, fed: 0, done: false, snack: 0 },
+    days: { last: null, streak: 0, best: 0, total: 0, stamps: [], rest: null }, today: newToday(null),      // rest: さいごに「おやすみ」で つないだ日
     units: {}, stats: { types: {}, units: {}, mistakes: {}, correct: 0, wrong: 0, maxCombo: 0 }, review: [],
     owned: { w_cream: 1, y_wood: 1 }, room: { wall: 'w_cream', floor: 'y_wood', placed: [] }, zukan: {}, titles: [], title: null, rewards: {},
     sound: false, figChoice: false, seen: {}, from: null, movedAt: null, kyuka: {} };       // kyuka: 休み課題の ごほうびの 受け取りずみの印
@@ -222,27 +255,52 @@ function gauge(pet) {
   if (s === 4) return { now: Math.min(pet.lg, LEGEND_NEED), need: LEGEND_NEED, label: '伝説まで 発展問題 あと ' + Math.max(0, LEGEND_NEED - pet.lg) + '問' };
   return { now: pet.gp - GROW[s - 1], need: GROW[s] - GROW[s - 1], label: 'つぎの姿まで あと ' + (GROW[s] - pet.gp) + '問' };
 }
+/* 今日 あと 何問 育てられるか(ごはんの のこり + おかわりの のこり)*/
+function todayRoom(S) { const t = S.today; return (t.done ? 0 : Math.max(0, MEAL - t.fed)) + Math.max(0, (t.bonus || 0) - (t.bfed || 0)); }
+/* 成長ゲージの ことば。段階4 までは 日数で 言う(成長は 1日 ごはん 5問ぶん。今日 まだ 育てられるなら 今日も 数える)*/
+function growLabel(S, pet) {
+  const s = stageOf(pet); if (s >= 4) return gauge(pet).label;
+  const r = GROW[s] - pet.gp, room = todayRoom(S);
+  if (room > 0 && r <= room) return 'つぎの姿まで あと ' + r + '問(きょう しんか!)';
+  return 'つぎの姿まで あと ' + ((room > 0 ? 1 : 0) + Math.ceil(Math.max(0, r - room) / MEAL)) + '日(ごはん ' + r + '問)';
+}
 /* 進化の分かれ道: この子が いちばん多く 正解した単元(同じ数なら 単元の並び順で 先のもの)*/
 function decideBranch(pet, units) {
   let best = 0, bn = -1;
   units.forEach(function (u, i) { const n = (pet.unitOk && pet.unitOk[u.id]) || 0; if (n > bn) { bn = n; best = i; } });
   return Math.min(best, BRANCH.length - 1);
 }
-/* 日付が かわったら 今日の記録を 新しくする。もどり値 { newDay, away(さいごの ごはんから 何日)} */
+/* おやすみ:ごはんの日の あいだが 1日だけ あいたとき、前の おやすみから 7日以上 たっていれば 連続が つながる(1週間に 1回まで)。
+   t は 今日。休んだ日は きのう(t の 前の日) */
+const REST_EVERY = 7;
+function prevDay(t) { const p = String(t).split('-').map(Number); return dayKey(new Date(p[0], p[1] - 1, p[2] - 1, 12)); }
+function restOk(S, t) {
+  if (!S.days.last || daysBetween(t, S.days.last) !== 2 || S.days.streak <= 0) return false;
+  return !S.days.rest || dayNum(t) - 1 - dayNum(S.days.rest) >= REST_EVERY;
+}
+/* 日付が かわったら 今日の記録を 新しくする。もどり値 { newDay, away(さいごの ごはんから 何日), rest(おやすみで つながる 日), bonus(おかわりが できる 日)} */
 function touch(S, now) {
-  const t = dayKey(now), r = { newDay: false, away: 0 };
-  if (S.today.date !== t) { r.newDay = true; S.today = { date: t, fed: 0, done: false, snack: 0 }; }
+  const t = dayKey(now), r = { newDay: false, away: 0, rest: false, bonus: false };
+  if (S.today.date !== t) {
+    r.newDay = true; S.today = newToday(t);
+    // おかわり:きのう ごはんが 完了していない日だけ(今日 生まれた子は 対象外)。何日 休んでも 5問(1日 10問ぶん)まで
+    const p = S.pets[S.cur];
+    if (p && daysBetween(t, p.born) > 0 && (!S.days.last || daysBetween(t, S.days.last) >= 2)) S.today.bonus = MEAL;
+  }
   r.away = S.days.last ? daysBetween(t, S.days.last) : 0;
-  if (r.away >= 2 || r.away < 0) S.days.streak = 0;                              // 連続は とぎれる(合計・最高記録・成長は そのまま)
+  r.rest = restOk(S, t);
+  r.bonus = S.today.bonus > S.today.bfed;
+  if ((r.away >= 2 && !r.rest) || r.away < 0) S.days.streak = 0;                 // 連続は とぎれる(合計・最高記録・成長は そのまま)。1日だけ あいたときは おやすみで つながる
   return r;
 }
-/* 気分: fine(元気)/ hungry(今日の ごはんが まだ)/ lonely(2日以上 ごはんが ない)。ごはんを あげれば すぐ fine に もどる */
+/* 気分: fine(元気)/ hungry(今日の ごはんが まだ)/ lonely(2日以上 ごはんが ない)。ごはんを あげれば すぐ fine に もどる。
+   おやすみの日(1日だけ 休んで 連続が つづく日)は hungry(2026-12-19 先生の指示) */
 function mood(S, now) {
   if (!S.pets.length) return 'fine';
   const t = dayKey(now);
   if (S.today.date === t && S.today.done) return 'fine';
   const since = S.days.last || S.pets[0].born;
-  return daysBetween(t, since) >= 2 ? 'lonely' : 'hungry';
+  return daysBetween(t, since) >= 2 && !restOk(S, t) ? 'lonely' : 'hungry';
 }
 function checkTitles(S) { const got = []; TITLES.forEach(function (t) { if (S.titles.indexOf(t.id) < 0 && t.test(S)) { S.titles.push(t.id); got.push(t); } }); if (!S.title && S.titles.length) S.title = S.titles[0]; return got; }
 function titleName(id) { const t = TITLES.find(function (x) { return x.id === id; }); return t ? t.name : ''; }
@@ -252,8 +310,8 @@ function registerZukan(S, pet) {
   if (pet.legend) { const k = pet.kind + ':L'; if (!S.zukan[k]) { S.zukan[k] = { look: pet.look.slice(), name: pet.name, branch: pet.branch }; out.push(k); } }
   return out;
 }
-/* 1問の結果を 記録する。ctx = { mode: 'meal' | 'snack' | 'legend', type, unit }。
-   もどり値(画面の演出用): { coins, grew, mealDone, stageFrom, stageTo, branch, legend, rewards, titles, zukan } */
+/* 1問の結果を 記録する。ctx = { mode: 'meal' | 'okawari' | 'snack' | 'legend', type, unit }。
+   もどり値(画面の演出用): { coins, grew, mealDone, rest, okawariDone, stageFrom, stageTo, branch, legend, rewards, titles, zukan } */
 function record(S, units, ctx, correct, tag, now) {
   touch(S, now);
   const pet = S.pets[S.cur], ev = { coins: 0, grew: false, mealDone: false, stageFrom: stageOf(pet), stageTo: stageOf(pet), branch: null, legend: false, rewards: [], titles: [], zukan: [] };
@@ -271,13 +329,17 @@ function record(S, units, ctx, correct, tag, now) {
   if (ctx.mode === 'meal' && S.today.fed < MEAL) {
     S.today.fed++; pet.gp++; ev.grew = true;
     if (S.today.fed >= MEAL) {
-      const t = dayKey(now), gap = S.days.last ? daysBetween(t, S.days.last) : null;
+      const t = dayKey(now), gap = S.days.last ? daysBetween(t, S.days.last) : null, rest = restOk(S, t);
       S.today.done = true; ev.mealDone = true; ev.coins += COIN.meal;
-      if (gap !== 0) { S.days.streak = gap === 1 ? S.days.streak + 1 : 1; S.days.total++; }
+      if (rest) { S.days.rest = prevDay(t); ev.rest = true; }      // きのうは おやすみ(連続は つながる。休んだ日は 数えない)
+      if (gap !== 0) { S.days.streak = gap === 1 || rest ? S.days.streak + 1 : 1; S.days.total++; }
       S.days.last = t; S.days.best = Math.max(S.days.best, S.days.streak);
       if (S.days.stamps.indexOf(t) < 0) { S.days.stamps.push(t); if (S.days.stamps.length > 400) S.days.stamps.shift(); }
       STREAK_REWARDS.forEach(function (r) { if (S.days.streak >= r.days && !S.rewards[r.days]) { S.rewards[r.days] = 1; S.owned[r.item] = 1; ev.coins += r.coins; ev.rewards.push(r); } });
     }
+  } else if (ctx.mode === 'okawari' && S.today.done && S.today.bfed < S.today.bonus) {     // おかわり:きのうの ぶんも 育つ(スタンプ・連続日数は 増えない)
+    S.today.bfed++; pet.gp++; ev.grew = true;
+    if (S.today.bfed >= S.today.bonus) ev.okawariDone = true;
   } else if (ctx.mode === 'legend') {
     if (stageOf(pet) === 4) { pet.lg++; if (pet.lg >= LEGEND_NEED) { pet.legend = true; ev.legend = true; } }
   } else S.today.snack++;                                                           // おやつ(と 6問目から): コインだけ
@@ -340,9 +402,11 @@ function restore(raw, courseId) {
   });
   S.cur = num(d.cur, 0, 0, Math.max(0, S.pets.length - 1)); S.coins = num(d.coins, 0, 0, COIN.max); S.combo = num(d.combo, 0, 0, 9999);
   const dd = obj(d.days); S.days = { last: typeof dd.last === 'string' && isFinite(dayNum(dd.last)) ? dd.last : null, streak: num(dd.streak, 0, 0, 9999), best: num(dd.best, 0, 0, 9999), total: num(dd.total, 0, 0, 99999),
-    stamps: (Array.isArray(dd.stamps) ? dd.stamps : []).filter(function (s) { return typeof s === 'string' && isFinite(dayNum(s)); }).slice(-400) };
+    stamps: (Array.isArray(dd.stamps) ? dd.stamps : []).filter(function (s) { return typeof s === 'string' && isFinite(dayNum(s)); }).slice(-400),
+    rest: typeof dd.rest === 'string' && isFinite(dayNum(dd.rest)) ? dd.rest : null };
   S.days.best = Math.max(S.days.best, S.days.streak);
-  const td = obj(d.today); S.today = { date: typeof td.date === 'string' ? td.date : null, fed: num(td.fed, 0, 0, MEAL), done: !!td.done, snack: num(td.snack, 0, 0, 99999) };
+  const td = obj(d.today); S.today = { date: typeof td.date === 'string' ? td.date : null, fed: num(td.fed, 0, 0, MEAL), done: !!td.done, snack: num(td.snack, 0, 0, 99999), bonus: num(td.bonus, 0, 0, MEAL), bfed: 0 };
+  S.today.bfed = num(td.bfed, 0, 0, S.today.bonus);
   S.units = obj(d.units);
   const st = obj(d.stats); S.stats = { types: obj(st.types), units: obj(st.units), mistakes: obj(st.mistakes), correct: num(st.correct, 0, 0, 1e9), wrong: num(st.wrong, 0, 0, 1e9), maxCombo: num(st.maxCombo, 0, 0, 1e6) };
   S.review = (Array.isArray(d.review) ? d.review : []).filter(function (x) { return typeof x === 'string'; }).slice(-12);
@@ -493,7 +557,7 @@ function pwDecodeAs(course, hashId, text, now) {
   if (short) return null;
   zk.forEach(function (key) { const kd = key.split(':')[0], own = S.pets.find(function (q) { return q.kind === kd; }); S.zukan[key] = { look: own ? own.look.slice() : fixLook(kd, null), name: own ? own.name : '' }; });
   S.pets.forEach(function (q) { registerZukan(S, q); });
-  if (now && S.days.last === dayKey(now)) S.today = { date: dayKey(now), fed: MEAL, done: true, snack: 0 };      // 今日の ごはんが すんでいたら、すんだままにする
+  if (now && S.days.last === dayKey(now)) S.today = Object.assign(newToday(dayKey(now)), { fed: MEAL, done: true });      // 今日の ごはんが すんでいたら、すんだままにする
   return S;
 }
 
@@ -501,6 +565,7 @@ P.MEAL = MEAL; P.GROW = GROW; P.LEGEND_NEED = LEGEND_NEED; P.MAX_PETS = MAX_PETS
 P.kindOf = kindOf; P.lookCount = lookCount; P.fixLook = fixLook; P.formName = formName; P.zukanKeys = zukanKeys; P.itemOf = itemOf; P.dayKey = dayKey; P.daysBetween = daysBetween;
 P.units = unitsOf; P.legendPool = legendPool; P.selectedUnits = selectedUnits; P.pickMeal = pickMeal; P.pickSnack = pickSnack; P.pickLegend = pickLegend; P.typeId = tid;
 P.newState = newState; P.newPet = newPet; P.stageOf = stageOf; P.stageName = stageName; P.gauge = gauge; P.decideBranch = decideBranch; P.touch = touch; P.mood = mood; P.record = record;
+P.newToday = newToday; P.todayRoom = todayRoom; P.growLabel = growLabel; P.restOk = restOk; P.REST_EVERY = REST_EVERY; P.HOWTO = HOWTO; P.TIPS = TIPS;
 P.checkTitles = checkTitles; P.titleName = titleName; P.adoptInfo = adoptInfo; P.adopt = adopt; P.restyle = restyle; P.buy = buy; P.wear = wear; P.place = place; P.unplace = unplace; P.setRoom = setRoom;
 /* はじめからやり直す: そのコースの ペットの記録だけを 消す(RPG の mathrpg: や、ほかのコースの記録は さわらない)*/
 function saveKeys(courseId) { const k = 'mathpet:' + courseId; return [k, k + ':bak', k + ':broken']; }
@@ -952,23 +1017,33 @@ P.start = function (courseId, app) {
     $('pcoin').innerHTML = '<b class="coin"></b>' + S.coins; $('pstreak').innerHTML = '🔥' + S.days.streak + '日';
     $('proomsvg').innerHTML = roomSVG(S, { hour: now().getHours(), sel: editing ? editSel : null });
     renderPets();
-    let dots = ''; for (let i = 0; i < MEAL; i++) dots += '<i class="food' + (i < S.today.fed ? ' on' : '') + '"></i>';
-    $('pinfo').innerHTML = '<div class="grow"><span>' + esc(stageOf(p) >= 4 ? formName(p.kind, p.branch, p.legend) : stageName(p)) + '</span><div class="bar"><b style="width:' + Math.round(g.now / g.need * 100) + '%"></b></div><small>' + esc(g.label) + '</small></div>' +
-      '<div class="meal"><span>今日のごはん</span>' + dots + '<small>' + (S.today.done ? 'ごちそうさま! おやつも あげられるよ' : md === 'lonely' ? 'ずっと まっていたみたい。ごはんを あげよう' : 'あと ' + (MEAL - S.today.fed) + '問で 完了') + '</small></div>';
+    const okw = okawariLeft(), okOn = S.today.done && okw > 0;
+    let dots = ''; for (let i = 0; i < MEAL; i++) dots += '<i class="food' + (i < (okOn ? S.today.bfed : S.today.fed) ? ' on' : '') + '"></i>';
+    $('pinfo').innerHTML = '<div class="grow"><span>' + esc(stageOf(p) >= 4 ? formName(p.kind, p.branch, p.legend) : stageName(p)) + '</span><div class="bar"><b style="width:' + Math.round(g.now / g.need * 100) + '%"></b></div><small>' + esc(growLabel(S, p)) + '</small></div>' +
+      '<div class="meal"><span>' + (okOn ? 'おかわり' : '今日のごはん') + '</span>' + dots + '<small>' + (okOn ? esc(TIPS.roomOk) : S.today.done ? esc(TIPS.roomDone(S.today.snack)) : md === 'lonely' ? 'ずっと まっていたみたい。ごはんを あげよう' : 'あと ' + (MEAL - S.today.fed) + '問で 完了') + '</small></div>';
     app.classList.toggle('editing', editing);
     $('pinfo').style.display = editing ? 'none' : ''; $('pedit').style.display = editing ? '' : 'none';
-    document.querySelector('#pnav [data-n="feed"]').classList.toggle('call', !S.today.done && !editing);
-    document.querySelector('#pnav [data-n="feed"]').lastChild.textContent = S.today.done ? 'おやつ' : 'ごはん';
+    document.querySelector('#pnav [data-n="feed"]').classList.toggle('call', (!S.today.done || okOn) && !editing);
+    document.querySelector('#pnav [data-n="feed"]').lastChild.textContent = okOn ? 'おかわり' : S.today.done ? 'おやつ' : 'ごはん';
   }
+  /* おかわりの のこり(ごはんが すんでから)*/
+  function okawariLeft() { return Math.max(0, (S.today.bonus || 0) - (S.today.bfed || 0)); }
   let bubbleT = null;
   function say(text, ms) { const b = $('pbubble'); b.innerHTML = U.mathHTML(text); b.className = 'on'; clearTimeout(bubbleT); bubbleT = setTimeout(function () { b.className = ''; }, ms || 3200); }
   function toast(text) { const t = $('ptoast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = 'on'; }
   function greet(r) {
     if (!S.pets.length) return;
     const n = pet().name;
-    if (r.away >= 2) say('おかえり! ' + n + 'は ずっと まっていたよ', 5000);
+    if (r.rest) say(TIPS.rest(S.days.streak), 6000);                                // きのうは おやすみ(連続は つづく)
+    else if (r.away >= 2) say('おかえり! ' + n + 'は ずっと まっていたよ', 5000);
     else if (r.newDay) say(S.today.done ? 'きょうも ありがとう!' : 'おはよう! きょうも 5問 いっしょに とこう', 4500);
+    if (r.bonus && r.newDay) {                                                       // おかわりの日:はじめては 知らせ、2回目からは ふきだし
+      if (!S.seen.okawari) tip('okawari', TIPS.okawari);
+      else setTimeout(function () { if (!quizOn) say(TIPS.okawari, 6000); }, r.rest || r.away >= 2 ? 6200 : 4700);
+    }
   }
+  /* はじめての案内(1回だけ。S.seen に 印)*/
+  function tip(key, text) { if (S.seen[key]) return Promise.resolve(); S.seen[key] = 1; save(); return popup('<h3>💡 ひとこと</h3><p class="tip">' + esc(text).replace(/:①/, ':<br>①').replace(/ ([②③])/g, '<br>$1') + '</p>'); }      // ①②③は 1行ずつ
   /* しぐさ(ゆっくり歩く・はねる・ねむる)*/
   setInterval(function () {
     if (!S || quizOn || editing || document.hidden || $('psheet').className === 'on') return;
@@ -996,11 +1071,15 @@ P.start = function (courseId, app) {
   function sheet(title, html, a) { acts = a || {}; const s = $('psheet'); s.innerHTML = '<div class="sh"><div class="shh"><b>' + esc(title) + '</b><button data-a="close">とじる</button></div><div class="shb">' + html + '</div></div>'; s.className = 'on'; s.firstChild.lastChild.scrollTop = 0; }
   function closeSheet() { $('psheet').className = ''; $('psheet').innerHTML = ''; acts = {}; render(); }
   $('psheet').onclick = function (e) { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.getAttribute('data-a'); snd('tap'); if (a === 'close') { if (acts.close) acts.close(); else closeSheet(); } else if (acts[a]) acts[a](b.getAttribute('data-v'), b); };
+  let popQ = Promise.resolve();                                                     // お知らせは 1つずつ 順番に 出す(重ならない)
   function popup(html, cls) {
-    return new Promise(function (res) {
-      const x = $('pfx'); x.innerHTML = '<div class="pop ' + (cls || '') + '">' + html + '<button class="big">OK</button></div>'; x.className = 'on';
-      x.querySelector('button').onclick = function () { x.className = ''; x.innerHTML = ''; res(); };
+    const p = popQ.then(function () {
+      return new Promise(function (res) {
+        const x = $('pfx'); x.innerHTML = '<div class="pop ' + (cls || '') + '">' + html + '<button class="big">OK</button></div>'; x.className = 'on';
+        x.querySelector('button').onclick = function () { x.className = ''; x.innerHTML = ''; res(); };
+      });
     });
+    popQ = p; return p;
   }
   const bigPet = function (p, o) { return '<div class="bigpet">' + petSVG(p, o) + '</div>'; };
   /* 進化・ごほうび・称号の 演出 */
@@ -1012,6 +1091,7 @@ P.start = function (courseId, app) {
       await popup('<div class="evo"><div class="rays"></div><div class="evoa">' + petSVG(p, { stage: ev.stageFrom, legend: false, mood: 'happy' }) + '</div><div class="evob">' + petSVG(p, { mood: 'happy' }) + '</div></div>' +
         '<h3>' + (ev.legend ? '伝説の しんか!' : 'しんか!') + '</h3><p>' + esc(p.name) + 'は「' + esc(nm2) + '」に なった!' + (u ? '<br><small>〈' + esc(u.name) + '〉を いちばん よく解いたから、この姿に なったよ</small>' : '') +
         (ev.stageTo === 4 ? '<br><small>ずかんに 登録。発展問題に 正解すると 伝説の姿に。新しい なかまも むかえられるよ(メニュー)</small>' : '') + '</p>', 'evop');
+      if (ev.stageTo < 4 && !ev.mealDone) await tip('evo', TIPS.evo);           // ごはん完了と 同時なら スタンプの あとに 出す(runQuiz)
     }
     for (const r of ev.rewards) { snd('buy'); await popup('<h3>🔥 ' + r.days + '日 れんぞく!</h3><div class="gift">' + itemIcon(r.item) + '</div><p>ごほうび: コイン +' + r.coins + ' と<br>限定の「' + esc(itemOf(r.item).name) + '」を もらった!</p>'); }
     for (const t of ev.titles) { snd('buy'); await popup('<h3>あたらしい称号</h3><p class="ttl">『' + esc(t.name) + '』</p><p><small>' + esc(t.how) + '</small></p>'); }
@@ -1079,30 +1159,40 @@ P.start = function (courseId, app) {
   function unitChips() { return '<div class="lab">チャレンジする単元(まだ 習っていない単元は 外せる)</div><div class="units">' + units.map(function (u) { const on = S.units[u.id] !== false; return '<button data-a="unit" data-v="' + u.id + '" class="' + (on ? 'sel' : '') + '"><b>' + (on ? '✓' : '　') + '</b><span>' + U.mathHTML(u.name) + '<small>' + esc(u.place) + '</small></span></button>'; }).join('') + '</div>'; }
   function toggleUnit(id) { const on = S.units[id] !== false; if (on && units.filter(function (u) { return S.units[u.id] !== false; }).length <= 1) { toast('単元は 1つ以上 えらんでね'); return; } S.units[id] = !on; save(); }
   function feedSheet() {
-    const p = pet(), st = stageOf(p);
-    const body = S.today.done
-      ? '<p class="note">今日のごはんは 完了! おやつは 何問でも あげられる(コインは もらえる。成長は 1日 5問ぶんまで)。</p>' + unitChips() + '<div class="lab">おやつの むずかしさ</div><div class="col"><button class="big" data-a="snack" data-v="basic">基本(草原の問題)</button><button class="big" data-a="snack" data-v="standard">標準(ダンジョンの問題)</button><button class="big" data-a="snack" data-v="advanced">応用(ボス・魔王の城の問題)</button>' +
-        (st === 4 ? '<button class="big gold" data-a="legend">伝説への挑戦(発展問題 ' + p.lg + '/' + LEGEND_NEED + ')</button>' : st < 4 ? '<p class="note">おとな(段階4)に なると、発展問題で「伝説への挑戦」が できるよ。</p>' : '') + '</div>'
+    const p = pet(), st = stageOf(p), okw = okawariLeft(), okOn = S.today.done && okw > 0;
+    const snacks = '<div class="lab">おやつの むずかしさ</div><div class="col"><button class="big' + (okOn ? ' sub' : '') + '" data-a="snack" data-v="basic">基本(草原の問題)</button><button class="big' + (okOn ? ' sub' : '') + '" data-a="snack" data-v="standard">標準(ダンジョンの問題)</button><button class="big' + (okOn ? ' sub' : '') + '" data-a="snack" data-v="advanced">応用(ボス・魔王の城の問題)</button>' +
+        (st === 4 ? '<button class="big gold" data-a="legend">伝説への挑戦(発展問題 ' + p.lg + '/' + LEGEND_NEED + ')</button>' : st < 4 ? '<p class="note">おとな(段階4)に なると、発展問題で「伝説への挑戦」が できるよ。</p>' : '') + '</div>';
+    const body = okOn
+      ? '<p class="note">' + esc(TIPS.okawari) + '</p>' + unitChips() + '<button class="big" data-a="okawari">おかわりを あげる(のこり ' + okw + '問)</button>' + snacks
+      : S.today.done
+      ? '<p class="note">' + esc(TIPS.snackNote(S.today.snack)) + '</p>' + unitChips() + snacks
       : '<p class="note">5問 といて ごはんを あげよう(3分くらい)。まちがえても だいじょうぶ。解説のあと、同じ型の問題で もう一度 ためせるよ。</p>' + unitChips() + '<button class="big" data-a="meal">ごはんを あげる(のこり ' + (MEAL - S.today.fed) + '問)</button>';
-    sheet(S.today.done ? 'おやつ' : '今日のごはん', body, { unit: function (v) { toggleUnit(v); feedSheet(); }, meal: function () { closeSheet(); runQuiz('meal'); }, snack: function (v) { closeSheet(); runQuiz('snack', v); }, legend: function () { closeSheet(); runQuiz('legend'); } });
+    sheet(okOn ? 'おかわり' : S.today.done ? 'おやつ' : '今日のごはん', body, { unit: function (v) { toggleUnit(v); feedSheet(); }, meal: function () { closeSheet(); runQuiz('meal'); }, okawari: function () { closeSheet(); runQuiz('okawari'); }, snack: function (v) { closeSheet(); runQuiz('snack', v); }, legend: function () { closeSheet(); runQuiz('legend'); } });
+    if (S.today.done && !okOn && !auto) tip('snack', TIPS.snack);                 // はじめて おやつを ひらいたとき
   }
   function qhead(mode, moodNow, text) {
     $('pqpet').innerHTML = petSVG(pet(), { mood: moodNow });
     let pr = '';
     if (mode === 'meal') { pr = '<span>今日のごはん</span>'; for (let i = 0; i < MEAL; i++) pr += '<i class="food' + (i < S.today.fed ? ' on' : '') + '"></i>'; }
+    else if (mode === 'okawari') { pr = '<span>おかわり</span>'; for (let i = 0; i < S.today.bonus; i++) pr += '<i class="food' + (i < S.today.bfed ? ' on' : '') + '"></i>'; }
     else if (mode === 'legend') pr = '<span>伝説への挑戦 ' + pet().lg + '/' + LEGEND_NEED + '</span>';
     else pr = '<span>おやつ ' + S.today.snack + '問め</span>';
     $('pqprog').innerHTML = pr + '<em><b class="coin"></b>' + S.coins + '</em>';
     if (text !== undefined) $('pqsay').innerHTML = U.mathHTML(text);
   }
+  /* ごはん完了の 知らせ(きょうの 成長は ここまで。おかわりの日は ひとこと 足す)*/
+  function mealDoneHTML() {
+    return '<div class="stampbig"><i></i></div><h3>今日のごはん 完了!</h3><p>カレンダーに スタンプを 押したよ。<br>🔥 ' + S.days.streak + '日 れんぞく(合計 ' + S.days.total + '日)</p>' +
+      '<p><small>' + esc(TIPS.mealDone) + (okawariLeft() > 0 ? '<br>' + esc(TIPS.mealDoneOk) : '') + '</small></p>';
+  }
   async function runQuiz(mode, tier) {
     const us = selectedUnits(S, units), rng = U.makeRng(seed());
-    const plan = mode === 'meal' ? pickMeal(us, rng, MEAL - S.today.fed, S.review) : null;
+    const plan = mode === 'meal' ? pickMeal(us, rng, MEAL - S.today.fed, S.review) : mode === 'okawari' ? pickMeal(us, rng, okawariLeft(), S.review) : null;
     let idx = 0, prev = null, retry = null, fails = 0, lastSig = null;
     quizOn = true; app.classList.add('quiz');
     try {
       for (;;) {
-        const item = retry || (mode === 'meal' ? plan[idx] : mode === 'legend' ? pickLegend(course, rng, prev, S.review) : pickSnack(us, tier, rng, prev, S.review));
+        const item = retry || (plan ? plan[idx] : mode === 'legend' ? pickLegend(course, rng, prev, S.review) : pickSnack(us, tier, rng, prev, S.review));
         if (!item) break;
         let q = M.safeQuestion(course, [item.ref], item.ref, seed);
         for (let k = 0; retry && q && k < 6 && M.qSig(q) === lastSig; k++) q = M.safeQuestion(course, [item.ref], item.ref, seed) || q;      // もう一度は 数字を 変える
@@ -1110,7 +1200,7 @@ P.start = function (courseId, app) {
         lastSig = M.qSig(q);
         if (q.plot && S.figChoice) { const q2 = M.draw.asFigChoice(q, U.makeRng(seed())); if (q2 && !M.checkQuestion(q2)) q = q2; }
         prev = q.type;
-        qhead(mode, mode === 'meal' ? 'hungry' : 'fine', retry ? '同じ型の 問題で もう一度! こんどは できるよ' : mode === 'meal' ? 'あと ' + (MEAL - S.today.fed) + '問で ごはん 完了!' : mode === 'legend' ? 'むずかしい 発展問題だよ。じっくり いこう' : 'おやつ、たのしみ!');
+        qhead(mode, plan ? 'hungry' : 'fine', retry ? '同じ型の 問題で もう一度! こんどは できるよ' : mode === 'meal' ? 'あと ' + (MEAL - S.today.fed) + '問で ごはん 完了!' : mode === 'okawari' ? 'あと ' + okawariLeft() + '問で おかわり 完了!' : mode === 'legend' ? 'むずかしい 発展問題だよ。じっくり いこう' : 'おやつ、たのしみ!');
         let r;
         if (auto) r = auto(q, api.ask(q, { hints: 1 })); else r = api.ask(q, { hints: 1 });
         r = await r;
@@ -1123,7 +1213,13 @@ P.start = function (courseId, app) {
           $('pqpet').classList.remove('munch'); void $('pqpet').offsetWidth; $('pqpet').classList.add('munch'); api.clear();
           await wait(auto ? 5 : 1100);
           await showEvents(ev);
-          if (ev.mealDone) { snd('stamp'); await popup('<div class="stampbig"><i></i></div><h3>今日のごはん 完了!</h3><p>カレンダーに スタンプを 押したよ。<br>🔥 ' + S.days.streak + '日 れんぞく(合計 ' + S.days.total + '日)</p><p><small>このあとは「おやつ」で 何問でも 解けるよ</small></p>'); break; }
+          if (ev.mealDone) {
+            snd('stamp'); await popup(mealDoneHTML());
+            await tip('meal', TIPS.meal);
+            if (ev.stageTo > ev.stageFrom && ev.stageTo < 4) await tip('evo', TIPS.evo);
+            break;
+          }
+          if (ev.okawariDone) { snd('stamp'); await popup('<h3>おかわり 完了!</h3><p>きのうの ぶんも 育ったよ。</p><p><small>' + esc(TIPS.mealDone) + '</small></p>'); break; }
           if (ev.legend) break;
         } else {
           retry = item; snd('ng');
@@ -1207,12 +1303,18 @@ P.start = function (courseId, app) {
 
   /* ---------- メニュー(カレンダー・写真・きろく・設定・記録のことば)---------- */
   function menuSheet() {
-    sheet('メニュー', '<div class="col"><button class="big" data-a="cal">カレンダー(スタンプ)</button><button class="big" data-a="photo">写真モード</button><button class="big" data-a="rec">きろく(単元ごとの 正解)</button>' +
+    sheet('メニュー', '<div class="col"><button class="big" data-a="howto">あそびかた</button><button class="big" data-a="cal">カレンダー(スタンプ)</button><button class="big" data-a="photo">写真モード</button><button class="big" data-a="rec">きろく(単元ごとの 正解)</button>' +
       '<button class="big" data-a="snd">音: ' + (api.soundOn() ? 'オン' : 'オフ') + '</button><button class="big" data-a="fig">図の問題: ' + (S.figChoice ? 'えらぶ(4つの図から)' : 'かく') + '</button>' +
       '<button class="big" data-a="kyuka">🎁 休み課題の ごほうび</button>' +
       '<button class="big" data-a="pw">記録のことば(機種変更・ひっこし)</button>' + (adoptInfo(S).can ? '<button class="big gold" data-a="adopt">あたらしい なかまを むかえる</button>' : '') +
       '<a class="big link" href="index.html?course=' + course.id + '">この範囲の RPG で あそぶ</a><a class="big link" href="pet.html">コースを えらびなおす</a><button class="big sub danger" data-a="reset">はじめから やり直す</button></div><p class="note">' + esc(course.title.replace('クエスト', '')) + ' / 記録は この端末に 自動で 保存されます。</p>',
-      { cal: function () { calSheet(0); }, photo: photoSheet, rec: recSheet, snd: function () { setSound(!api.soundOn()); menuSheet(); }, fig: function () { S.figChoice = !S.figChoice; save(); menuSheet(); }, pw: pwSheet, adopt: adoptFlow, reset: function () { resetSheet(1); }, kyuka: function () { kyukaSheet(); } });
+      { howto: howtoSheet, cal: function () { calSheet(0); }, photo: photoSheet, rec: recSheet, snd: function () { setSound(!api.soundOn()); menuSheet(); }, fig: function () { S.figChoice = !S.figChoice; save(); menuSheet(); }, pw: pwSheet, adopt: adoptFlow, reset: function () { resetSheet(1); }, kyuka: function () { kyukaSheet(); } });
+  }
+  /* あそびかた(3行の まとめ → 10項目)*/
+  function howtoSheet() {
+    sheet('あそびかた', '<div class="howtop">' + HOWTO.top.map(function (s) { return '<p>' + esc(s) + '</p>'; }).join('') + '</div>' +
+      HOWTO.items.map(function (it) { return '<div class="howi"><b>' + esc(it[0]) + '</b><p>' + esc(it[1]) + '</p></div>'; }).join('') +
+      '<div class="col"><button class="big sub" data-a="back">メニューに もどる</button></div>', { back: menuSheet });
   }
   /* はじめから やり直す: 1回目は 記録のことばを 控える案内、2回目は 最後の確認。消すのは このコースの ペットの記録だけ */
   function resetSheet(step) {
@@ -1239,7 +1341,7 @@ P.start = function (courseId, app) {
   function calSheet(back) {
     const t = now(), d0 = new Date(t.getFullYear(), t.getMonth() - back, 1), y = d0.getFullYear(), m = d0.getMonth(), n = new Date(y, m + 1, 0).getDate(), today = dayKey(t);
     let cells = ''; for (let i = 0; i < d0.getDay(); i++) cells += '<i></i>';
-    for (let d = 1; d <= n; d++) { const k = y + '-' + (m + 1) + '-' + d, on = S.days.stamps.indexOf(k) >= 0; cells += '<i class="' + (on ? 'on' : '') + (k === today ? ' today' : '') + '">' + d + (on ? '<b></b>' : '') + '</i>'; }
+    for (let d = 1; d <= n; d++) { const k = y + '-' + (m + 1) + '-' + d, on = S.days.stamps.indexOf(k) >= 0, rs = !on && k === S.days.rest; cells += '<i class="' + (on ? 'on' : rs ? 'rest' : '') + (k === today ? ' today' : '') + '">' + d + (on ? '<b></b>' : rs ? '<s>おやすみ</s>' : '') + '</i>'; }
     sheet('カレンダー', '<div class="calh"><button data-a="prev">◀</button><b>' + y + '年 ' + (m + 1) + '月</b><button data-a="next"' + (back ? '' : ' disabled') + '>▶</button></div><div class="cal"><u>日</u><u>月</u><u>火</u><u>水</u><u>木</u><u>金</u><u>土</u>' + cells + '</div>' +
       '<div class="stat3"><div><b>' + S.days.streak + '</b>日<small>れんぞく</small></div><div><b>' + S.days.best + '</b>日<small>さいこう記録</small></div><div><b>' + S.days.total + '</b>日<small>ごうけい</small></div></div>' +
       '<p class="note">れんぞくの ごほうび: ' + STREAK_REWARDS.map(function (r) { return r.days + '日' + (S.rewards[r.days] ? '✓' : ''); }).join(' / ') + '。1日 あいても、合計と 成長は そのまま。</p>',
@@ -1266,7 +1368,7 @@ P.start = function (courseId, app) {
     sheet('記録のことば', (pw ? '<p class="note">この ことばを メモして おくと、ほかの端末でも つづきから 遊べる(なかま・コイン・ずかん・れんぞく日数。家具の 置き場所は 引きつがれない)。</p><div class="pw">' + show + '</div><button class="big" data-a="copy">コピーする</button>' : '') +
       '<div class="lab">記録のことばを 入れる</div><textarea id="ppw" rows="3" placeholder="ここに 入力"></textarea><div class="err" id="ppwe"></div><button class="big" data-a="load">この ことばで つづきから</button><p class="note">入れると、この端末の いまの記録と 入れかわる。</p>',
       { copy: function () { try { navigator.clipboard.writeText(pw); toast('コピーした'); } catch (e) { toast('コピーできなかった。メモしてね'); } },
-        load: function () { const st = pwDecode(course, $('ppw').value, now()); if (!st) { $('ppwe').textContent = 'ことばが ちがうようだ。もう一度 たしかめよう'; return; } st.sound = S.sound; st.figChoice = S.figChoice; kyukaMark(st, kyukaRecs()); S = st; posX.length = 0; save(); closeSheet(); say('おかえり! つづきから 遊べるよ', 4500); kyukaCheck().catch(function () {}); } });
+        load: function () { const st = pwDecode(course, $('ppw').value, now()); if (!st) { $('ppwe').textContent = 'ことばが ちがうようだ。もう一度 たしかめよう'; return; } st.sound = S.sound; st.figChoice = S.figChoice; st.seen = Object.assign({}, S.seen); kyukaMark(st, kyukaRecs()); S = st; posX.length = 0; save(); closeSheet(); say('おかえり! つづきから 遊べるよ', 4500); kyukaCheck().catch(function () {}); } });
   }
   $('pnav').onclick = function (e) {
     const b = e.target.closest('[data-n]'); if (!b || !S || !S.pets.length || quizOn) return; snd('tap');
@@ -1277,7 +1379,7 @@ P.start = function (courseId, app) {
 
   /* ---------- 進行 ---------- */
   async function main() {
-    S = load();
+    S = load(); let made = false;
     if (!S || !S.pets.length) {
       const keep = S; S = keep || newState(course.id);
       await new Promise(function (res) {
@@ -1287,10 +1389,11 @@ P.start = function (courseId, app) {
         $('psheet').querySelector('[data-a="close"]').style.display = 'none';
       }).then(async function (a) {
         if (a === 'pw') { await new Promise(function (res) { pwSheet(); const iv = setInterval(function () { if ($('psheet').className !== 'on') { clearInterval(iv); res(); } }, 200); }); }
-        while (!S.pets.length) { const r = await createScreen('new'); adopt(S, r.kind, r.look, r.name, now()); }
+        while (!S.pets.length) { const r = await createScreen('new'); adopt(S, r.kind, r.look, r.name, now()); made = true; }
       });
-      save(); render(); say(pet().name + 'が やってきた! 下の「ごはん」から 5問 といてみよう', 6000);
+      if (made) { S.seen.news = 1; save(); render(); tip('welcome', TIPS.welcome(pet().name)); }      // はじめての人には「あたらしく なったよ」は 出さない
     }
+    if (!S.seen.news) tip('news', TIPS.news);                                        // 前から 遊んでいる人:更新のあと はじめて 開いたとき
     setSound(!!S.sound); greet(touch(S, now())); save(); render();
     if (justMoved) say(pet().name + 'も いっしょに 来たよ! 新しい 単元の 問題で 育てよう', 6000);
     try { await kyukaCheck(); } catch (e) { /* ごほうびの 知らせで 止まらない */ }
@@ -1302,10 +1405,16 @@ P.start = function (courseId, app) {
     S = newState(course.id);
     const mk = function (kind, st, br, look, name) { const p = newPet(kind, look, name, now()); p.gp = [0, 5, 15, 35, 35][st - 1]; if (st >= 4) p.branch = br; if (st >= 5) { p.legend = true; p.lg = LEGEND_NEED; } S.pets.push(p); return p; };
     mk(kd, stg, parseInt(params.get('br') || '0', 10), (params.get('look') || '0,1,2,1,1').split(',').map(Number), 'もこ');
-    S.coins = 345; S.days = { last: null, streak: 6, best: 9, total: 12, stamps: [] };
-    for (let i = 1; i <= 6; i++) S.days.stamps.push(dayKey(new Date(now().getTime() - i * 86400000)));
-    S.days.last = S.days.stamps[0]; touch(S, now());
-    if (params.get('done') === '1') { S.today.fed = MEAL; S.today.done = true; S.days.last = dayKey(now()); }
+    S.coins = 345; S.days = { last: null, streak: 6, best: 9, total: 12, stamps: [], rest: null };
+    const rest = params.get('rest') === '1';                                       // &rest=1: きのうは おやすみ(おととい まで 6日 れんぞく)
+    const away = rest ? 2 : Math.max(1, Math.min(30, parseInt(params.get('away') || '1', 10) || 1));      // &away=3: 2日 休んだ(さみしそう)
+    for (let i = away; i <= away + 5; i++) S.days.stamps.push(dayKey(new Date(now().getTime() - i * 86400000)));
+    S.days.last = S.days.stamps[0]; S.pets[0].born = dayKey(new Date(now().getTime() - 20 * 86400000));
+    const r0 = touch(S, now());
+    if (params.get('ok') === '1') S.today.bonus = MEAL;                              // &ok=1: おかわりの日
+    if (params.get('done') === '1' || params.get('ok') === '1') { S.today.fed = MEAL; S.today.done = true; S.days.last = dayKey(now()); S.today.snack = parseInt(params.get('snack') || '0', 10) || 0; }
+    if (rest && params.get('done') === '1') { S.days.rest = prevDay(dayKey(now())); S.days.streak = 7; S.days.stamps.push(dayKey(now())); }      // &rest=1&done=1: おやすみの あと ごはんを あげた(カレンダーの 印)
+    if (params.get('bfed')) S.today.bfed = Math.min(S.today.bonus, parseInt(params.get('bfed'), 10) || 0);
     if (params.get('all') === '1') { ITEMS.forEach(function (it) { S.owned[it.id] = 1; }); [['f_bed', 230, 200], ['f_shelf', 120, 172], ['f_plant', 284, 180], ['f_rug', 110, 232], ['f_clock', 150, 50], ['f_garland', 220, 40], ['f_lamp', 30, 190], ['f_board', 180, 176]].forEach(function (p) { place(S, p[0], p[1], p[2]); }); S.pets[0].acc = { head: 'a_mugi', neck: 'a_ribbon' }; mk('animal', 4, 1, [0, 4, 0, 3], 'こむぎ'); mk('human', 4, 3, [3, 2, 0, 2, 1], 'ルナ'); S.room.wall = params.get('wall') || 'w_haru'; S.room.floor = params.get('floor') || 'y_wood'; checkTitles(S); S.pets.forEach(function (p) { registerZukan(S, p); }); }
     render();
     if (a[0] === 'gallery') {
@@ -1342,7 +1451,16 @@ P.start = function (courseId, app) {
       const ng = res.filter(function (r) { return r.bad.length; });
       sheet('入力画面の 置き場所', '<div style="font-size:11px;line-height:1.5;word-break:break-all">画面 ' + innerWidth + '×' + innerHeight + ' / 調べた問題 ' + res.length + ' / 問題あり ' + ng.length + '<br>' +
         res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + (r.input === 'card' ? ' カードの高さ' + r.m.card + 'px' : ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
-    } else if (a[0] === 'evo') { const p = pet(); showEvents({ stageFrom: stageOf(p) - 1, stageTo: stageOf(p), legend: p.legend, rewards: [], titles: [] }); }
+    } else if (a[0] === 'howto') howtoSheet();
+    else if (a[0] === 'greet') greet(r0);                                            // &rest=1 / &ok=1 と いっしょに(ふきだし)
+    else if (a[0] === 'tip') {                                                       // はじめての案内(印は 見ない)。tip:welcome|news|meal|snack|evo|okawari、tip:rest は ふきだし
+      const k = a[1] || 'welcome';
+      if (k === 'rest') say(TIPS.rest(S.days.streak), 60000);
+      else if (k === 'okawari2') say(TIPS.okawari, 60000);
+      else { S.seen = {}; if (k === 'snack') { S.today.fed = MEAL; S.today.done = true; render(); feedSheet(); } else tip(k, k === 'welcome' ? TIPS.welcome(pet().name) : TIPS[k]); }
+    } else if (a[0] === 'mealdone') popup(mealDoneHTML());                           // ごはん完了の 知らせ(&ok=1 で おかわりの日)
+    else if (a[0] === 'okdone') popup('<h3>おかわり 完了!</h3><p>きのうの ぶんも 育ったよ。</p><p><small>' + esc(TIPS.mealDone) + '</small></p>');
+    else if (a[0] === 'evo') { const p = pet(); showEvents({ stageFrom: stageOf(p) - 1, stageTo: stageOf(p), legend: p.legend, rewards: [], titles: [] }); }
     else if (a[0] === 'reward') showEvents({ stageFrom: 1, stageTo: 1, rewards: [STREAK_REWARDS[1]], titles: [] });
     else if (a[0] === 'kyuka') {           // 休み課題の ごほうびの 知らせと 画面(見本の記録。&n= で 完了した回の数、&season=haru|natsu)
       const n = Math.max(0, Math.min(10, parseInt(params.get('n') || '10', 10))), rs = [], sn = params.get('season') || 'fuyu'; for (let i = 1; i <= n; i++) rs.push(i);
@@ -1393,7 +1511,10 @@ P.start = function (courseId, app) {
       log.push('7日ぶん: ' + marks.join(' ') + ' / 分かれ道=' + pet().branch + '(' + formName(pet().kind, pet().branch, false) + ') ずかん=' + zukanCount(S) + ' 称号=' + S.titles.join(','));
       await showEvents({ stageFrom: 3, stageTo: 4, legend: false, rewards: [STREAK_REWARDS[0]], titles: [TITLES[0]] }); log.push('進化・ごほうび・称号の 画面 OK');
       const t30 = touch(S, day(40)); log.push('33日 放置 → away=' + t30.away + ' 気分=' + mood(S, day(40)) + ' 成長=' + pet().gp + ' 段階=' + stageOf(pet()) + ' れんぞく=' + S.days.streak + ' 合計=' + S.days.total + ' なかま=' + S.pets.length);
-      S.today = { date: dayKey(now()), fed: MEAL, done: true, snack: 0 }; S.days.last = dayKey(now());
+      S.today = Object.assign(newToday(dayKey(now())), { fed: MEAL, done: true, bonus: MEAL }); S.days.last = dayKey(now()); render();
+      const navOk = document.querySelector('#pnav [data-n="feed"]').textContent.indexOf('おかわり') >= 0, gpo = pet().gp, sto = S.days.stamps.length;
+      auto.max = 99; budget = 0; await runQuiz('okawari');
+      log.push('おかわり(ボタン=' + navOk + ')→ ' + S.today.bfed + '/' + S.today.bonus + '問 成長 +' + (pet().gp - gpo) + ' スタンプ ふえない=' + (S.days.stamps.length === sto) + ' ボタン→' + document.querySelector('#pnav [data-n="feed"]').lastChild.textContent);
       auto.max = LEGEND_NEED; budget = 0; await runQuiz('legend'); log.push('伝説への挑戦 → lg=' + pet().lg + ' 伝説=' + pet().legend + ' ずかん=' + zukanCount(S));
       S.coins = 500; shopTab = 'acc'; shopSheet(); $('psheet').querySelector('[data-a="buy"]').click(); shopTab = 'furn'; shopSheet(); $('psheet').querySelector('[data-a="buy"]').click(); shopTab = 'wall'; shopSheet(); $('psheet').querySelector('[data-a="buy"]').click(); closeSheet();
       log.push('買い物 → コイン=' + S.coins + ' 小物=' + JSON.stringify(pet().acc) + ' 家具=' + JSON.stringify(S.room.placed) + ' 壁=' + S.room.wall);
@@ -1401,7 +1522,7 @@ P.start = function (courseId, app) {
       log.push('もようがえ → ' + JSON.stringify(S.room.placed));
       const r2 = await Promise.race([createScreen('adopt'), wait(50).then(function () { $('pnm').value = 'にごう'; $('psheet').querySelector('[data-a="ok"]').click(); return wait(50).then(function () { return 'x'; }); })]); adopt(S, 'animal', [2, 1, 0, 3], 'にごう', now()); render();
       log.push('2人目 → なかま=' + S.pets.map(function (p) { return p.name + ':' + p.kind; }).join(',') + ' おせわ中=' + pet().name);
-      for (const f2 of [feedSheet, zukanSheet, roomSheet, dressSheet, menuSheet, photoSheet, recSheet, pwSheet, function () { calSheet(0); }]) { f2(); closeSheet(); } log.push('全部の画面を ひらいて とじた');
+      for (const f2 of [howtoSheet, feedSheet, zukanSheet, roomSheet, dressSheet, menuSheet, photoSheet, recSheet, pwSheet, function () { calSheet(0); }]) { f2(); closeSheet(); } log.push('全部の画面を ひらいて とじた');
       menuSheet(); $('psheet').querySelector('[data-a="reset"]').click(); const rs1 = $('psheet').querySelector('.shh b').textContent; $('psheet').querySelector('[data-a="close"]').click();
       const kept = S.pets.length; $('psheet').querySelector('[data-a="reset"]').click(); $('psheet').querySelector('[data-a="next"]').click(); const rs2 = $('psheet').querySelector('.shh b').textContent; $('psheet').querySelector('[data-a="close"]').click();
       const kept2 = S.pets.length; $('psheet').querySelector('[data-a="reset"]').click(); $('psheet').querySelector('[data-a="next"]').click(); $('psheet').querySelector('[data-a="wipe"]').click();
