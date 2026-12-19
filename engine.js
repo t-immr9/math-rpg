@@ -303,7 +303,8 @@ function svgWrap(w, h, body) {
 }
 function svgText(x, y, str, o) {
   o = o || {};
-  return '<text x="' + f1(x) + '" y="' + f1(y) + '" text-anchor="' + (o.anchor || 'middle') + '" dominant-baseline="central" stroke="#000" stroke-width="3" paint-order="stroke" fill="' + figColor(o.color) + '"' + (o.size ? ' font-size="' + o.size + '"' : '') + '>' + escH(str) + '</text>';
+  return '<text x="' + f1(x) + '" y="' + f1(y) + '" text-anchor="' + (o.anchor || 'middle') + '" dominant-baseline="central" stroke="#000" stroke-width="3" paint-order="stroke" fill="' + figColor(o.color) + '"' + (o.size ? ' font-size="' + o.size + '"' : '') +
+    (o.tex ? ' data-tex="' + escH(o.tex) + '"' : '') + '>' + escH(str) + '</text>';      // data-tex: 公式カードの 図だけ(KaTeX を 重ねる。cardTexFigs)
 }
 function svgAttr(o) { o = o || {}; return (o.dash ? ' stroke-dasharray="4 3"' : '') + (o.color ? ' stroke="' + figColor(o.color) + '"' : '') + (o.w ? ' stroke-width="' + o.w + '"' : ''); }
 function svgLine(x1, y1, x2, y2, o) { return '<line x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"' + svgAttr(o) + '/>'; }
@@ -393,7 +394,7 @@ function figGeo(f) {
       out += svgLine(X(it.a[0]), Y(it.a[1]), X(it.b[0]), Y(it.b[1]), it);
       if (it.label !== undefined) {
         const mx = (X(it.a[0]) + X(it.b[0])) / 2, my = (Y(it.a[1]) + Y(it.b[1])) / 2, dx = X(it.b[0]) - X(it.a[0]), dy = Y(it.b[1]) - Y(it.a[1]), L = Math.hypot(dx, dy) || 1, sd = (it.side || 1) * 12;
-        out += svgText(cl(mx - dy / L * sd, 8, W - 8), cl(my + dx / L * sd, 8, H - 8), String(it.label), { color: it.lcolor || it.color });
+        out += svgText(cl(mx - dy / L * sd, 8, W - 8), cl(my + dx / L * sd, 8, H - 8), String(it.label), { color: it.lcolor || it.color, tex: it.tex });
       }
     } else if (it.t === 'line') {                 // 直線: 図の枠いっぱいまで のばす
       const e = (m - 8) / sc, bx = [v[0] - e, v[2] + e], by = [v[1] - e, v[3] + e], dx = it.b[0] - it.a[0], dy = it.b[1] - it.a[1];
@@ -411,7 +412,7 @@ function figGeo(f) {
       if (it.dot !== false) out += '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="2.6" fill="' + figColor(it.color) + '" stroke="none"/>';
       if (it.label !== undefined) {
         let d = it.away ? Math.atan2(it.p[1] - it.away[1], it.p[0] - it.away[0]) : (typeof it.dir === 'number' ? it.dir : POSDIR[it.pos] === undefined ? 90 : POSDIR[it.pos]) * Math.PI / 180;
-        out += svgText(cl(x + Math.cos(d) * 13, 8, W - 8), cl(y - Math.sin(d) * 13, 8, H - 8), String(it.label), { color: it.color });
+        out += svgText(cl(x + Math.cos(d) * 13, 8, W - 8), cl(y - Math.sin(d) * 13, 8, H - 8), String(it.label), { color: it.color, tex: it.tex });
       }
     } else if (it.t === 'angle') {                // 角の印(小さい弧)と ラベル
       const a0 = Math.atan2(it.a[1] - it.at[1], it.a[0] - it.at[0]), a1 = Math.atan2(it.b[1] - it.at[1], it.b[0] - it.at[0]);
@@ -424,13 +425,13 @@ function figGeo(f) {
       const cx = X(it.at[0]), cy = Y(it.at[1]);
       const un = function (p) { const dx = X(p[0]) - cx, dy = Y(p[1]) - cy, L = Math.hypot(dx, dy) || 1; return [dx / L * 9, dy / L * 9]; }, u = un(it.a), w = un(it.b);
       out += '<polyline points="' + svgPts([[cx + u[0], cy + u[1]], [cx + u[0] + w[0], cy + u[1] + w[1]], [cx + w[0], cy + w[1]]]) + '"' + svgAttr(it) + '/>';
-    } else if (it.t === 'text') out += svgText(cl(X(it.p[0]), 8, W - 8), cl(Y(it.p[1]), 8, H - 8), String(it.s), { color: it.color, size: it.size });
+    } else if (it.t === 'text') out += svgText(cl(X(it.p[0]), 8, W - 8), cl(Y(it.p[1]), 8, H - 8), String(it.s), { color: it.color, size: it.size, tex: it.tex });
     else if (it.t === 'axis') {
-      const x0 = X(it.x[0]) - 6, x1 = X(it.x[1]) + 10, y0 = Y(0);
-      out += svgLine(x0, y0, x1, y0, { color: 'dim' }) + '<polyline points="' + svgPts([[x1 - 5, y0 - 3], [x1, y0], [x1 - 5, y0 + 3]]) + '" stroke="' + FIGC.dim + '"/>' + svgText(Math.min(W - 8, x1 + 7), y0, it.xl || 'x', { color: 'dim', size: 12 });
+      const x0 = X(it.x[0]) - 6, x1 = X(it.x[1]) + 10, y0 = Y(0), tx = it.tex || {};       // tex: { x, y, O }(公式カードの 図だけ)
+      out += svgLine(x0, y0, x1, y0, { color: 'dim' }) + '<polyline points="' + svgPts([[x1 - 5, y0 - 3], [x1, y0], [x1 - 5, y0 + 3]]) + '" stroke="' + FIGC.dim + '"/>' + svgText(Math.min(W - 8, x1 + 7), y0, it.xl || 'x', { color: 'dim', size: 12, tex: tx.x });
       if (it.y) {
         const xx = X(0), ya = Y(it.y[0]) + 6, yb = Y(it.y[1]) - 10;
-        out += svgLine(xx, ya, xx, yb, { color: 'dim' }) + '<polyline points="' + svgPts([[xx - 3, yb + 5], [xx, yb], [xx + 3, yb + 5]]) + '" stroke="' + FIGC.dim + '"/>' + svgText(xx, Math.max(8, yb - 8), it.yl || 'y', { color: 'dim', size: 12 }) + svgText(xx - 8, y0 + 9, 'O', { color: 'dim', size: 12 });
+        out += svgLine(xx, ya, xx, yb, { color: 'dim' }) + '<polyline points="' + svgPts([[xx - 3, yb + 5], [xx, yb], [xx + 3, yb + 5]]) + '" stroke="' + FIGC.dim + '"/>' + svgText(xx, Math.max(8, yb - 8), it.yl || 'y', { color: 'dim', size: 12, tex: tx.y }) + svgText(xx - 8, y0 + 9, 'O', { color: 'dim', size: 12, tex: tx.O });
       }
     } else throw new Error('図の部品の種類が ちがいます: ' + it.t);
   });
@@ -1203,6 +1204,78 @@ function cardLineHTML(l, K) {
     try { return K.renderToString(s, { throwOnError: false }); } catch (e) { return escH(s); }
   }).join('');
 }
+/* 公式カードの 図(コースの figs。2026-12-19 先生の承認ずみ)。問題の図と 同じ figureSVG で かき、図と 同じ 縦横の比の 枠(.cfw)に 入れる。
+   枠の 幅は 図の 高さが CARD_FIG_MAXH を こえない 大きさ。図の 文字は まず ふつうの 文字で かく(KaTeX が なくても 読める)。
+   tex の ある 文字は、KaTeX が 読みこまれたら cardTexFigs が 図の 上に 重ねて 置きかえる */
+const CARD_FIG_MAXH = [120, 104];
+function cardFigsHTML(c) {
+  const s = (c.figs || []).map(function (f, i) {
+    let svg; try { svg = figureSVG(f); } catch (e) { return ''; }          // かけない図は とばす(テストで 見つける)
+    const vb = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg), W = vb ? +vb[1] : 300, H = vb ? +vb[2] : 150, mh = CARD_FIG_MAXH[Math.min(i, CARD_FIG_MAXH.length - 1)];
+    return '<div class="cfw" style="width:min(100%, ' + Math.round(mh * W / H) + 'px)">' + svg + '</div>';
+  }).join('');
+  return s ? '<div class="cfig">' + s + '</div>' : '';
+}
+/* 図の 文字(text の data-tex)を KaTeX で 図の 上に 重ねる。位置は 枠の %(図と いっしょに 伸び縮み)。
+   図の 中に 埋めこむ(foreignObject)と、iPhone(WebKit)では KaTeX の 位置を ずらす 部品(√ の 線・分数・°)が ずれて 描かれる ことが あるので 重ねる 方法に した。
+   KaTeX で 表示できた 文字だけ 図の 文字を かくす(できなければ ふつうの 文字のまま)。もどり値は 置きかえた 数 */
+function cardTexFigs(root, K) {
+  let n = 0;
+  if (!K) return n;
+  Array.from(root.querySelectorAll('.cfw')).forEach(function (w) {
+    const svg = w.querySelector(':scope > svg'); if (!svg) return;
+    const vb = (svg.getAttribute('viewBox') || '0 0 300 150').split(/\s+/).map(Number), W = vb[2], H = vb[3];
+    Array.from(svg.querySelectorAll('text[data-tex]')).forEach(function (t) {
+      let h; try { h = K.renderToString(t.getAttribute('data-tex'), { throwOnError: true }); } catch (e) { return; }
+      const sp = root.ownerDocument.createElement('span');
+      sp.className = 'cfl'; sp.innerHTML = h;
+      sp.style.left = (+t.getAttribute('x') / W * 100) + '%'; sp.style.top = (+t.getAttribute('y') / H * 100) + '%';
+      sp.style.color = t.getAttribute('fill'); sp.style.setProperty('--fs', t.getAttribute('font-size') || '13');
+      w.appendChild(sp); t.setAttribute('visibility', 'hidden'); n++;
+    });
+  });
+  return n;
+}
+/* 図の 文字(重ねた KaTeX)が 図の 線・点・ほかの 文字に かかっていないか(cardCheck が 使う)。文字の 後ろの 四角が 線を 切ると 見にくいため */
+function cardFigOverlaps(w) {
+  const svg = w.querySelector(':scope > svg'), sr = svg.getBoundingClientRect(), vb = svg.getAttribute('viewBox').split(/\s+/).map(Number), k = sr.width / vb[2], bad = [];
+  const boxes = Array.from(w.querySelectorAll('.cfl')).map(function (s) {
+    const r = s.getBoundingClientRect();
+    return { s: s.textContent.replace(/\s+/g, ' ').trim().slice(0, 12), x0: (r.left - sr.left) / k, y0: (r.top - sr.top) / k, x1: (r.right - sr.left) / k, y1: (r.bottom - sr.top) / k };
+  });
+  const segs = [], discs = [], rings = [], num = function (el, a) { return parseFloat(el.getAttribute(a)) || 0; };
+  Array.from(svg.querySelectorAll('line,polyline,polygon,circle')).forEach(function (el) {
+    const sw = (parseFloat(el.getAttribute('stroke-width')) || 1.6) / 2;
+    if (el.tagName === 'line') segs.push([num(el, 'x1'), num(el, 'y1'), num(el, 'x2'), num(el, 'y2'), sw]);
+    else if (el.tagName === 'circle') { const f = el.getAttribute('fill'); (f && f !== 'none' ? discs : rings).push([num(el, 'cx'), num(el, 'cy'), num(el, 'r'), sw]); }
+    else {
+      const p = el.getAttribute('points').trim().split(/\s+/).map(function (q) { return q.split(',').map(Number); });
+      for (let i = 0; i + 1 < p.length; i++) segs.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], sw]);
+      if (el.tagName === 'polygon') segs.push([p[p.length - 1][0], p[p.length - 1][1], p[0][0], p[0][1], sw]);
+    }
+  });
+  /* 線分と 四角が 交わるか(Liang–Barsky)。四角は 線の 太さの 半分だけ 広げる */
+  function hitSeg(b, s) {
+    const x0 = b.x0 - s[4], y0 = b.y0 - s[4], x1 = b.x1 + s[4], y1 = b.y1 + s[4], dx = s[2] - s[0], dy = s[3] - s[1];
+    let t0 = 0, t1 = 1;
+    const P = [-dx, dx, -dy, dy], Q = [s[0] - x0, x1 - s[0], s[1] - y0, y1 - s[1]];
+    for (let i = 0; i < 4; i++) {
+      if (Math.abs(P[i]) < 1e-12) { if (Q[i] < 0) return false; continue; }
+      const t = Q[i] / P[i];
+      if (P[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return t0 <= t1;
+  }
+  function dist(b, c) { const dx = Math.max(b.x0 - c[0], 0, c[0] - b.x1), dy = Math.max(b.y0 - c[1], 0, c[1] - b.y1); return Math.hypot(dx, dy); }
+  function far(b, c) { return Math.hypot(Math.max(Math.abs(b.x0 - c[0]), Math.abs(b.x1 - c[0])), Math.max(Math.abs(b.y0 - c[1]), Math.abs(b.y1 - c[1]))); }
+  boxes.forEach(function (b, i) {
+    if (segs.some(function (s) { return hitSeg(b, s); }) || discs.some(function (c) { return dist(b, c) < c[2] + 0.5; }) ||
+      rings.some(function (c) { return dist(b, c) < c[2] + c[3] && far(b, c) > c[2] - c[3]; })) bad.push('カードの 図の 文字が 線に かかる: ' + b.s);
+    boxes.forEach(function (o, j) { if (j > i && b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1) bad.push('カードの 図の 文字どうしが 重なる: ' + b.s + ' と ' + o.s); });
+  });
+  return bad;
+}
+M.cardFigsHTML = cardFigsHTML;
 /* 開いている 公式カードの 検査(&debug=fit・tests/layout.js・&debug=auto)。bad が 空なら 合格。
    数式が KaTeX で 出ているか、書き方の まちがい(.katex-error)が ないか、行・数式が 横に はみ出さないか、数式が 行の 上下に はみ出して となりの行に かからないか */
 M.cardCheck = function (doc) {
@@ -1222,8 +1295,31 @@ M.cardCheck = function (doc) {
       else if (q.top < r.top - E || q.bottom > r.bottom + E) bad.push('数式が 行の 上下に はみ出す: ' + head);
     });
   });
+  /* カードの 図: 枠から 横に はみ出さない・小さすぎない・公式より 上 */
+  let figH = 0;
+  Array.from(card.querySelectorAll('.cfig')).forEach(function (fg) {
+    const r = fg.getBoundingClientRect(), sc = fg.parentNode.querySelector('.scroll');
+    figH += Math.round(r.height);
+    if (fg.scrollWidth > fg.clientWidth + E) bad.push('カードの 図が 横に はみ出す');
+    if (sc && sc.getBoundingClientRect().top < r.bottom - E) bad.push('カードの 図が 公式の 上に ない');
+    Array.from(fg.querySelectorAll('.cfw > svg')).forEach(function (s) {
+      const q = s.getBoundingClientRect();
+      if (q.left < r.left - E || q.right > r.right + E) bad.push('カードの 図が 枠から はみ出す');
+      if (q.height < 40 || q.width < 100) bad.push('カードの 図が 小さすぎる(' + Math.round(q.width) + '×' + Math.round(q.height) + ')');
+    });
+    /* 図の 文字(KaTeX を 重ねる):全部 置きかわった・KaTeX で 出た・枠の 中・線や ほかの 文字に かからない */
+    const want = fg.querySelectorAll('text[data-tex]').length, ls = Array.from(fg.querySelectorAll('.cfl'));
+    if (ls.length !== want) bad.push('カードの 図の 文字が KaTeX に なっていない(' + ls.length + ' / ' + want + ')');
+    if (fg.querySelector('text[data-tex]:not([visibility="hidden"])') && ls.length === want) bad.push('カードの 図の もとの 文字が 見えている');
+    ls.forEach(function (l) {
+      const q = l.getBoundingClientRect(), s = l.textContent.slice(0, 12);
+      if (!l.querySelector('.katex') || l.querySelector('.katex-error')) bad.push('カードの 図の 文字が KaTeX で 出ない: ' + s);
+      if (q.left < r.left - E || q.right > r.right + E || q.top < r.top - E || q.bottom > r.bottom + E) bad.push('カードの 図の 文字が 枠から はみ出す: ' + s);
+    });
+    Array.from(fg.querySelectorAll('.cfw')).forEach(function (w) { bad.push.apply(bad, cardFigOverlaps(w)); });
+  });
   if (doc.documentElement.scrollWidth > win.innerWidth + E) bad.push('横に はみ出す');
-  return { bad: bad.filter(function (b, i) { return bad.indexOf(b) === i; }), m: { card: Math.round(card.scrollHeight) } };
+  return { bad: bad.filter(function (b, i) { return bad.indexOf(b) === i; }), m: { card: Math.round(card.scrollHeight), fig: figH } };
 };
 M.cardLineHTML = cardLineHTML; M.katexLib = katexLib;
 /* 公式カード(コースの cards: { ダンジョンID: { name, lines: [公式], ex: [短い例] } })。もどり値は { 型ID: [カードID, …] }。
@@ -2577,12 +2673,13 @@ M.start = function (courseId, mount, host) {
   let cardIds = null, cardPoll = 0;
   function cardHTML(ids, fail) {
     const K = katexLib();
-    if (!K) return '<div class="cin"><div class="cd"><h3>📖 公式カード</h3><div class="scroll"><div class="sl">' +
+    /* KaTeX が まだ ない・読みこめない ときも 図は ふつうの 文字で 出す(読みこまれたら かき直して KaTeX に 置きかえる) */
+    if (!K) return '<div class="cin"><div class="cd"><h3>📖 公式カード</h3>' + ids.map(function (id) { return cardFigsHTML(course.cards[id]); }).join('') + '<div class="scroll"><div class="sl">' +
       (fail ? '公式カードを 読みこめませんでした。ページを 読みなおしてね' : '読みこみ中…') + '</div></div></div><div class="zt">タップで とじる</div></div>';
     const line = function (l) { return '<div class="sl">' + cardLineHTML(l, K) + '</div>'; };
     return '<div class="cin">' + ids.map(function (id) {
       const c = course.cards[id];
-      return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3><div class="scroll">' + c.lines.map(line).join('') + '</div>' +
+      return '<div class="cd"><h3>📖 ' + escH(c.name) + '</h3>' + cardFigsHTML(c) + '<div class="scroll">' + c.lines.map(line).join('') + '</div>' +
         (c.ex && c.ex.length ? '<div class="cx"><b>例</b>' + c.ex.map(line).join('') + '</div>' : '') + '</div>';
     }).join('') + '<div class="zt">タップで とじる</div></div>';
   }
@@ -2590,12 +2687,13 @@ M.start = function (courseId, mount, host) {
     const ids = CARDS[t]; if (!ids) return false;
     clearInterval(cardPoll); cardIds = ids;
     cardEl.innerHTML = cardHTML(ids); cardEl.className = 'on'; cardEl.scrollTop = 0; sfx('cursor');
+    cardTexFigs(cardEl, katexLib());
     if (!katexLib()) {
       let n = 0;
       cardPoll = setInterval(function () {
         if (cardEl.className !== 'on' || cardIds !== ids) { clearInterval(cardPoll); return; }
         const ready = !!katexLib();
-        if (ready || ++n >= 50) { clearInterval(cardPoll); cardEl.innerHTML = cardHTML(ids, !ready); }
+        if (ready || ++n >= 50) { clearInterval(cardPoll); cardEl.innerHTML = cardHTML(ids, !ready); cardTexFigs(cardEl, katexLib()); }
       }, 200);
     }
     return true;
@@ -2612,7 +2710,8 @@ M.start = function (courseId, mount, host) {
       openCard(t); cardEl.getBoundingClientRect();
       if (document.fonts && document.fonts.ready) await document.fonts.ready;
       await wait(0);
-      const r = M.cardCheck(document);
+      const r = M.cardCheck(document), want = ids.reduce(function (n, id) { return n + (course.cards[id].figs || []).length; }, 0), got = cardEl.querySelectorAll('.cfig .cfw > svg').length;
+      if (got !== want) r.bad.push('カードの 図が ' + want + ' 個の はずが ' + got + ' 個');
       out.push({ type: '📖' + ids.join('+'), seed: 0, input: 'card', bad: r.bad, m: r.m });
       closeCard();
     }

@@ -173,6 +173,13 @@ sup:has(.mf){vertical-align:.9em}
 #card .cd{margin-bottom:12px}#card h3{font-size:17px;color:#f8d820;margin:4px 0;text-align:center}
 #card .cx{border:2px dashed #3cbcfc;border-radius:8px;padding:4px 12px;margin-top:8px}#card .cx b{font-size:13px;color:#3cbcfc}#card .cx .sl{font-size:16px;line-height:2.1}
 #card .zt{text-align:center;font-size:13px;color:#bcbcbc;line-height:2.4}
+/* カードの 図(コースの figs。公式の 上。図の 高さは 120px まで、2つ目は 104px まで(engine.js の CARD_FIG_MAXH)。後ろの 問題が 透けないよう 枠は 不透明)。
+   図の 文字は KaTeX を 図の 上に 重ねる(.cfl。位置は 枠の %、大きさは 枠の 幅に 合わせる。cqw が 使えない ブラウザでは 固定の 大きさ)。後ろの 四角は 枠と 同じ色(線の 上でも 読める)*/
+#card .cfig{--cfbg:#05050c;text-align:center;line-height:0;margin-top:10px;border:3px double #f8d820;border-radius:8px;padding:6px 4px;background:var(--cfbg)}
+#card .cfw{position:relative;margin:0 auto;container-type:inline-size}#card .cfw+.cfw{margin-top:4px}
+#card .cfw>svg{display:block;width:100%;height:auto}
+#card .cfl{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;line-height:0;padding:.1em .08em;border-radius:3px;background:var(--cfbg);pointer-events:none;font-size:calc(var(--fs) * .93px);font-size:calc(var(--fs) * 100cqw / 300)}
+#card .cfl .katex{font-size:1.05em;line-height:0}
 /* 公式カードの 数式(KaTeX)。分数が となりの行に かからないよう 行の高さを 数式に 合わせる。道具屋の 巻物(.scroll .sl)は 変えない。
    右の 2px は、KaTeX が 添字(x₀ など)の 右に 置く 見えない すきま(2px)の 場所(行の 右はしで 横に はみ出さないように) */
 #card .katex{font-size:1.08em}
