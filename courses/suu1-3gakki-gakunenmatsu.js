@@ -10,6 +10,7 @@
 'use strict';
 const M = (typeof MathRPG !== 'undefined') ? MathRPG : require('../engine.js');
 const U = M.util, G = M.geo, RAD = Math.PI / 180;
+const TX = String.raw;          // 公式カードの 文面(KaTeX の 書き方。\ を そのまま 書ける)
 
 /* ---------- 小さな道具 ---------- */
 function pickUntil(make, ok, fallback) { for (let i = 0; i < 200; i++) { const v = make(); if (ok(v)) return v; } return fallback; }
@@ -94,7 +95,7 @@ types['g-ratio'] = {
     return {
       text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, { a: N(a), b: N(b), c: N(c) }), form: f + ' A = □', answers: [ans], keys: ['分数'],
       num: [Math[f](ang)],
-      hint: 'sin A = {対辺/斜辺}、cos A = {隣辺/斜辺}、tan A = {対辺/隣辺}',
+      hint: 'sin A = {対辺(高さ)/斜辺}、cos A = {隣辺(底辺)/斜辺}、tan A = {対辺(高さ)/隣辺(底辺)}',
       explain: ['A の 対辺は BC = ' + a + '、隣辺は CA = ' + b + '、斜辺は AB = ' + c, f + ' A = ' + mk(ans)],
       mistakes: U.mistakes([ans], [mis])
     };
@@ -971,21 +972,45 @@ M.registerCourse({
   pet: { from: 'suu1-2gakki-kimatsu', basic: { 'g-ratio': 'mori', 'g-fam': ['mori', 'cave'], 'g-obt': 'tower', 'g-area': 'shinden' } },
   /* 公式の巻物(道具屋で 買い、メニューの「どうぐ」から 読む)。並び順は 記録のことばに 入るので 足すときは 末尾に(5つまで) */
   scrolls: [
-    { id: 'mori', name: '鋭角の三角比の巻物', price: 300, lines: ['sin A = {対辺/斜辺}、cos A = {隣辺/斜辺}、tan A = {対辺/隣辺}', '30°・60°・90° の 辺の比は 1 : 2 : √3、45°・45°・90° は 1 : 1 : √2', 'sin(90° - A) = cos A、cos(90° - A) = sin A、tan(90° - A) = {1/tan A}'] },
+    { id: 'mori', name: '鋭角の三角比の巻物', price: 300, lines: ['sin A = {対辺(高さ)/斜辺}、cos A = {隣辺(底辺)/斜辺}、tan A = {対辺(高さ)/隣辺(底辺)}', '30°・60°・90° の 辺の比は 1 : 2 : √3、45°・45°・90° は 1 : 1 : √2', 'sin(90° - A) = cos A、cos(90° - A) = sin A、tan(90° - A) = {1/tan A}'] },
     { id: 'cave', name: '相互関係の巻物', price: 300, lines: ['tan A = {sin A/cos A}', 'sin^2A + cos^2A = 1', '1 + tan^2A = {1/cos^2A}'] },
     { id: 'tower', name: '拡張の巻物', price: 300, lines: ['半径 r の 半円上の 点 (x, y):sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}', 'sin(180° - θ) = sin θ、cos(180° - θ) = -cos θ、tan(180° - θ) = -tan θ', '鈍角では sin は 正、cos と tan は 負'] },
     { id: 'shinden', name: '三角形の巻物', price: 300, lines: ['正弦定理 {a/sin A} = {b/sin B} = {c/sin C} = 2R', '余弦定理 a^2 = b^2 + c^2 - 2bc cos A、cos A = {b^2 + c^2 - a^2/2bc}', '面積 S = {1/2}bc sin A'] }],
   /* 公式カード(入力画面の「📖公式」・解説の ボタンで 見る。無料・何度でも)。2026-12-19 先生の承認ずみ。
-     カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない */
+     カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない。
+     文面は KaTeX の 書き方(2026-12-19 先生の承認ずみ):$…$ の 中が 数式、日本語は $ の 外か \text{…} */
   cards: {
-    mori: { name: '鋭角の三角比', lines: ['sin A = {対辺/斜辺}、cos A = {隣辺/斜辺}、tan A = {対辺/隣辺}', '30°・60°・90° の 直角三角形の 辺の比は 1 : 2 : √3', '45°・45°・90° の 直角三角形の 辺の比は 1 : 1 : √2', 'sin(90° - A) = cos A、cos(90° - A) = sin A、tan(90° - A) = {1/tan A}', '三角比の表:角の 行と sin・cos・tan の 列が 交わる ところを 読む'],
-      ex: ['斜辺 5、対辺 3、隣辺 4 → sin A = {3/5}、cos A = {4/5}、tan A = {3/4}', 'sin 30° = {1/2}、cos 30° = {√3/2}、tan 30° = {1/√3} = {√3/3}', 'cos 70° = sin 20°'] },
-    cave: { name: '三角比の相互関係', lines: ['tan A = {sin A/cos A}', 'sin^2A + cos^2A = 1', '1 + tan^2A = {1/cos^2A}', '鋭角 A では sin A、cos A、tan A は どれも 正'],
-      ex: ['sin A = {3/5}(A は鋭角)→ cos^2A = 1 - {9/25} = {16/25}、cos A = {4/5}', 'tan A = {sin A/cos A} = {3/5} ÷ {4/5} = {3/4}'] },
-    tower: { name: '0° 〜 180° の三角比', lines: ['半径 r の 半円上の 点 P(x, y)、∠AOP = θ のとき sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}', 'sin(180° - θ) = sin θ、cos(180° - θ) = -cos θ、tan(180° - θ) = -tan θ', '鈍角では sin は 正、cos と tan は 負', '0° < θ < 180° で sin θ = k(0 < k < 1)の θ は 2つ(θ と 180° - θ)'],
-      ex: ['120°:半径 2 の 半円上の 点 (-1, √3)。sin 120° = {√3/2}、cos 120° = -{1/2}、tan 120° = -√3', 'sin θ = {1/2} → θ = 30°, 150°'] },
-    shinden: { name: '正弦定理・余弦定理・三角形の面積', lines: ['正弦定理 {a/sin A} = {b/sin B} = {c/sin C} = 2R(R は 外接円の 半径)', '余弦定理 a^2 = b^2 + c^2 - 2bc cos A', 'cos A = {b^2 + c^2 - a^2/2bc}', '面積 S = {1/2}bc sin A', '2つの角と 1辺 → 正弦定理、2辺と その間の角・3辺 → 余弦定理'],
-      ex: ['b = 4、c = 3、A = 60° → a^2 = 4^2 + 3^2 - 2 × 4 × 3 × {1/2} = 13、a = √13', 'S = {1/2} × 4 × 3 × sin 60° = 3√3'] }
+    mori: { name: '鋭角の三角比',
+      lines: [TX`$\sin A = \dfrac{\text{対辺(高さ)}}{\text{斜辺}}$、$\cos A = \dfrac{\text{隣辺(底辺)}}{\text{斜辺}}$、$\tan A = \dfrac{\text{対辺(高さ)}}{\text{隣辺(底辺)}}$`,
+        TX`$30^\circ$・$60^\circ$・$90^\circ$ の 直角三角形の 辺の比は $1 : 2 : \sqrt{3}$`,
+        TX`$45^\circ$・$45^\circ$・$90^\circ$ の 直角三角形の 辺の比は $1 : 1 : \sqrt{2}$`,
+        TX`$\sin(90^\circ - A) = \cos A$、$\cos(90^\circ - A) = \sin A$、$\tan(90^\circ - A) = \dfrac{1}{\tan A}$`,
+        TX`三角比の表:角の 行と sin・cos・tan の 列が 交わる ところを 読む`],
+      ex: [TX`斜辺 5、対辺(高さ) 3、隣辺(底辺) 4 → $\sin A = \dfrac{3}{5}$、$\cos A = \dfrac{4}{5}$、$\tan A = \dfrac{3}{4}$`,
+        TX`$\sin 30^\circ = \dfrac{1}{2}$、$\cos 30^\circ = \dfrac{\sqrt{3}}{2}$、$\tan 30^\circ = \dfrac{1}{\sqrt{3}} = \dfrac{\sqrt{3}}{3}$`,
+        TX`$\cos 70^\circ = \sin 20^\circ$`] },
+    cave: { name: '三角比の相互関係',
+      lines: [TX`$\tan A = \dfrac{\sin A}{\cos A}$`,
+        TX`$\sin^2 A + \cos^2 A = 1$`,
+        TX`$1 + \tan^2 A = \dfrac{1}{\cos^2 A}$`,
+        TX`鋭角 $A$ では $\sin A$、$\cos A$、$\tan A$ は どれも 正`],
+      ex: [TX`$\sin A = \dfrac{3}{5}$($A$ は鋭角)→ $\cos^2 A = 1 - \dfrac{9}{25} = \dfrac{16}{25}$、$\cos A = \dfrac{4}{5}$`,
+        TX`$\tan A = \dfrac{\sin A}{\cos A} = \dfrac{3}{5} \div \dfrac{4}{5} = \dfrac{3}{4}$`] },
+    tower: { name: '0° 〜 180° の三角比',
+      lines: [TX`半径 $r$ の 半円上の 点 $\mathrm{P}(x,\ y)$、$\angle\mathrm{AOP} = \theta$ のとき $\sin\theta = \dfrac{y}{r}$、$\cos\theta = \dfrac{x}{r}$、$\tan\theta = \dfrac{y}{x}$`,
+        TX`$\sin(180^\circ - \theta) = \sin\theta$、$\cos(180^\circ - \theta) = -\cos\theta$、$\tan(180^\circ - \theta) = -\tan\theta$`,
+        TX`鈍角では $\sin$ は 正、$\cos$ と $\tan$ は 負`,
+        TX`$0^\circ < \theta < 180^\circ$ で $\sin\theta = k$($0 < k < 1$)の $\theta$ は 2つ($\theta$ と $180^\circ - \theta$)`],
+      ex: [TX`$120^\circ$:半径 2 の 半円上の 点 $(-1,\ \sqrt{3})$。$\sin 120^\circ = \dfrac{\sqrt{3}}{2}$、$\cos 120^\circ = -\dfrac{1}{2}$、$\tan 120^\circ = -\sqrt{3}$`,
+        TX`$\sin\theta = \dfrac{1}{2}$ → $\theta = 30^\circ,\ 150^\circ$`] },
+    shinden: { name: '正弦定理・余弦定理・三角形の面積',
+      lines: [TX`正弦定理 $\dfrac{a}{\sin A} = \dfrac{b}{\sin B} = \dfrac{c}{\sin C} = 2R$($R$ は 外接円の 半径)`,
+        TX`余弦定理 $a^2 = b^2 + c^2 - 2bc\cos A$`,
+        TX`$\cos A = \dfrac{b^2 + c^2 - a^2}{2bc}$`,
+        TX`面積 $S = \dfrac{1}{2}bc\sin A$`,
+        TX`2つの角と 1辺 → 正弦定理、2辺と その間の角・3辺 → 余弦定理`],
+      ex: [TX`$b = 4$、$c = 3$、$A = 60^\circ$ → $a^2 = 4^2 + 3^2 - 2 \times 4 \times 3 \times \dfrac{1}{2} = 13$、$a = \sqrt{13}$`,
+        TX`$S = \dfrac{1}{2} \times 4 \times 3 \times \sin 60^\circ = 3\sqrt{3}$`] }
   },
   cardOf: { quad: 'shinden', survey: ['shinden', 'mori'], bisect: 'shinden', 'tt-order': 'shinden', 'tt-bh': 'shinden', 'tt-ah': 'shinden', 'tt-vol': 'shinden' },
   title: '数学I 学年末クエスト',

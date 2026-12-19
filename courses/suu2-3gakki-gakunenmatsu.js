@@ -11,6 +11,7 @@
 'use strict';
 const M = (typeof MathRPG !== 'undefined') ? MathRPG : require('../engine.js');
 const U = M.util;
+const TX = String.raw;          // 公式カードの 文面(KaTeX の 書き方。\ を そのまま 書ける)
 
 /* ---------- 小さな道具 ---------- */
 function pickUntil(make, ok, fallback) { for (let i = 0; i < 200; i++) { const v = make(); if (ok(v)) return v; } return fallback; }
@@ -1025,16 +1026,39 @@ M.registerCourse({
     { id: 'tower', name: '増減の巻物', price: 300, lines: ["f'(x) > 0 なら 増加、f'(x) < 0 なら 減少", "f'(x) が + から - で 極大、- から + で 極小", '最大・最小は 極値と 区間の 両はしの 値を くらべる'] },
     { id: 'shinden', name: '積分の巻物', price: 300, lines: ['∫x^n dx = {1/n + 1}x^{n + 1} + C', '∫_{a}^{b} f(x) dx = F(b) - F(a)', '面積 S = ∫_{a}^{b} ((上の式) - (下の式)) dx'] }],
   /* 公式カード(入力画面の「📖公式」・解説の ボタンで 見る。無料・何度でも)。2026-12-19 先生の承認ずみ。
-     カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない */
+     カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない。
+     文面は KaTeX の 書き方(2026-12-19 先生の承認ずみ):$…$ の 中が 数式、日本語は $ の 外か \text{…} */
   cards: {
-    mori: { name: '微分の公式', lines: ['平均変化率 {f(b) - f(a)/b - a}', "微分係数 f'(a) = lim_{h→0} {f(a + h) - f(a)/h}", "(x^n)' = nx^{n - 1}、(c)' = 0(c は 定数)", "(kf(x) + lg(x))' = kf'(x) + lg'(x)", "f'(a) は、f'(x) に x = a を 代入した 値"],
-      ex: ["(2x^3 - 5x + 1)' = 6x^2 - 5", "f(x) = x^2 + 3x のとき f'(x) = 2x + 3、f'(2) = 7"] },
-    cave: { name: '接線の方程式', lines: ["曲線 y = f(x) 上の 点 (a, f(a)) における 接線の 傾きは f'(a)", "接線 y - f(a) = f'(a)(x - a)", '曲線外の 点を 通る 接線:接点を (a, f(a)) とおいて 接線の 式を つくり、その点を 通る 条件から a を 求める'],
-      ex: ["y = x^2 上の 点 (1, 1):y' = 2x より 傾きは 2", 'y - 1 = 2(x - 1)、y = 2x - 1'] },
-    tower: { name: '増減と極値・最大と最小', lines: ["f'(x) > 0 の 区間で 増加、f'(x) < 0 の 区間で 減少", "f'(x) の 符号が + から - に 変わる x で 極大、- から + で 極小", "増減表:f'(x) = 0 となる x を 求め、f'(x) の 符号と f(x) の 値を かく", '最大・最小:極値と 区間の 両はしの 値を くらべる', '方程式 f(x) = 0 の 実数解の 個数 = y = f(x) の グラフと x 軸の 共有点の 個数'],
-      ex: ["f(x) = x^3 - 3x:f'(x) = 3x^2 - 3 = 3(x + 1)(x - 1)", 'x = -1 で 極大値 2、x = 1 で 極小値 -2'] },
-    shinden: { name: '積分の公式と面積', lines: ['∫x^n dx = {1/n + 1}x^{n + 1} + C(n は 0 以上の 整数、C は 積分定数)', '∫_{a}^{b} f(x) dx = [F(x)]_{a}^{b} = F(b) - F(a)', '{d/dx}∫_{a}^{x} f(t) dt = f(x)', '面積 S = ∫_{a}^{b} ((上の式) - (下の式)) dx', 'x 軸より 下の 部分の 面積は S = -∫_{a}^{b} f(x) dx'],
-      ex: ['∫(3x^2 - 4x) dx = x^3 - 2x^2 + C', '∫_{0}^{2} 3x^2 dx = [x^3]_{0}^{2} = 8'] }
+    mori: { name: '微分の公式',
+      lines: [TX`平均変化率 $\dfrac{f(b) - f(a)}{b - a}$`,
+        TX`微分係数 $f'(a) = \displaystyle\lim_{h \to 0} \dfrac{f(a + h) - f(a)}{h}$`,
+        TX`$(x^n)' = nx^{n - 1}$、$(c)' = 0$($c$ は 定数)`,
+        TX`$(kf(x) + lg(x))' = kf'(x) + lg'(x)$`,
+        TX`$f'(a)$ は、$f'(x)$ に $x = a$ を 代入した 値`],
+      ex: [TX`$(2x^3 - 5x + 1)' = 6x^2 - 5$`,
+        TX`$f(x) = x^2 + 3x$ のとき $f'(x) = 2x + 3$、$f'(2) = 7$`] },
+    cave: { name: '接線の方程式',
+      lines: [TX`曲線 $y = f(x)$ 上の 点 $(a,\ f(a))$ における 接線の 傾きは $f'(a)$`,
+        TX`接線 $y - f(a) = f'(a)(x - a)$`,
+        TX`曲線外の 点を 通る 接線:接点を $(a,\ f(a))$ とおいて 接線の 式を つくり、その点を 通る 条件から $a$ を 求める`],
+      ex: [TX`$y = x^2$ 上の 点 $(1,\ 1)$:$y' = 2x$ より 傾きは 2`,
+        TX`$y - 1 = 2(x - 1)$、$y = 2x - 1$`] },
+    tower: { name: '増減と極値・最大と最小',
+      lines: [TX`$f'(x) > 0$ の 区間で 増加、$f'(x) < 0$ の 区間で 減少`,
+        TX`$f'(x)$ の 符号が $+$ から $-$ に 変わる $x$ で 極大、$-$ から $+$ で 極小`,
+        TX`増減表:$f'(x) = 0$ となる $x$ を 求め、$f'(x)$ の 符号と $f(x)$ の 値を かく`,
+        TX`最大・最小:極値と 区間の 両はしの 値を くらべる`,
+        TX`方程式 $f(x) = 0$ の 実数解の 個数 $=$ $y = f(x)$ の グラフと $x$ 軸の 共有点の 個数`],
+      ex: [TX`$f(x) = x^3 - 3x$:$f'(x) = 3x^2 - 3 = 3(x + 1)(x - 1)$`,
+        TX`$x = -1$ で 極大値 2、$x = 1$ で 極小値 $-2$`] },
+    shinden: { name: '積分の公式と面積',
+      lines: [TX`$\displaystyle\int x^n\,dx = \dfrac{1}{n + 1}x^{n + 1} + C$($n$ は 0 以上の 整数、$C$ は 積分定数)`,
+        TX`$\displaystyle\int_a^b f(x)\,dx = \Bigl[F(x)\Bigr]_a^b = F(b) - F(a)$`,
+        TX`$\dfrac{d}{dx}\displaystyle\int_a^x f(t)\,dt = f(x)$`,
+        TX`面積 $S = \displaystyle\int_a^b \bigl((\text{上の式}) - (\text{下の式})\bigr)\,dx$`,
+        TX`$x$ 軸より 下の 部分の 面積は $S = -\displaystyle\int_a^b f(x)\,dx$`],
+      ex: [TX`$\displaystyle\int (3x^2 - 4x)\,dx = x^3 - 2x^2 + C$`,
+        TX`$\displaystyle\int_0^2 3x^2\,dx = \Bigl[x^3\Bigr]_0^2 = 8$`] }
   },
   cardOf: { 'c-curves': 'shinden', 'c-dint': 'shinden', 'c-cubic': 'shinden', 'w9-order': 'shinden', 'w9-set': 'shinden', 'w9-calc': 'shinden', 'c-rect': 'tower', 'c-box': 'tower', 'c-ineq': 'tower' },
   title: '数学II 学年末クエスト',

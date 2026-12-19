@@ -1337,10 +1337,11 @@ P.start = function (courseId, app) {
         res.push({ type: t, seed: sd, input: (q.input || 'form') + (q.fig ? '+図' : ''), bad: r.bad, m: r.m });
         api.key('Escape'); await pr;
       }
+      res.push.apply(res, await api.checkCards(ids));          // 公式カード(KaTeX)も 測る(engine.js の checkCards)
       window.__fit = { done: true, w: innerWidth, h: innerHeight, res: res };
       const ng = res.filter(function (r) { return r.bad.length; });
       sheet('入力画面の 置き場所', '<div style="font-size:11px;line-height:1.5;word-break:break-all">画面 ' + innerWidth + '×' + innerHeight + ' / 調べた問題 ' + res.length + ' / 問題あり ' + ng.length + '<br>' +
-        res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px' + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
+        res.map(function (r) { return esc(r.type + '#' + r.seed + ' ' + r.input + (r.input === 'card' ? ' カードの高さ' + r.m.card + 'px' : ' 問題文' + r.m.top + 'px 答え' + r.m.ans + 'px') + (r.bad.length ? ' ✗ ' + r.bad.join(' / ') : ' ✓')); }).join('<br>') + '</div>');
     } else if (a[0] === 'evo') { const p = pet(); showEvents({ stageFrom: stageOf(p) - 1, stageTo: stageOf(p), legend: p.legend, rewards: [], titles: [] }); }
     else if (a[0] === 'reward') showEvents({ stageFrom: 1, stageTo: 1, rewards: [STREAK_REWARDS[1]], titles: [] });
     else if (a[0] === 'kyuka') {           // 休み課題の ごほうびの 知らせと 画面(見本の記録。&n= で 完了した回の数、&season=haru|natsu)
@@ -1378,6 +1379,14 @@ P.start = function (courseId, app) {
       let n = 0; const before = S.stats.correct;
       for (const u of units) for (const tier of ['basic', 'standard', 'advanced']) for (const ref of u[tier]) { const q = M.safeQuestion(course, [ref], ref, seed); if (!q) { log.push('作れない型: ' + tid(ref)); continue; } n++; budget = 0; auto.max = 99; const r = await auto(q, api.ask(q, { hints: 1 })); if (r && r.judge.result === 'correct') S.stats.correct++; else log.push('正解に ならない: ' + q.type); }
       log.push('全部の型を 入力画面で 正解 → ' + (S.stats.correct - before) + '/' + n + ' 問'); S.stats.correct = before;
+      /* 公式カード(KaTeX): 開く → 数式が 出る → タップで とじる */
+      const cardT = Object.keys(course.types).filter(function (t) { return api.cardIds(t); })[0];
+      if (cardT) {
+        for (let i = 0; i < 100 && !M.katexLib(); i++) await wait(100);
+        const opened = api.card(cardT) && api.cardOpen(), cel = $('card'), tex = !!cel.querySelector('.katex') && !cel.querySelector('.katex-error');
+        cel.click();
+        log.push('公式カード(' + cardT + ' → ' + api.cardIds(cardT).join(',') + '): 開く=' + opened + ' KaTeX=' + tex + ' タップで とじる=' + !api.cardOpen());
+      } else log.push('公式カード: このコースには まだ ない');
       /* 日を進めて 育てる(日付だけ 進めて 同じ手順で 記録)*/
       const day = function (k) { return new Date(now().getTime() + k * 86400000); }, feedDay = function (k) { let ev = null; for (let i = 0; i < MEAL; i++) ev = record(S, units, { mode: 'meal', type: tid(units[k % 4].basic[0]), unit: units[2].id }, true, null, day(k)); return ev; };
       const marks = []; for (let k = 1; k <= 7; k++) { const ev = feedDay(k); marks.push(k + '日後:段階' + stageOf(pet()) + (ev.rewards.length ? '🎁' + ev.rewards[0].days : '')); }
