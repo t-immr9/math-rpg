@@ -133,6 +133,53 @@ function graph(o) {
   (o.pts || []).forEach(function (P) { items.push({ t: 'point', p: [P.p[0], Y(P.p[1])], label: P.label, pos: P.pos || 'n' }); });
   return { type: 'geo', view: [x0, Y(y0), x1, Y(y1)], items: items };
 }
+/* ---------- 公式カードの 図(cards の figs。2026-12-19 先生の承認ずみ:公式の 上・小、図の 文字は 全部 KaTeX)----------
+   問題の図と 同じく 縦を 縮める(k)。曲線は 黄(acc)、接線・減少は 青(acc2)。
+   KaTeX の 文字は 後ろに 四角が あるので、線・点・ほかの 文字に かからない 位置に 置く(tests/layout.js の M.cardCheck が 調べる) */
+function cardText(p, s, tex, o) { const it = { t: 'text', p: p, s: s, tex: tex }; Object.keys(o || {}).forEach(function (k) { it[k] = o[k]; }); return it; }
+function cardCurve(f, a, b, k) { const pts = []; for (let i = 0; i <= 60; i++) { const x = a + (b - a) * i / 60; pts.push([x, f(x) * k]); } return pts; }
+const CARD_AXIS_TEX = { x: 'x', y: 'y', O: TX`\mathrm{O}` };
+/* ② 接線:y = x^2 上の 点 (1, 1) の 接線 y = 2x − 1(カードの 例と 同じ)と 傾きの 三角形(右へ 1、上へ 2) */
+function cardFigCave() {
+  const k = 0.5, Y = function (y) { return y * k; }, f = function (x) { return x * x; };
+  return [{ type: 'geo', pad: 14, maxH: 128, view: [-2.0, Y(-0.9), 3.06, Y(3.6)], items: [
+    { t: 'axis', x: [-2.0, 2.75], y: [Y(-0.85), Y(3.0)], tex: CARD_AXIS_TEX },
+    { t: 'curve', pts: cardCurve(f, -1.82, 1.82, k), color: 'acc' },
+    { t: 'seg', a: [0.05, Y(2 * 0.05 - 1)], b: [2.15, Y(2 * 2.15 - 1)], color: 'acc2', w: 2.2 },
+    { t: 'seg', a: [1, Y(1)], b: [2, Y(1)], dash: true, color: 'dim' }, { t: 'seg', a: [2, Y(1)], b: [2, Y(3)], dash: true, color: 'dim' },
+    { t: 'point', p: [1, Y(f(1))], name: 'P' },
+    cardText([1.62, Y(0.5)], '(1, 1)', TX`(1,\ 1)`, { size: 12 }),
+    cardText([1.62, Y(1.35)], '1', '1', { size: 11 }), cardText([2.2, Y(2)], '2', '2', { size: 12 }),
+    cardText([-0.95, Y(2.75)], 'y = x²', 'y = x^2', { color: 'acc' }),
+    cardText([-1.2, Y(-0.5)], 'y = 2x − 1', 'y = 2x - 1', { color: 'acc2' }),
+    cardText([1.9, Y(-0.6)], "傾き f'(1) = 2", TX`\text{傾き}\ f'(1) = 2`, { size: 12 })] }];
+}
+/* ③ 増減:f(x) = x^3 − 3x(カードの 例と 同じ)の グラフ(極大値 2・極小値 −2)と 増減表。
+   見出しは 関数が f(x) = … なので f'(x)・f(x)(y = … なら y'・y。授業プリントの 決まり。2026-12-19 先生の指示) */
+function cardFigTower() {
+  const k = 0.42, Y = function (y) { return y * k; }, f = function (x) { return x * x * x - 3 * x; };
+  const graphFig = { type: 'geo', pad: 14, maxH: 128, view: [-2.9, Y(-3.4), 2.9, Y(3.9)], items: [
+    { t: 'axis', x: [-2.5, 2.5], y: [Y(-3.2), Y(2.9)], tex: CARD_AXIS_TEX },
+    { t: 'seg', a: [-1, Y(f(-1))], b: [-1, 0], dash: true, color: 'dim' }, { t: 'seg', a: [1, Y(f(1))], b: [1, 0], dash: true, color: 'dim' },
+    { t: 'curve', pts: cardCurve(f, -2.05, 2.05, k), color: 'acc' },
+    { t: 'point', p: [-1, Y(f(-1))], name: 'max' }, { t: 'point', p: [1, Y(f(1))], name: 'min' },
+    cardText([-1, Y(2.75)], '極大値 2', TX`\text{極大値}\ 2`, { size: 12 }), cardText([1, Y(-2.75)], '極小値 −2', TX`\text{極小値}\ {-2}`, { size: 12 }),
+    cardText([-1, Y(-0.5)], '−1', '-1', { size: 12 }), cardText([1, Y(0.5)], '1', '1', { size: 12 }),
+    cardText([1.3, Y(3.25)], 'y = x³ − 3x', 'y = x^3 - 3x', { color: 'acc', size: 12 })] };
+  /* 増減表(3行 × 6列)。線と 文字で かく */
+  const c = [0, 2.3, 3.6, 5.0, 6.3, 7.8, 9.1], r = [3.3, 2.3, 1.3, 0], items = [];
+  r.forEach(function (y) { items.push({ t: 'seg', a: [0, y], b: [9.1, y], color: 'dim', w: 1.2 }); });
+  [0, 2.3, 9.1].forEach(function (x) { items.push({ t: 'seg', a: [x, 0], b: [x, 3.3], color: 'dim', w: 1.2 }); });
+  const mid = function (i) { return (c[i] + c[i + 1]) / 2; };
+  const row = function (y, cells) { cells.forEach(function (s, i) { if (s) items.push(cardText([mid(i), y], s[0], s[1], s[2])); }); };
+  const up = ['↗', TX`\nearrow`, { color: 'acc' }], dn = ['↘', TX`\searrow`, { color: 'acc2' }], dots = ['…', TX`\cdots`];
+  row(2.8, [['x', 'x'], dots, ['−1', '-1'], dots, ['1', '1'], dots]);
+  row(1.8, [["f'(x)", "f'(x)"], ['+', '+', { color: 'acc' }], ['0', '0'], ['−', '-', { color: 'acc2' }], ['0', '0'], ['+', '+', { color: 'acc' }]]);
+  row(0.65, [['f(x)', 'f(x)'], up, null, dn, null, up]);
+  items.push(cardText([mid(2), 0.95], '極大', TX`\text{極大}`, { size: 10 }), cardText([mid(2), 0.38], '2', '2'),
+    cardText([mid(4), 0.95], '極小', TX`\text{極小}`, { size: 10 }), cardText([mid(4), 0.38], '−2', '-2'));
+  return [graphFig, { type: 'geo', pad: 6, maxH: 112, view: [0, 0, 9.1, 3.3], items: items }];
+}
 /* 区間の中の 関数の値の 範囲(図の 縦の はばを 決める) */
 function yrange(fs, a, b) { let lo = 0, hi = 0; fs.forEach(function (f) { for (let i = 0; i <= 60; i++) { const y = f(a + (b - a) * i / 60); lo = Math.min(lo, y); hi = Math.max(hi, y); } }); const m = (hi - lo) * 0.15 + 0.5; return [lo - m, hi + m]; }
 
@@ -1037,16 +1084,17 @@ M.registerCourse({
         TX`$f'(a)$ は、$f'(x)$ に $x = a$ を 代入した 値`],
       ex: [TX`$(2x^3 - 5x + 1)' = 6x^2 - 5$`,
         TX`$f(x) = x^2 + 3x$ のとき $f'(x) = 2x + 3$、$f'(2) = 7$`] },
-    cave: { name: '接線の方程式',
+    cave: { name: '接線の方程式', figs: cardFigCave(),
       lines: [TX`曲線 $y = f(x)$ 上の 点 $(a,\ f(a))$ における 接線の 傾きは $f'(a)$`,
         TX`接線 $y - f(a) = f'(a)(x - a)$`,
         TX`曲線外の 点を 通る 接線:接点を $(a,\ f(a))$ とおいて 接線の 式を つくり、その点を 通る 条件から $a$ を 求める`],
       ex: [TX`$y = x^2$ 上の 点 $(1,\ 1)$:$y' = 2x$ より 傾きは 2`,
         TX`$y - 1 = 2(x - 1)$、$y = 2x - 1$`] },
-    tower: { name: '増減と極値・最大と最小',
+    tower: { name: '増減と極値・最大と最小', figs: cardFigTower(),
       lines: [TX`$f'(x) > 0$ の 区間で 増加、$f'(x) < 0$ の 区間で 減少`,
         TX`$f'(x)$ の 符号が $+$ から $-$ に 変わる $x$ で 極大、$-$ から $+$ で 極小`,
         TX`増減表:$f'(x) = 0$ となる $x$ を 求め、$f'(x)$ の 符号と $f(x)$ の 値を かく`,
+        TX`増減表の 見出し:$f(x) = \cdots$ なら $f'(x)$・$f(x)$、$y = \cdots$ なら $y'$・$y$`,
         TX`最大・最小:極値と 区間の 両はしの 値を くらべる`,
         TX`方程式 $f(x) = 0$ の 実数解の 個数 $=$ $y = f(x)$ の グラフと $x$ 軸の 共有点の 個数`],
       ex: [TX`$f(x) = x^3 - 3x$:$f'(x) = 3x^2 - 3 = 3(x + 1)(x - 1)$`,
