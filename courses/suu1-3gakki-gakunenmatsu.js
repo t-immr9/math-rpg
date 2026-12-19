@@ -975,6 +975,19 @@ M.registerCourse({
     { id: 'cave', name: '相互関係の巻物', price: 300, lines: ['tan A = {sin A/cos A}', 'sin^2A + cos^2A = 1', '1 + tan^2A = {1/cos^2A}'] },
     { id: 'tower', name: '拡張の巻物', price: 300, lines: ['半径 r の 半円上の 点 (x, y):sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}', 'sin(180° - θ) = sin θ、cos(180° - θ) = -cos θ、tan(180° - θ) = -tan θ', '鈍角では sin は 正、cos と tan は 負'] },
     { id: 'shinden', name: '三角形の巻物', price: 300, lines: ['正弦定理 {a/sin A} = {b/sin B} = {c/sin C} = 2R', '余弦定理 a^2 = b^2 + c^2 - 2bc cos A、cos A = {b^2 + c^2 - a^2/2bc}', '面積 S = {1/2}bc sin A'] }],
+  /* 公式カード(入力画面の「📖公式」・解説の ボタンで 見る。無料・何度でも)。2026-12-19 先生の承認ずみ。
+     カードID = ダンジョンID。ダンジョンと 草原の 型には 自動で 付く(engine.js の cardMap)。城だけの 型は cardOf で 指定。発展(隠しダンジョン)には 付けない */
+  cards: {
+    mori: { name: '鋭角の三角比', lines: ['sin A = {対辺/斜辺}、cos A = {隣辺/斜辺}、tan A = {対辺/隣辺}', '30°・60°・90° の 直角三角形の 辺の比は 1 : 2 : √3', '45°・45°・90° の 直角三角形の 辺の比は 1 : 1 : √2', 'sin(90° - A) = cos A、cos(90° - A) = sin A、tan(90° - A) = {1/tan A}', '三角比の表:角の 行と sin・cos・tan の 列が 交わる ところを 読む'],
+      ex: ['斜辺 5、対辺 3、隣辺 4 → sin A = {3/5}、cos A = {4/5}、tan A = {3/4}', 'sin 30° = {1/2}、cos 30° = {√3/2}、tan 30° = {1/√3} = {√3/3}', 'cos 70° = sin 20°'] },
+    cave: { name: '三角比の相互関係', lines: ['tan A = {sin A/cos A}', 'sin^2A + cos^2A = 1', '1 + tan^2A = {1/cos^2A}', '鋭角 A では sin A、cos A、tan A は どれも 正'],
+      ex: ['sin A = {3/5}(A は鋭角)→ cos^2A = 1 - {9/25} = {16/25}、cos A = {4/5}', 'tan A = {sin A/cos A} = {3/5} ÷ {4/5} = {3/4}'] },
+    tower: { name: '0° 〜 180° の三角比', lines: ['半径 r の 半円上の 点 P(x, y)、∠AOP = θ のとき sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}', 'sin(180° - θ) = sin θ、cos(180° - θ) = -cos θ、tan(180° - θ) = -tan θ', '鈍角では sin は 正、cos と tan は 負', '0° < θ < 180° で sin θ = k(0 < k < 1)の θ は 2つ(θ と 180° - θ)'],
+      ex: ['120°:半径 2 の 半円上の 点 (-1, √3)。sin 120° = {√3/2}、cos 120° = -{1/2}、tan 120° = -√3', 'sin θ = {1/2} → θ = 30°, 150°'] },
+    shinden: { name: '正弦定理・余弦定理・三角形の面積', lines: ['正弦定理 {a/sin A} = {b/sin B} = {c/sin C} = 2R(R は 外接円の 半径)', '余弦定理 a^2 = b^2 + c^2 - 2bc cos A', 'cos A = {b^2 + c^2 - a^2/2bc}', '面積 S = {1/2}bc sin A', '2つの角と 1辺 → 正弦定理、2辺と その間の角・3辺 → 余弦定理'],
+      ex: ['b = 4、c = 3、A = 60° → a^2 = 4^2 + 3^2 - 2 × 4 × 3 × {1/2} = 13、a = √13', 'S = {1/2} × 4 × 3 × sin 60° = 3√3'] }
+  },
+  cardOf: { quad: 'shinden', survey: ['shinden', 'mori'], bisect: 'shinden', 'tt-order': 'shinden', 'tt-bh': 'shinden', 'tt-ah': 'shinden', 'tt-vol': 'shinden' },
   title: '数学I 学年末クエスト',
   subtitle: '図形と計量(三角比・正弦定理・余弦定理・面積・図形の計量)',
   start: { map: 'town', x: 7, y: 9 },
