@@ -1532,7 +1532,12 @@ const P = require('../pet.js');
     ok(JSON.stringify(st.d) === snap, '課題の記録・ゲームの記録は 1文字も 変えない');
     ok(JSON.stringify(tryDo('読めない端末', () => K.read({ get length() { throw new Error('x'); } }))) === '[]', '読めない端末でも 止まらない');
     ok(K.season('2026fuyu') === 'fuyu' && K.season('2027haru') === 'haru' && K.season('2027natsu') === 'natsu' && K.season('2027aki') === null, '季節は 休みの名前の 末尾で 決まる(春休み・夏休みも 同じ 決まりで 読む)');
-    Object.keys(M.courses).filter(id => id !== 'tameshi-suu1a').forEach(id => ok(['suu1', 'suu2', 'suuA'].indexOf(K.subject(M.courses[id])) >= 0 && K.subject(M.courses[id]) === id.split('-')[0], id + ': コースの 科目(' + K.subject(M.courses[id]) + ')'));
+    // ごほうびは 学年末の コースだけで 渡す(2026-12-20 先生の指示)。2学期期末は kyuka: false で 科目なし(null)。科目の 決まらない 試しのコースも null
+    Object.keys(M.courses).filter(id => id !== 'tameshi-suu1a').forEach(id => {
+      const want = /-3gakki-/.test(id) ? id.split('-')[0] : null;
+      ok(K.subject(M.courses[id]) === want && (want === null) === (M.courses[id].kyuka === false), id + ': コースの 科目(' + K.subject(M.courses[id]) + (want ? '' : '。ごほうびを 渡さない') + ')');
+    });
+    ok(K.subject(M.courses['tameshi-suu1a']) === null && K.subject({ id: 'suu1-x', kyuka: false }) === null && K.subject({ id: 'suu1-x' }) === 'suu1' && K.subject({ id: 'x', kyuka: 'suu2' }) === 'suu2' && K.subject(null) === null, 'kyuka: false・科目の 決まらない コースは null(全部の 科目を 読まない)');
     ok(K.rounds([1, 2, 3, 5, 7, 8]) === '第1〜3・5・7・8回' && K.rounds([4]) === '第4回' && K.rounds([]) === '', '回の番号の 書き方(3つ以上 続けば 〜)');
     const pend = K.pending({ '2026fuyu:1': 1, '2026fuyu:all': 1 }, s1);
     ok(pend.length === 8 + 1 && pend.every(p => p.key !== '2026fuyu:1') && !pend.some(p => p.round === 'all'), 'まだ受け取っていない ごほうびだけ(全部の回が そろっていなければ all は ない)');
@@ -1612,21 +1617,24 @@ const P = require('../pet.js');
     });
   })();
 
-  section('コースを えらぶ画面: 学年末は 2027-01-08 から(ペットの 2学期期末は 2027-01-07 まで)');
+  section('コースを えらぶ画面: 学年末は 2026-12-21 から いちばん上に(ペットの 2学期期末は 2026-12-20 まで)');
   (function () {
     const vm = require('vm');
     const coursesOf = function (file) { const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), m = /var COURSES = (\[[\s\S]*?\n\]);/.exec(src); ok(!!m && /MathRPG\.visibleCourses\(COURSES, MathRPG\.courseToday\(location\.search\)\)/.test(src), file + ': 一覧は 日付で しぼって 出す'); return m ? vm.runInNewContext(m[1]) : []; };
     const ri = coursesOf('index.html'), rp = coursesOf('pet.html'), ids = (l, d) => M.visibleCourses(l, d).map(c => c.id);
     const G = ['suu1-3gakki-gakunenmatsu', 'suu2-3gakki-gakunenmatsu', 'suuA-3gakki-gakunenmatsu'], K2 = ['suu1-2gakki-kimatsu', 'suu2-2gakki-kimatsu', 'suuA-2gakki-kimatsu'];
-    ['2026-12-13', '2026-12-31', '2027-01-07'].forEach(function (d) {
+    // 2026-12-20 先生の指示:学年末は 冬休みの 初日 12/21 から(冬休みの 予習)。RPG の 2学期期末は 復習用に 下に 残す。ペットの 2学期期末は 12/20 まで
+    ['2026-12-13', '2026-12-20'].forEach(function (d) {
       ok(G.every(g => ids(ri, d).indexOf(g) < 0 && ids(rp, d).indexOf(g) < 0), d + ': 学年末の コースは まだ 出さない');
       ok(K2.every(k => ids(ri, d).indexOf(k) >= 0 && ids(rp, d).indexOf(k) >= 0), d + ': 2学期期末は RPG・ペットとも 出す');
     });
-    ['2027-01-08', '2027-03-31'].forEach(function (d) {
+    ['2026-12-21', '2027-01-07', '2027-01-08', '2027-03-31'].forEach(function (d) {
       ok(G.every(g => ids(ri, d).indexOf(g) >= 0 && ids(rp, d).indexOf(g) >= 0), d + ': 学年末の コースを RPG・ペットとも 出す');
-      ok(K2.every(k => ids(ri, d).indexOf(k) >= 0), d + ': RPG の 2学期期末は 残す');
+      ok(JSON.stringify(ids(ri, d).slice(0, 3)) === JSON.stringify(G) && JSON.stringify(ids(rp, d).slice(0, 3)) === JSON.stringify(G), d + ': 学年末が いちばん上(数学I・II・A の 順)');
+      ok(K2.every(k => ids(ri, d).indexOf(k) >= 0), d + ': RPG の 2学期期末は 残す(復習用。学年末の 下)');
       ok(K2.every(k => ids(rp, d).indexOf(k) < 0), d + ': ペットの 2学期期末は 出さない(学年末コースが 引き継ぐ)');
     });
+    ok(ri.concat(rp).every(c => (c.kyuka === false) === ((M.courses[c.id] || {}).kyuka === false)), 'コース一覧の kyuka: false(🎁 を 付けない)は コースの ファイルと そろっている');
     ok(ri.concat(rp).every(c => !!M.courses[c.id] && (!c.from || /^\d{4}-\d{2}-\d{2}$/.test(c.from)) && (!c.to || /^\d{4}-\d{2}-\d{2}$/.test(c.to))), 'コース一覧の コースは courses/ に あり、日付の 書き方が 正しい');
     ok(M.courseToday('?date=2027-01-08', new Date(2026, 11, 13)) === '2027-01-08' && M.courseToday('', new Date(2026, 11, 3)) === '2026-12-03' && M.courseToday('?date=abc', new Date(2027, 0, 8)) === '2027-01-08', '今日の 日付(確認用の ?date= も)');
   })();
