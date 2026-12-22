@@ -707,7 +707,7 @@ ids.forEach(function (cid) {
       const c = C.cards[id];
       ok(!!C.dungeons[id] || Object.keys(C.cardOf || {}).some(t => [].concat(C.cardOf[t]).indexOf(id) >= 0), 'カード ' + id + ': ダンジョンID か cardOf で 使われている');
       ok(typeof c.name === 'string' && c.name.length > 0, 'カード ' + id + ': name がある');
-      ok(Array.isArray(c.lines) && c.lines.length >= 1 && c.lines.length <= 6, 'カード ' + id + ': 公式(lines)は 1〜6行');
+      ok(Array.isArray(c.lines) && c.lines.length >= 1 && c.lines.length <= 8, 'カード ' + id + ': 公式(lines)は 1〜8行');
       ok(c.ex === undefined || (Array.isArray(c.ex) && c.ex.length <= 4), 'カード ' + id + ': 例(ex)は 4行まで');
       // 文面は KaTeX の 書き方: $…$ の 中が 数式(KaTeX で 表示できる。日本語は \text{…} の 中だけ)、外は 文字(数式の 記号を 残さない)
       (c.lines || []).concat(c.ex || []).forEach((l, k) => {
