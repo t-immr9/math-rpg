@@ -293,7 +293,7 @@ function fillForm(form, answers) { let k = 0; return String(form).replace(/□/g
 /* ===== 3b. 図(SVG)=====
  * 問題の fig から SVG の文字列を作る。type: geo(円・接線・弦・三角形・グラフ)/ solid(空間図形の見取り図)/
  * boxplot(箱ひげ図)/ scatter(散布図)/ hist(ヒストグラム)/ table(表)。数値から描くので、数値を変えても図が合う。 */
-const FIGC = { fg: '#fcfcfc', dim: '#8a8aa8', acc: '#f8d820', acc2: '#3cbcfc', fill: 'rgba(60,188,252,0.22)' };
+const FIGC = { fg: '#fcfcfc', dim: '#8a8aa8', acc: '#f8d820', acc2: '#3cbcfc', acc3: '#58d854', fill: 'rgba(60,188,252,0.22)' };
 function f1(v) { return String(Math.round(v * 10) / 10); }
 function figColor(c) { return FIGC[c] || FIGC.fg; }
 function figNum(v) { return String(parseFloat(Number(v).toFixed(6))); }

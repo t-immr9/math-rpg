@@ -160,7 +160,7 @@ fig: { type: 'geo', items: [
   { t: 'curve', pts: G.parabola(1, -2, -3, -3, 5), color: 'acc' } ] }   // 曲線(放物線 y = x² − 2x − 3)
 ```
 
-色は `color: 'acc'`(黄)`'acc2'`(水色)`'dim'`(うすい色)。計算の道具(`M.geo`):
+色は `color: 'acc'`(黄)`'acc2'`(水色)`'acc3'`(緑)`'dim'`(うすい色)。計算の道具(`M.geo`):
 
 | 関数 | もどり値 |
 | --- | --- |
@@ -440,6 +440,7 @@ cards: {
   - 問題の図(`fig`)には `tex` を 付けない(今までどおり ふつうの 文字)。
   - 文字が 小さく ならないよう、図の `maxH` は 1つ目 128、2つ目 112 くらいに する。三角形の 向き・文字の 置き方は その コースの 問題の図と そろえる。見本は `courses/suu1-3gakki-gakunenmatsu.js` の `cardFigMori` など。
   - テスト:`tests/check.js` は 図が かけるか、`tex` が KaTeX(`strict`)で 表示できるか、図に KaTeX の 印(`data-tex`)が 付くか、KaTeX なしでも ふつうの 文字で 出るか(`M.cardFigsHTML`)。数学I 学年末は 図の 文字が 全部 KaTeX かも 調べる。`tests/layout.js`(`M.cardCheck`)は 枠から はみ出さないか・公式の 上に あるか・KaTeX の 文字が 全部 出て もとの 文字が かくれたか・線や ほかの 文字に かからないか。
+  - 図の 数と 例の 式の 数を 同じ色に して 対応を 見せるときは、例の 式の 数を `\textcolor{#f8d820}{65}` のように 書く(黄 `#f8d820` = `acc`、水色 `#3cbcfc` = `acc2`、緑 `#58d854` = `acc3`)。見本は `courses/suuA-3gakki-gakunenmatsu.js` の `cardFigCave`。
 - **カードの 文面だけは KaTeX の 書き方**(ほかの 問題文・解説・ヒント・巻物は 今までどおり エンジンの マークアップ。2026-12-19 先生の承認ずみ):
   - `$…$` の 中が 数式(KaTeX で 表示)、外は 文字のまま。数式の 中の 日本語は `\text{…}` に 入れる(例 `\dfrac{\text{対辺(高さ)}}{\text{斜辺}}`)。`$` の 外に `\` `^` `_` `{` `}` を 残さない。
   - よく使う 書き方(先生の ほかの 教材と 同じ):分数 `\dfrac{a}{b}`、度 `30^\circ`、≦ `\leqq`、点の 名前 `\mathrm{P}`、∫ は `\displaystyle\int_a^b f(x)\,dx`、`[F(x)]` は `\Bigl[F(x)\Bigr]_a^b`、⇔ `\Leftrightarrow`、座標の 区切り `(x,\ y)`。

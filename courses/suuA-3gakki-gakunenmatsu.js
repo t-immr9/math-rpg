@@ -138,6 +138,8 @@ function facNum(R, primes, lo, hi) {
 function facType(name, level, primes, lo, hi) {
   return { name: name, level: level, gen: function (R) {
     const n = facNum(R, primes, lo, hi), F = facForm(n), mis = F.expMiss ? [{ answers: F.expMiss, tag: 'fac-exp', msg: '同じ素数が いくつ かけられているか、数え直そう' }] : [];
+    const fl = factor(n), le = fl[fl.length - 1][1];
+    if (le >= 2) mis.push({ answers: F.answers.map(function (a, i) { return i === fl.length - 1 ? N(le - 1) : a; }), tag: 'fac-last', msg: '素数で 割っていって 最後に 残った 商も かけたか 見直そう' });
     return {
       text: n + ' を 素因数分解せよ。', form: F.form, answers: F.answers, unordered: F.unordered, verify: F.verify,
       hint: '小さい素数(2, 3, 5, 7, …)で 割れるだけ 割っていく',
@@ -244,7 +246,7 @@ types['gj-fill'] = {
       hint: '割る数を 余りで 割っていく。余りが 0 になったときの 割る数が 最大公約数',
       explain: [eqMk(s[0]) + '、' + eqMk(s[1]), r1 + ' = ' + r2 + ' × ' + s[2][2] + '(余り 0)', '最大公約数は ' + g],
       mistakes: U.mistakes([N(s[1][2]), N(r2), N(s[2][2]), N(g)], [{ answers: ['*', '*', '*', N(r1)], tag: 'gj-last', msg: '余りが 0 になったときの「割る数」が 最大公約数だよ' },
-        { answers: ['*', '*', '*', N(b)], tag: 'gj-last', msg: '最大公約数は 最後の式の 割る数だよ' }, s[1][2] > 1 ? { answers: [N(s[1][2] - 1), N(r2 + r1), '*', '*'], tag: 'rem-big', msg: '余りが 割る数 ' + r1 + ' 以上に なっているよ' } : null])
+        { answers: ['*', '*', '*', N(s[2][2])], tag: 'gj-quot', msg: '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう' }, s[1][2] > 1 ? { answers: [N(s[1][2] - 1), N(r2 + r1), '*', '*'], tag: 'rem-big', msg: '余りが 割る数 ' + r1 + ' 以上に なっているよ' } : null])
     };
   }
 };
@@ -257,7 +259,7 @@ types['gj-gcd'] = {
       text: '互除法を用いて、' + a + ' と ' + b + ' の 最大公約数を 求めよ。', form: '□', answers: [N(g)], num: [gcdSub(a, b)],
       hint: a + ' を ' + b + ' で割った 余りで ' + b + ' を割る……を くり返す',
       explain: L.length <= 2 ? [L.join('、'), '最大公約数は ' + g] : [L.slice(0, 2).join('、'), L.slice(2).join('、'), '最大公約数は ' + g],
-      mistakes: U.mistakes([N(g)], [prev ? m1(prev, 'gj-prev', '余りが 0 になったときの「割る数」が 最大公約数。1つ前の 余りに なっているよ') : null, m1(s[0][3], 'gj-first', '1回目の 余りで 終わらずに、余りが 0 になるまで 続けよう')])
+      mistakes: U.mistakes([N(g)], [prev ? m1(prev, 'gj-prev', '余りが 0 になったときの「割る数」が 最大公約数。1つ前の 余りに なっているよ') : null, m1(s[0][3], 'gj-first', '1回目の 余りで 終わらずに、余りが 0 になるまで 続けよう'), m1(s[s.length - 1][2], 'gj-quot', '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう')])
     };
   }
 };
@@ -372,6 +374,7 @@ types['fx-three'] = {
       hint: 'x に 1, 2, 3, … を 代入する。1つ 見つかれば、x を ' + b + ' ふやすと y は ' + a + ' ふえる',
       explain: ['x = ' + x0 + ' のとき y = ' + y0, 'x を ' + b + ' ふやすと y は ' + a + ' ふえる', '(' + ans[0] + ', ' + ans[1] + '), (' + ans[2] + ', ' + ans[3] + '), (' + ans[4] + ', ' + ans[5] + ') など'],
       mistakes: dropAccepted(acc, U.mistakes(ans, [{ answers: [ans[0], ans[1], ans[0], ans[1], ans[0], ans[1]], tag: 'fx-same', msg: 'ちがう 3つの 整数解を 答えよう' },
+        { answers: [0, 1, 2].reduce(function (o, k) { return o.concat([N(x0 + a * k), N(y0 + b * k)]); }, []), tag: 'gen-swap', msg: '2組目からの x と y を いくつずつ ふやしたか、もとの式に 代入して 見直そう' },
         { answers: [ans[0], N(-y0), ans[2], N(-(y0 + a)), ans[4], N(-(y0 + 2 * a))], tag: 'fx-sign', msg: 'y の符号に 注意。代入して 1 になるか 確かめよう' }]))
     };
   }
@@ -554,6 +557,25 @@ types['hx-lcm-gj'] = {
   }
 };
 
+
+/* 互除法の カードの 図(2026-12-23 先生の承認ずみ):カードの 例と 同じ 91 と 65。
+   1つ目 = 1辺 65 の 正方形を 1個 取ると 幅 26 が 余る / 2つ目 = 26 を 2個、13 を 2個 取ると ちょうど なくなる。
+   図の 65・26・13 と 例の 式の 65・26・13 は 同じ色(黄・水色・緑 = エンジンの 図の 色 acc・acc2・acc3)。色が そろって いるかは tests/check.js が 調べる */
+const C65 = TX`\textcolor{#f8d820}{65}`, C26 = TX`\textcolor{#3cbcfc}{26}`, C13 = TX`\textcolor{#58d854}{13}`;
+function cardFigCave() {
+  const box = function (x, y, w, h, o) { return Object.assign({ t: 'poly', pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }, o || {}); };
+  const tx = function (x, y, s, o, tex) { return Object.assign({ t: 'text', p: [x, y], s: s, tex: tex || s }, o || {}); };
+  return [
+    { type: 'geo', pad: 6, maxH: 128, view: [-50, 0, 141, 77], items: [
+      box(65, 0, 26, 65, { fill: true, color: 'acc2', w: 2 }), box(0, 0, 65, 65, { color: 'acc', w: 2.2 }),
+      tx(45.5, 71.5, '91'), tx(-7.5, 32.5, '65', { color: 'acc' }), tx(32.5, 32.5, '1辺 65', { color: 'acc' }, TX`\text{1辺}\ 65`), tx(78, 32.5, '26', { color: 'acc2' }), tx(113, 32.5, '余り 26', { color: 'acc2' }, TX`\text{余り}\ 26`)] },
+    { type: 'geo', pad: 6, maxH: 112, view: [-50, 0, 141, 65], items: [
+      box(0, 0, 65, 65, { color: 'acc' }), box(65, 39, 26, 26, { color: 'acc2', w: 2 }), box(65, 13, 26, 26, { color: 'acc2', w: 2 }),
+      box(65, 0, 13, 13, { color: 'acc3', w: 2 }), box(78, 0, 13, 13, { color: 'acc3', w: 2 }),
+      tx(32.5, 32.5, '65', { color: 'acc' }), tx(78, 52, '26', { color: 'acc2' }), tx(78, 26, '26', { color: 'acc2' }),
+      tx(71.5, 6.5, '13', { color: 'acc3', size: 10 }), tx(84.5, 6.5, '13', { color: 'acc3', size: 10 }), tx(113, 6.5, '余り 0', {}, TX`\text{余り}\ 0`)] }];
+}
+
 /* ==================== 敵の絵(数学A 2学期期末コースの絵を 色だけ かえて使う) ==================== */
 const sprites = {
   koro: { mirror: true, rows: ['........', '........', '....CCCC', '..CCCCCC', '.CCCWWCC', '.CCCWKCC', 'CCCCCCCC', 'CCCCCCCB', 'CCCCCCBB', 'CCCCCCCC', '.CCCCCCC', '.CCBCCCC', '..CCCCCC', '....CCCC', '........', '........'] },
@@ -701,11 +723,11 @@ M.registerCourse({
         TX`最小公倍数:すべての素因数を 指数の大きいほうで 取り出して かける`],
       ex: [TX`$72 = 2^3 \times 3^2$、$60 = 2^2 \times 3 \times 5$`,
         TX`最大公約数 $2^2 \times 3 = 12$、最小公倍数 $2^3 \times 3^2 \times 5 = 360$`] },
-    cave: { name: 'ユークリッドの互除法',
+    cave: { name: 'ユークリッドの互除法', figs: cardFigCave(),
       lines: [TX`$a$ を $b$ で 割った 商を $q$、余りを $r$ とすると $a = bq + r$($a > b$)`,
         TX`($a$ と $b$ の 最大公約数)$=$($b$ と $r$ の 最大公約数)`,
         TX`割る数を 余りで 割る ことを くり返し、余りが 0 に なったときの 割る数が 最大公約数`],
-      ex: [TX`$91 = 65 \times 1 + 26$、$65 = 26 \times 2 + 13$、$26 = 13 \times 2 + 0$`,
+      ex: [TX`$91 = ${C65} \times 1 + ${C26}$、$${C65} = ${C26} \times 2 + ${C13}$、$${C26} = ${C13} \times 2 + 0$`,
         TX`91 と 65 の 最大公約数は 13`] },
     tower: { name: '互いに素',
       lines: [TX`$a$ と $b$ の 最大公約数が 1 のとき、$a$ と $b$ は 互いに素 という`,

@@ -145,7 +145,7 @@ types['g-ratio'] = {
       // ヒントは きかれている比の 1行だけ(2026-12-19 先生の承認。3つ ならべると ペットの 320×568 で 問題文の部分に 入りきらないため。3つ全部は 公式カード)
       hint: { sin: 'sin A = {対辺(高さ)/斜辺}', cos: 'cos A = {隣辺(底辺)/斜辺}', tan: 'tan A = {対辺(高さ)/隣辺(底辺)}' }[f],
       explain: ['A の 対辺は BC = ' + a + '、隣辺は CA = ' + b + '、斜辺は AB = ' + c, f + ' A = ' + mk(ans)],
-      mistakes: U.mistakes([ans], [mis])
+      mistakes: U.mistakes([ans], [mis, f === 'tan' ? null : { answers: [U.fracStr(c, f === 'sin' ? a : b)], tag: 'trig-recip', msg: f + ' の 分母に どの辺を 入れるか、分母と 分子を 見直そう' }])
     };
   }
 };
@@ -171,6 +171,7 @@ types['g-obt'] = {
     const v = tri(f, d), ans = S(v), p = PT[d], mis = [];
     if (v.p) mis.push({ answers: [S(neg(v))], tag: 'quadrant-sign', msg: '符号に 注意。' + d + '° の 点の x 座標・y 座標の 符号を 確かめよう' });
     if (f !== 'tan') mis.push({ answers: [S(tri(f === 'sin' ? 'cos' : 'sin', d))], tag: 'sincos-swap', msg: 'sin は y 座標、cos は x 座標(半径で 割る)' });
+    if (f === 'tan' && v.p) mis.push({ answers: [S(inv(v))], tag: 'tan-recip', msg: 'tan は y ÷ x なので、割る 順を 見直そう' });
     return {
       text: 'つぎの 値を 求めよ。', expr: f + ' ' + d + '°', form: '□', answers: [ans], keys: ['√', '分数'], num: [Math.round(Math[f](d * RAD) * 1e12) / 1e12],
       hint: '半径 r の 半円上の 点 (x, y) で、sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}',
@@ -343,7 +344,9 @@ types['ob-value'] = {
       num: pr.map(function (f) { return Math[f](d * RAD); }),
       hint: '半径 ' + p[0] + ' の 半円上で ' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')',
       explain: ['半径 ' + p[0] + ' の 半円上で ' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')', pr[0] + ' ' + d + '° = ' + mk(ans[0]) + '、' + pr[1] + ' ' + d + '° = ' + mk(ans[1])],
-      mistakes: U.mistakes(ans, [{ answers: ans.map(function (a, i) { return pr[i] === 'sin' ? a : S(neg(P(a))); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' }])
+      mistakes: U.mistakes(ans, [{ answers: ans.map(function (a, i) { return pr[i] === 'sin' ? a : S(neg(P(a))); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' },
+        pr[0] === 'sin' ? { answers: [S(neg(P(ans[0]))), '*'], tag: 'sin-neg', msg: 'sin は 半円の 点の y 座標から 決まるので、その 符号を 見直そう' }
+          : { answers: ['*', S(neg(P(ans[1])))], tag: 'tan-sign-div', msg: 'tan は y ÷ x なので、x 座標の 符号も 入れたか 見直そう' }])
     };
   }
 };
@@ -370,6 +373,8 @@ types['ob-eq'] = {
     const vv = num(v), mis = [];
     if (two && f === 'sin' && e[1] !== '0') mis.push({ answers: [N(90 - sol[0]), N(90 + sol[0])], tag: 'eq-sincos', msg: 'sin θ は y 座標。cos θ と 取りちがえて いないかな' });
     if (!two && sol[0] !== 90 && sol[0] !== 0 && sol[0] !== 180) mis.push({ answers: [N(180 - sol[0])], tag: 'eq-sign', msg: '符号に 注意。' + f + ' θ が ' + (vv < 0 ? '負なら 鈍角' : '正なら 鋭角') });
+    if (f === 'cos' && vv > 0 && sol[0] > 0) mis.push({ answers: [N(90 - sol[0])], tag: 'eq-sincos', msg: 'cos θ は x 座標なので、y 座標を 見て いないか 見直そう' });
+    if (f === 'tan' && vv) mis.push({ answers: [N(sol[0] < 90 ? 90 - sol[0] : 270 - sol[0])], tag: 'tan-recip', msg: 'tan θ は y ÷ x なので、半円の 点で 割る 順を 見直そう' });
     return {
       text: '0° ≦ θ ≦ 180° のとき、つぎの 等式を 満たす θ を 求めよ。', expr: f + ' θ = ' + mk(v), form: two ? 'θ = □°, □°' : 'θ = □°', answers: ans, unordered: two ? [[0, 1]] : [],
       partialMsg: two ? 'もう1つ あるよ' : undefined,
@@ -398,7 +403,10 @@ types['ob-rel'] = {
       num: ask.map(function (k) { return Math[k](th); }),
       hint: f === 'tan' ? '1 + tan^2θ = {1/cos^2θ}。鈍角では cos θ < 0' : 'sin^2θ + cos^2θ = 1。鈍角では cos θ < 0、sin θ > 0',
       explain: ex,
-      mistakes: U.mistakes(ans, [{ answers: ask.map(function (k) { return k === 'sin' ? S(si) : S(neg(vals[k])); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' }])
+      mistakes: U.mistakes(ans, [{ answers: ask.map(function (k) { return k === 'sin' ? S(si) : S(neg(vals[k])); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' },
+        f === 'tan' ? { answers: [S(neg(co)), S(neg(si))], tag: 'quadrant-sign', msg: 'cos^2θ から √ を はずすときに、θ が 鈍角であることを 使って 符号を 見直そう' }
+          : f === 'sin' ? { answers: [S(co), S(neg(ta))], tag: 'tan-sign-div', msg: 'tan θ = sin θ ÷ cos θ の 計算で、cos θ の 符号も 入れたか 見直そう' }
+            : { answers: [S(neg(si)), S(neg(ta))], tag: 'sin-neg', msg: 'sin θ は 半円の 点の y 座標から 決まるので、その 符号を 見直そう' }])
     };
   }
 };
@@ -444,7 +452,8 @@ types['tr-sine'] = {
       text: '△ABC において ' + kn + ' = ' + mk(k) + '、' + given + ' のとき、' + an + ' を 求めよ。', fig: triFig({ A: angs.A, B: angs.B }, lab, an), form: an + ' = □', answers: [ans], keys: ['√', '分数'],
       num: [num(P(k)) * Math.sin(Y * RAD) / Math.sin(X * RAD)], hint: v[4] ? 'まず 残りの角 ' + up(kn) + ' を 求め、正弦定理 {a/sin A} = {b/sin B}' : '正弦定理 {a/sin A} = {b/sin B} = {c/sin C}',
       explain: ex.slice(0, 3),
-      mistakes: U.mistakes([ans], [{ answers: [S(mul(div(P(k), tri('sin', Y)), tri('sin', X)))], tag: 'sine-inv', msg: '分母と 分子が 逆。{' + an + '/sin ' + up(an) + '} = {' + kn + '/sin ' + up(kn) + '} の 形に しよう' }])
+      mistakes: U.mistakes([ans], [{ answers: [S(mul(div(P(k), tri('sin', Y)), tri('sin', X)))], tag: 'sine-inv', msg: '分母と 分子が 逆。{' + an + '/sin ' + up(an) + '} = {' + kn + '/sin ' + up(kn) + '} の 形に しよう' },
+        v[4] ? { answers: [S(mul(div(P(k), tri('sin', Z)), tri('sin', Y)))], tag: 'sine-pair', msg: kn + ' と 組に する 角が、' + kn + ' の 向かいの角に なって いるか 見直そう' } : null])
     };
   }
 };
@@ -491,7 +500,8 @@ types['tr-cang'] = {
       form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
       hint: '余弦定理 cos ' + Z + ' = {' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2/2' + xn + yn + '}',
       explain: ['cos ' + Z + ' = {' + sqm(x) + ' + ' + sqm(y) + ' - ' + sqm(z) + '/2 × ' + mk(x) + ' × ' + y + '} = ' + mk(div(top, bot)), Z + ' = ' + d + '°'],
-      mistakes: U.mistakes(ans, [{ answers: [S(neg(cs)), N(180 - d)], tag: 'cos-sign', msg: '分子は ' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2(求める角の 向かいの辺を 引く)' }])
+      mistakes: U.mistakes(ans, [{ answers: [S(neg(cs)), N(180 - d)], tag: 'cos-sign', msg: '分子は ' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2(求める角の 向かいの辺を 引く)' },
+        { answers: [S(cs), N(180 - d)], tag: 'eq-sign', msg: 'cos が 正なら 鋭角、負なら 鈍角に なって いるか、角の ほうを 見直そう' }])
     };
   }
 };
@@ -531,7 +541,9 @@ types['tr-area3'] = {
       form: 'cos ' + K + ' = □, S = □', answers: ans, keys: ['√', '分数'], num: [(y * y + z * z - sd[k] * sd[k]) / (2 * y * z), Math.sqrt(s * (s - ab) * (s - bb) * (s - cb))],
       hint: '余弦定理で cos ' + K + '、sin^2' + K + ' + cos^2' + K + ' = 1 で sin ' + K + '、S = {1/2}' + oth[0] + oth[1] + ' sin ' + K,
       explain: ['cos ' + K + ' = {' + y + '^2 + ' + z + '^2 - ' + sd[k] + '^2/2 × ' + y + ' × ' + z + '} = ' + mk(cs), 'sin ' + K + ' > 0 だから sin ' + K + ' = ' + mk(sn), 'S = {1/2} × ' + y + ' × ' + z + ' × ' + mk(sn) + ' = ' + mk(area)],
-      mistakes: U.mistakes(ans, [{ answers: ['*', S(mul(V(y * z, 2), V(Math.abs(cs.p), cs.q))) ], tag: 'area-cos', msg: '面積は sin を 使う。sin^2 + cos^2 = 1 から sin を 求めよう' }])
+      mistakes: U.mistakes(ans, [{ answers: ['*', S(mul(V(y * z, 2), V(Math.abs(cs.p), cs.q))) ], tag: 'area-cos', msg: '面積は sin を 使う。sin^2 + cos^2 = 1 から sin を 求めよう' },
+        { answers: ['*', S(mul(V(2), area))], tag: 'area-half', msg: '面積の 公式の {1/2} を かけたか 見直そう' },
+        { answers: [S(neg(cs)), '*'], tag: 'cos-sign', msg: '余弦定理の 分子で、求める角の 向かいの辺を 引いて いるか 見直そう' }])
     };
   }
 };
@@ -590,7 +602,8 @@ types['quad'] = {
         text: base + '対角線 AC の 長さを 求めよ。', fig: quadFig(q, 'AC'), form: 'AC = □', answers: [q.AC], keys: ['√'],
         num: [Math.sqrt(num(P(q.CD)) ** 2 + num(P(q.DA)) ** 2 - 2 * num(P(q.CD)) * num(P(q.DA)) * Math.cos(q.D * RAD))], hint: '△ACD に 余弦定理',
         explain: ['△ACD に 余弦定理を 用いて AC^2 = ' + sqm(S(P(q.CD))) + ' + ' + sqm(S(P(q.DA))) + ' - 2 × ' + mk(q.CD) + ' × ' + mk(q.DA) + ' × cos ' + q.D + '°', 'AC^2 = ' + S(sq(P(q.AC))) + '、AC > 0 だから AC = ' + mk(q.AC)],
-        mistakes: U.mistakes([q.AC], [{ answers: [S(sq(P(q.AC)))], tag: 'sq-forget', msg: 'それは AC^2。√ を とろう' }])
+        mistakes: U.mistakes([q.AC], [{ answers: [S(sq(P(q.AC)))], tag: 'sq-forget', msg: 'それは AC^2。√ を とろう' },
+          (function () { const w = addQ(mul(V(2), addQ(sq(P(q.CD)), sq(P(q.DA)))), neg(sq(P(q.AC)))); return w.p > 0 ? { answers: [S(sqrtQ(w))], tag: 'cos-sign', msg: '余弦定理の - 2 × … × cos ' + q.D + '° の 符号を 見直そう' } : null; })()])
       };
     }
     if (k === 1) {
