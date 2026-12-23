@@ -5,13 +5,13 @@
  * index.html?course=<ID>&debug=shugyo を 開く(開発用表示なので セーブは さわらない)。engine.js が 発展 以外の 全部の ダンジョンで、
  * 本物の 入口の 画面から「修行する」を えらび、1戦目の 1問目を まちがえ、ほかは 正解して、「もう一度 修行する」→「やめる」と 進める。
  * 調べること: その ダンジョンの ザコ(ボスでない)と 戦う / その ザコの 型の 問題が 出る / まちがえた 次は 同じ型で 数字が ちがう /
- *   解説に ポイント欄が 出る / 経験値・ゴールドが ダンジョンの ザコと 同じ / 修行の あとも 入口の 前に いる(ダンジョンに 入らない)
+ *   解説に ポイント欄が 出る / 経験値・ゴールドが ダンジョンの ザコと 同じ(経験値は リベンジ 1回ぶんの 上乗せが つく) / 修行の あとも 入口の 前に いる(ダンジョンに 入らない)
  * Chrome(または Edge)を 画面なしで 動かす(tests/layout.js と 同じ しくみ。外部ライブラリは 使わない)。
  * Chrome が 見つからないときは「とばす」と 表示して 終わる(失敗には しない)。
  * ============================================================ */
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { spawn } = require('child_process'), { pathToFileURL } = require('url');
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..'), M = require('../engine.js');
 const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
 
 function findChrome() {
@@ -52,6 +52,7 @@ async function main() {
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 
+    courses.forEach(function (id) { require('../courses/' + id + '.js'); });
     console.log('\n■ 修行(ダンジョンの 入口の「修行する」。' + path.basename(exe) + ')');
     for (const id of courses) {
       await send('Page.navigate', { url: pathToFileURL(path.join(ROOT, 'index.html')).href + '?course=' + id + '&debug=shugyo' });
@@ -68,7 +69,10 @@ async function main() {
         ok(r.typesOk, L + ': その ザコの 型の 問題が 出る');
         ok(r.retry && r.newNums, L + ': まちがえた 次は 同じ型で 数字が ちがう(同じ型=' + r.retry + ' 数字が ちがう=' + r.newNums + ')');
         ok(r.point, L + ': まちがえたあとの 解説に ポイント欄が 出る');
-        ok(r.xp === r.xpWant && r.xp > 0, L + ': 経験値は ダンジョンの ザコと 同じ(' + r.xp + ' / ' + r.xpWant + ')');
+        /* 1戦目の 1問目を まちがえ、同じ型に 正解する → その敵の 1問ぶん(経験値 ÷ hp。hp は 1 以上に)の 半分が 1回だけ 上乗せ(リベンジ)。2戦目は 上乗せなし */
+        const foe = r.battles.map(function (b) { return M.courses[id].enemies[b.split(':')[0]]; }), plus = Math.round(M.rules.xpOf(foe[0]) / Math.max(1, foe[0].hp || 1) / 2);
+        const want = foe.reduce(function (s, E) { return s + M.rules.xpOf(E); }, plus);
+        ok(r.xp === want && plus > 0, L + ': 経験値は ダンジョンの ザコと 同じ + リベンジ 1回ぶん(' + r.xp + ' / ' + want + '、うち リベンジ ' + plus + ')');
         ok(r.gold === r.goldWant && r.gold > 0, L + ': ゴールドは ダンジョンの ザコと 同じ(' + r.gold + ' / ' + r.goldWant + ')');
         ok(r.stay, L + ': 修行の あとも 入口の 前に いる(ダンジョンに 入らない)');
       });
@@ -85,5 +89,28 @@ async function main() {
   return fails;
 }
 
-if (require.main === module) main().then(function (f) { process.exit(f ? 1 : 0); });
+/* コースの 指定が ないとき: コースごとに この ファイルを 別に 動かす(同時に 4つまで。調べることは 1つずつ 動かすときと 同じ) */
+async function all() {
+  if (!findChrome() || typeof WebSocket === 'undefined') return main();
+  const ids = fs.readdirSync(path.join(ROOT, 'courses')).filter(function (f) { return f.endsWith('.js'); }).map(function (f) { return f.slice(0, -3); });
+  let next = 0, fails = 0, checks = 0;
+  console.log('\n■ 修行(ダンジョンの 入口の「修行する」。' + path.basename(findChrome()) + ')');
+  const worker = async function () {
+    while (next < ids.length) {
+      const id = ids[next++];
+      const r = await new Promise(function (res) {
+        const p = spawn(process.execPath, [__filename, id], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = '';
+        p.stdout.setEncoding('utf8'); p.stdout.on('data', function (d) { out += d; }); p.on('close', function (code) { res({ code: code, out: out }); });
+      });
+      const m = /すべて合格\((\d+) 件\)/.exec(r.out); if (m) checks += Number(m[1]);
+      if (r.code !== 0 || !m) fails++;
+      console.log(r.out.split('\n').filter(function (l) { return /^  [✓✗]/.test(l) && !/^  ✓ 修行\(/.test(l); }).join('\n') || '  ✗ ' + id + ': 検査が 終わらなかった');
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, Math.floor(os.cpus().length / 2))) }, worker));
+  console.log(fails ? '  ✗ 修行(ブラウザ): ' + fails + ' コースで 失敗' : '  ✓ 修行(ブラウザ): すべて合格(' + checks + ' 件)');
+  return fails;
+}
+
+if (require.main === module) (process.argv[2] ? main() : all()).then(function (f) { process.exit(f ? 1 : 0); });
 module.exports = main;

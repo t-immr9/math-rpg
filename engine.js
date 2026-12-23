@@ -1183,6 +1183,45 @@ function safeQuestion(course, refs, first, seedFn) {
   }
   return null;
 }
+/* リベンジ(2026-12 先生の承認ずみ): まちがえた 次は 同じ型の 数字ちがいを「リベンジ問題」として 出し、正解したら その 1問ぶんの 経験値の 半分を 上乗せする。
+   その戦闘で 答えられなかった(負けた・にげた・ゲームを 閉じた)ときは、次の 戦闘の 1問目に 敵に 関係なく 1回だけ 持ちこす(セーブの S.revenge)。
+   持ちこした 問題が 画面に 出たら S.revenge は 消す(まちがえても・にげても・閉じても、もう 持ちこさない。にがて特訓の 記録 = stats.types と review には 残る)。
+   にがて特訓は 演出だけ(上乗せなし・S.revenge は さわらない)。rv = 出す リベンジ { ref: 型, sig: まちがえた問題の しるし, carried: 持ちこし } */
+const REVENGE = {
+  sig: function (q) { let h = 2166136261; const t = qSig(q); for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); },
+  /* セーブの 値を 読み直す。古い セーブ(項目が ない)・こわれた 値は null(持ちこしなし) */
+  clean: function (v) {
+    if (!v || typeof v !== 'object' || typeof v.t !== 'string' || !v.t) return null;
+    const o = { t: v.t, s: typeof v.s === 'string' ? v.s : '' };
+    if (v.o && typeof v.o === 'object' && !Array.isArray(v.o)) o.o = v.o;
+    return o;
+  },
+  /* 持ちこした 型を コースの 敵の 型の 一覧から さがす(いちども 使われていない 型・なくなった 型は null) */
+  ref: function (course, v) {
+    v = REVENGE.clean(v); if (!v) return null;
+    const refs = [], js = JSON.stringify(v.o || null);
+    Object.keys(course.enemies).forEach(function (id) { const E = course.enemies[id]; refs.push.apply(refs, E.types.concat(E.phase2 ? E.phase2.types : [])); });
+    const hit = refs.filter(function (r) { return typeId(r) === v.t; });
+    return hit.filter(function (r) { return JSON.stringify((typeof r === 'object' && r.opt) || null) === js; })[0] || hit[0] || null;
+  },
+  /* 戦闘の はじめ: 持ちこしが あれば 1問目に 出す rv(なければ null)。読めない 持ちこしは 消す */
+  begin: function (course, S, training) {
+    if (training || !S.revenge) return null;
+    const ref = REVENGE.ref(course, S.revenge); if (!ref) { S.revenge = null; return null; }
+    return { ref: ref, sig: S.revenge.s, carried: true };
+  },
+  /* まちがえた: 次に 出す rv を 返す。持ちこした 問題なら null(2問目からは いつもの 敵の 問題)。training でなければ 次の 戦闘への 持ちこしも 用意する */
+  wrong: function (S, rv, ref, sig, training) {
+    if (rv && rv.carried) return null;
+    if (!training) { S.revenge = { t: typeId(ref), s: sig }; if (typeof ref === 'object' && ref.opt) S.revenge.o = ref.opt; }
+    return { ref: ref, sig: sig, carried: false };
+  },
+  /* 正解した: リベンジ成功なら true(持ちこしは もう いらない) */
+  right: function (S, rv, training) { if (!rv) return false; if (!training) S.revenge = null; return true; },
+  /* 上乗せする 経験値。base: その 戦闘の 経験値、n: リベンジ成功の 回数、rights: その 戦闘で 正解した 数。
+     1問ぶん = 経験値 ÷ 敵の hp(1 より 小さい 敵は 1)の 半分。わざと まちがえても 1問あたりで 得にならないよう、実際に 正解した 数で 割った 1問ぶんを こえない(レベルが 低くて 何問も かかるときだけ 効く) */
+  xp: function (base, E, n, rights) { return n > 0 ? Math.min(Math.round(n * base / Math.max(1, E.hp || 1) / 2), Math.floor(n * base / Math.max(1, rights))) : 0; }
+};
 function bossIds(course) { return Object.keys(course.enemies).filter(function (id) { return course.enemies[id].boss; }); }
 /* 修行(ダンジョンの 入口の「修行する」)で 戦う 敵: その ダンジョンの 階ごとの ザコ(ボスは のぞく)。もどり値は [[敵ID, …](1階), …]。
    1戦ごとに 階を 1つ えらび、その階の ザコから 1体(深い階の 敵も 同じ 割合で 出る) */
@@ -1594,7 +1633,7 @@ M.judgeAny = judgeAny; M.correctInput = correctInput; M.wrongInput = wrongInput;
 M.sol = { markup: solMarkup, contains: solContains, shapes: SHAPE_ORDER };
 M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPos, histHit: histHit, scPos: scPos, scHit: scHit, plotFig: plotFig, answerFig: answerFig, asFigChoice: asFigChoice, autoAlts: autoAlts, tableHTML: tableHTML, step: plotStep, histMax: histMax };
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
-M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.trainFoes = trainFoes;
+M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.revenge = REVENGE; M.trainFoes = trainFoes;
 M.ENCOUNTER = ENCOUNTER; M.FOE_REWARD = FOE_REWARD; M.EXPLAIN_MIN_MS = EXPLAIN_MIN_MS;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
 M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
@@ -1609,7 +1648,8 @@ M.newState = function (c) {
   return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0, book: 0, charm: 0 },
     scrolls: {}, color: 0, flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
     stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false,
-    kyuka: {}, wardrobe: {}, costume: null };            // 休み課題の ごほうび: 受け取りずみの印・持っている衣装・着ている衣装
+    kyuka: {}, wardrobe: {}, costume: null,
+    revenge: null };            // リベンジの 持ちこし { t: 型, s: まちがえた問題の しるし, o: 型の opt }。その前の 3つは 休み課題の ごほうび: 受け取りずみの印・持っている衣装・着ている衣装
 };
 /* セーブを 読み直す(ブラウザの load と テストが 使う)。版が上がって 項目が増えても 消えないよう 初期値で 補う。読めなければ null */
 M.restoreState = function (d) {
@@ -1621,6 +1661,8 @@ M.restoreState = function (d) {
   st.kyuka = kyukaClaims(d.kyuka);
   st.wardrobe = {}; if (d.wardrobe && typeof d.wardrobe === 'object') Object.keys(COSTUMES).forEach(function (c) { if (d.wardrobe[c]) st.wardrobe[c] = 1; });
   st.costume = COSTUMES[d.costume] && st.wardrobe[d.costume] ? d.costume : null;
+  st.revenge = REVENGE.clean(d.revenge);
+  if (!(st.hp > 0)) st.hp = rules.maxHp(st.lv, st.job) || 1;            // HP 0 の 記録(戦闘の 途中で 残ったもの)からは 始めない
   st.v = 1; return st;
 };
 
@@ -1642,6 +1684,7 @@ const SFX = {
   encounter: [[330, 0.06], [466, 0.06], [330, 0.06], [466, 0.06], [660, 0.12]], stairs: [[440, 0.05], [330, 0.05], [220, 0.08]],
   chest: [[523, 0.06], [659, 0.06], [784, 0.12]], heal: [[523, 0.08], [784, 0.08], [1047, 0.15]], flee: [[660, 0.05], [440, 0.05], [330, 0.08]],
   win: [[523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.25]], level: [[392, 0.1], [523, 0.1], [659, 0.1], [523, 0.1], [659, 0.1], [784, 0.1], [1047, 0.35]],
+  revenge: [[392, 0.07], [523, 0.07], [784, 0.12], [659, 0.07], [1047, 0.28]],
   title: [[440, 0.12], [554, 0.12], [659, 0.12], [880, 0.12], [740, 0.12], [880, 0.12], [1109, 0.45]], lose: [[330, 0.2], [262, 0.2], [196, 0.4]]
 };
 const THEMES = {
@@ -1796,7 +1839,7 @@ M.start = function (courseId, mount, host) {
   }
 
   /* ---------- セーブ ---------- */
-  function save() { if (!S || DEV) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 保存できない端末でも遊べるようにする */ } }
+  function save() { if (!S || DEV) return; if (S.hp <= 0) return; /* 力つきた 直後は 残さない(町に もどってから 残す) */ try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* 保存できない端末でも遊べるようにする */ } }
   function load() {
     try {
       return M.restoreState(JSON.parse(localStorage.getItem(SAVE_KEY)));      // 版が上がって項目が増えても消えないよう補う
@@ -1830,12 +1873,12 @@ M.start = function (courseId, mount, host) {
     cv.height = kind === 'battle' ? 112 : 176; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     $('ename').style.display = kind === 'battle' ? 'block' : 'none';
   }
-  function toast(text) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = 'on'; }
+  function toast(text, cls) { const t = $('toast'); t.textContent = text; t.className = ''; void t.offsetWidth; t.className = 'on' + (cls ? ' ' + cls : ''); }
   function fx(cls, ms) { const f = $('fx'); f.className = cls; return wait(ms).then(function () { f.className = ''; }); }
   function shake(el, cls, ms) { el.classList.add(cls); setTimeout(function () { el.classList.remove(cls); }, ms); }
-  async function banner(a, b, sound) {
+  async function banner(a, b, sound, cls) {
     const el = $('banner'); el.innerHTML = '<div class="b1">' + escH(a) + '</div><div class="b2">' + escH(b) + '</div>';
-    el.className = 'on'; sfx(sound); await wait(1500); el.className = '';
+    el.className = 'on' + (cls ? ' ' + cls : ''); sfx(sound); await wait(1500); el.className = '';
   }
   function showMsg(html) { msgEl.classList.remove('done', 'asking'); msgEl.innerHTML = html; msgEl.scrollTop = 0; }
   /* メッセージを1文字ずつ表示し、A か タップで次へ */
@@ -2004,6 +2047,7 @@ M.start = function (courseId, mount, host) {
       chEl.innerHTML = ''; chEl.onclick = null; msgEl.onclick = null; keysEl.className = ''; keysEl.onpointerdown = null; padEl.style.display = '';
       $('cutin').className = ''; $('banner').className = ''; $('fx').className = '';
       if (!S) return;
+      if (S.hp <= 0) S.hp = 1;
       if (toTown) { S.dun = null; S.pos = Object.assign({}, course.start); S.combo = 0; }
       mode = 'map'; setStage('map'); loadMap(); playBgmFor(); hud(); save();
       showMsg('<div class="mt">' + (toTown ? '町へ もどった。' : 'うまく 動かなかったので、マップに もどりました。(記録は そのままです)') + '</div>');
@@ -2129,7 +2173,7 @@ M.start = function (courseId, mount, host) {
     S.dun = { id: id, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, met: {}, ret: ret, x: 0, y: 0 };
     await gotoFloor(0, 'start');
   }
-  /* 修行: 入口の 前で、その ダンジョンの ザコと すぐに 1戦(問題・ポイント欄・同じ型を もう一度・経験値・ゴールドは ふつうの 戦闘と 同じ)。
+  /* 修行: 入口の 前で、その ダンジョンの ザコと すぐに 1戦(問題・ポイント欄・同じ型を もう一度・リベンジ・経験値・ゴールドは ふつうの 戦闘と 同じ)。
      勝つか にげると「もう一度 修行する/やめる」。負けたら ふつうと 同じ(町へ)。もどり値は 戦った 記録 [{ eid, result }](自動の 検査が 使う) */
   async function shugyo(id) {
     const d = course.dungeons[id], fl = trainFoes(course, id), log = [];
@@ -2747,7 +2791,8 @@ M.start = function (courseId, mount, host) {
   async function battle(eid, Eo, opt) {
     const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手。opt.bg: 背景(修行は ダンジョンの 背景)
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
-      spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null };
+      spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null,
+      retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
     S.stats.battles++;
     playBgm(null); sfx('encounter'); await fx('flash', 450);
     mode = 'battle'; setStage('battle'); enameUpdate(); playBgm(boss ? 'boss' : 'battle');
@@ -2756,14 +2801,17 @@ M.start = function (courseId, mount, host) {
     let result = null;
     while (!result) {
       bt.turn++;
-      /* まちがえた 次の問題は、同じ型で 数字を 変えて もう一度(bt.retry。変身して 型の一覧が 変わったときは ふつうに 選ぶ) */
-      const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, again = !!bt.retry && tlist.indexOf(bt.retry.ref) >= 0;
+      /* まちがえた 次の問題は、同じ型で 数字を 変えて もう一度 = リベンジ問題(bt.retry。変身して 型の一覧が 変わったときは ふつうに 選ぶ)。
+         前の 戦闘から 持ちこした ときは、敵の 型の 一覧に なくても 1問目に 出す */
+      const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, again = !!bt.retry && (bt.retry.carried || tlist.indexOf(bt.retry.ref) >= 0);
       const seedFn = function () { return Math.floor(Math.random() * 4294967296); };
       let q = safeQuestion(course, tlist, again ? bt.retry.ref : pickType(bt), seedFn);
-      for (let k = 0; again && q && k < 6 && qSig(q) === bt.retry.sig; k++) q = safeQuestion(course, tlist, bt.retry.ref, seedFn) || q;      // 同じ数字は さける
+      for (let k = 0; again && q && k < 6 && REVENGE.sig(q) === bt.retry.sig; k++) q = safeQuestion(course, tlist, bt.retry.ref, seedFn) || q;      // 同じ数字は さける
+      const rv = again && q && q.type === typeId(bt.retry.ref) ? bt.retry : null, sig = q ? REVENGE.sig(q) : '';      // rv: この問題が リベンジ問題の とき。sig は「図を 選ぶ 4択」に 変える前の しるし
+      if (bt.retry && bt.retry.carried && S.revenge) { S.revenge = null; save(); }                    // 持ちこしは 1回だけ(問題を 出したら 消す)
       bt.retry = null;
       if (!q) { await say(bt.name + 'は ふしぎな けむりに つつまれて、どこかへ 消えてしまった……。'); result = 'flee'; break; }
-      if (again && q.type === bt.lastType) toast('同じ型の 問題で もう一度!');
+      if (rv) toast(rv.carried ? '前の まちがいに リベンジ!' : 'リベンジ問題!', 'rv');
       if (q.plot && S.figChoice) { const q2 = asFigChoice(q, makeRng(Math.floor(Math.random() * 4294967296))); if (q2 && !checkQuestion(q2)) q = q2; }
       bt.lastType = q.type;
       if (job().jest && Math.random() < 0.18) await say(JEST[Math.floor(Math.random() * JEST.length)].replace('{n}', S.name));
@@ -2776,11 +2824,15 @@ M.start = function (courseId, mount, host) {
           acted = true;
           const st = S.stats.types[q.type] || (S.stats.types[q.type] = [0, 0]);
           if (r.judge.result === 'correct') {
+            const won = REVENGE.right(S, rv, E.training); bt.rights++; if (won) bt.revenged++;
             S.combo++; S.stats.correct++; st[0]++; S.stats.maxCombo = Math.max(S.stats.maxCombo, S.combo);
             const ri = S.review.indexOf(q.type); if (ri >= 0) S.review.splice(ri, 1);
             const dmg = rules.playerDamage(S.lv, S.combo, S.job);
-            bt.hp = Math.max(0, bt.hp - dmg); sfx('ok'); sfx('hit'); bt.blink = performance.now() + 350; shake(stageEl, 'shake', 250); enameUpdate(); hud();
+            bt.hp = Math.max(0, bt.hp - dmg); if (!won) sfx('ok'); sfx('hit'); bt.blink = performance.now() + 350; shake(stageEl, 'shake', 250); enameUpdate(); hud();
+            if (won) $('toast').className = '';
+            const show = won ? banner('リベンジ成功!', '', 'revenge', 'rv') : null;
             await say((S.combo >= 2 ? S.combo + '問連続 正解! ' : '正解! ') + bt.name + 'に ' + dmg + 'の ダメージ!');
+            await show;
             if (bt.hp <= 0) { result = 'win'; break; }
             if (E.phase2 && bt.phase === 1 && bt.hp <= bt.max / 2) {
               bt.phase = 2; await fx('flash', 450); bt.name = E.phase2.name; bt.spr = enemyCanvas(E, true); enameUpdate();
@@ -2793,7 +2845,8 @@ M.start = function (courseId, mount, host) {
             const mk = r.judge.mistake;
             if (mk) S.stats.mistakes[mk.tag] = (S.stats.mistakes[mk.tag] || 0) + 1;
             sfx('ng'); hud();
-            bt.retry = { ref: tlist.find(function (r) { return typeId(r) === q.type; }) || q.type, sig: qSig(q) };
+            bt.retry = REVENGE.wrong(S, rv, rv ? rv.ref : tlist.find(function (r) { return typeId(r) === q.type; }) || q.type, sig, E.training);
+            save();                     // まちがえた 直後に 残す(ここで 閉じても 次の 戦闘で リベンジできる)。反撃の 前なので HP は 0 でない。戦闘の 途中の ようすは セーブに ないので、再開は マップから
             await say('ざんねん、不正解……。');
             await showExplain(q, { mistake: mk });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
             if (E.training) await say('まとは びくとも しない。解説を 見直して、もう一度!');      // 特訓では 反撃しない
@@ -2815,7 +2868,8 @@ M.start = function (courseId, mount, host) {
           if (E.training) { await say('特訓を おわりにした。'); result = 'flee'; }
           else if (boss) await say('ボスからは にげられない!');
           else if (Math.random() < 0.7) { sfx('flee'); await say(S.name + 'は にげだした!'); result = 'flee'; }
-          else { await say('にげ道を ふさがれた!'); acted = true; if (await enemyAttack(1)) result = 'lose'; }
+          else { await say('にげ道を ふさがれた!'); acted = true; bt.retry = rv;           // まだ 答えていない リベンジ問題は もう一度 出す
+            if (await enemyAttack(1)) result = 'lose'; }
         }
       }
     }
@@ -2827,10 +2881,11 @@ M.start = function (courseId, mount, host) {
   async function winBattle(E, eid) {
     bt.gone = true; playBgm(null); sfx('win');
     await say(bt.name + 'を たおした!');
-    const xp = Math.round(rules.xpOf(E) * (job().xp || 1)), gold = E.training ? 0 : Math.round(rules.goldOf(E) * (job().gold || 1));      // 特訓は ゴールドなし
+    const base = Math.round(rules.xpOf(E) * (job().xp || 1)), plus = E.training ? 0 : REVENGE.xp(base, E, bt.revenged, bt.rights), xp = base + plus;      // plus: リベンジの 上乗せ(特訓は なし)
+    const gold = E.training ? 0 : Math.round(rules.goldOf(E) * (job().gold || 1));      // 特訓は ゴールドなし
     S.gold += gold; const cap = rules.levelCap(course, S.flags);
     if (S.lv < cap) S.xp += xp;
-    await say(xp + 'の 経験値と ' + gold + 'ゴールドを 手に入れた!');
+    await say(xp + 'の 経験値と ' + gold + 'ゴールドを 手に入れた!' + (plus ? '\n(うち リベンジ +' + plus + ')' : ''));
     if (E.boss) S.flags['boss:' + eid] = 1;
     while (S.lv < rules.levelCap(course, S.flags) && S.xp >= rules.needXp(S.lv)) {
       S.xp -= rules.needXp(S.lv); const before = maxHp(); S.lv++; S.hp += maxHp() - before; hud();
@@ -3090,7 +3145,7 @@ M.start = function (courseId, mount, host) {
             foesOk: log.length > 0 && log.every(function (l) { return foes.indexOf(l.eid) >= 0 && !course.enemies[l.eid].boss; }),
             typesOk: asked.length > 0 && asked.every(function (x) { return types[x.t]; }),
             retry: asked.length > 1 && asked[0].t === asked[1].t, newNums: asked.length > 1 && asked[0].s !== asked[1].s, point: point,
-            xp: totalXp() - x0, xpWant: wins.reduce(function (s, l) { return s + rules.xpOf(course.enemies[l.eid]); }, 0),
+            xp: totalXp() - x0,                // 正しい 数(ザコの 経験値 + 1戦目の リベンジの 上乗せ)は tests/shugyo.js が 計算する
             gold: S.gold - g0, goldWant: wins.reduce(function (s, l) { return s + rules.goldOf(course.enemies[l.eid]); }, 0),
             stay: !S.dun && JSON.stringify(S.pos) === pos0 && mode === 'map' });
         }
@@ -3098,6 +3153,54 @@ M.start = function (courseId, mount, host) {
       busy = false; autoAnswer = null;
       window.__shugyo = { done: true, res: res };
       ov('<div style="font-size:11px;line-height:1.6;font-weight:normal;word-break:break-all">修行の 検査<br>' + res.map(function (r) { return escH(JSON.stringify(r)); }).join('<br>') + '</div>');
+    }
+    else if (a[0] === 'revenge') {
+      /* リベンジの 検査(tests/revenge.js が window.__revenge を 読む)。本物の 戦闘で、答えを 決めた 順(o = 正解・x = まちがい・f = にげる)に 進める。
+         &debug=revenge:show は 画面写真用(1問目を まちがえ、2問目で「リベンジ成功!」) */
+      const out = [], evs = []; let plan = '', asked = [];
+      const see = function (id) { new MutationObserver(function () { const t = $(id).textContent; if (t && /^on/.test($(id).className)) evs.push(t); }).observe($(id), { attributes: true, attributeFilter: ['class'] }); };
+      see('toast'); see('banner');
+      const rnd = Math.random;
+      autoAnswer = function (q) { const c = plan[0] || 'o'; plan = plan.slice(1); asked.push({ t: q.type, s: qSig(q) }); return { judge: judgeAny(q, c === 'x' ? wrongInput(q) : correctInput(q)) }; };
+      setInterval(function () {
+        if (!modal) return;
+        const b = Array.from(chEl.querySelectorAll('.ch'));
+        if (b.length === 4 && plan[0] === 'f') { plan = plan.slice(1); Math.random = function () { return 0; }; b[3].click(); setTimeout(function () { Math.random = rnd; }, 0); return; }      // かならず にげられる
+        if (b.length === 4 && plan[0] === 'F') { plan = plan.slice(1); Math.random = function () { return 0.99; }; b[3].click(); setTimeout(function () { Math.random = rnd; }, 0); return; }   // にげるのに 失敗する
+        if (modal.A) modal.A();
+      }, a[1] === 'show' ? 700 : 5);
+      const totalXp = function () { let t = S.xp; for (let l = 1; l < S.lv; l++) t += rules.needXp(l); return t; };
+      const play = async function (name, eid, p, o) {
+        o = o || {}; const E = o.E || course.enemies[eid];
+        S.job = 'warrior'; S.lv = o.lv || Math.min(E.level + (o.up === undefined ? 1 : o.up), rules.levelCap(course, S.flags) - 3); S.hp = o.hp || maxHp(); S.xp = 0; S.combo = 0; S.dun = null; S.pos = Object.assign({}, course.start); loadMap();
+        plan = p; asked = []; evs.length = 0; const x0 = totalXp(), before = JSON.stringify(S.revenge);
+        const result = await battle(eid, o.E);
+        await wait(0);
+        const r = { name: name, eid: eid, result: result, asked: asked, evs: evs.slice(), xp: totalXp() - x0, before: before, revenge: S.revenge, hp: S.hp, mode: mode, left: plan };
+        out.push(r); return r;
+      };
+      busy = true;
+      try {
+        const foes = Object.keys(course.enemies).filter(function (e) { return !course.enemies[e].boss; }), ty = function (e) { return course.enemies[e].types.map(typeId); };
+        const A = foes[0], B = foes.filter(function (e) { return !ty(e).some(function (t) { return ty(A).indexOf(t) >= 0; }) && course.enemies[e].level > 1 && course.enemies[e].level <= 12; }).pop();      // B: A の 型を 出さない ダンジョンの 敵
+        const boss = bossIds(course)[0];
+        if (a[1] === 'show') { await play('show', a[2] || B, 'xo', { up: 0 }); return; }
+        out.push({ A: A, B: B, boss: boss, typesA: ty(A), typesB: ty(B) });
+        S.revenge = null; await play('ザコ', B, 'xo');
+        S.revenge = null; await play('くりかえし', B, 'xxo', { lv: Math.min(40, course.enemies[B].level + 4) });
+        S.revenge = null; await play('ボス', boss, 'xo', { up: 4 });
+        S.revenge = null; await play('ボス2回', boss, 'xoxo', { up: 6 });
+        S.revenge = null; await play('負ける', A, 'x', { hp: 1 }); await play('負けたあと', B, 'o'); await play('そのあと', B, 'o');
+        S.revenge = null; await play('にげる', A, 'xf'); await play('持ちこして まちがえる', B, 'xo', { up: 3 }); await play('もう 出ない', B, 'o');
+        S.revenge = null; await play('にげる2', A, 'xf'); await play('持ちこして にげる', B, 'f'); await play('もう 出ない2', B, 'o');
+        S.revenge = null; await play('にげるのに 失敗', B, 'xFo', { up: 4 });
+        S.revenge = null; await play('にげる3', A, 'xf');
+        await play('特訓', '#train', 'xo', { lv: 10, E: { name: '特訓の まと', sprite: '#train', level: 10, hp: SHOP_RULES.trainHp, atk: 1, xp: rules.xpOf({ level: 10, hp: 1 }), training: true, types: [ty(B)[0]] } });
+        await play('特訓のあと', B, 'o');
+        S.revenge = { t: 'nai', s: 'x' }; await play('なくなった型', B, 'o');
+      } catch (e) { out.push({ error: String(e.stack || e) }); }
+      busy = false; autoAnswer = null; window.__revenge = { done: true, res: out };
+      ov('<div style="font-size:11px;line-height:1.6;font-weight:normal;word-break:break-all">リベンジの 検査<br>' + out.map(function (r) { return escH(JSON.stringify(Object.assign({}, r, { asked: (r.asked || []).map(function (x) { return x.t; }) }))); }).join('<br>') + '</div>');
     }
     else if (a[0] === 'sprites') {
       const list = [];
@@ -3218,7 +3321,7 @@ M.start = function (courseId, mount, host) {
         if (multi) {
           const asked = [], a0 = autoAnswer; let nth = 0;
           autoAnswer = function (q) { asked.push({ t: q.type, s: qSig(q) }); return { judge: judgeAny(q, nth++ === 0 ? wrongInput(q) : correctInput(q)) }; };
-          S.lv = course.enemies[multi].level + 2; S.hp = maxHp(); await battle(multi); autoAnswer = a0;
+          S.lv = course.enemies[multi].level + 2; S.hp = maxHp(); S.revenge = null; await battle(multi); autoAnswer = a0;
           log.push('まちがえた 次の問題(' + multi + ')→ 同じ型=' + (asked.length > 1 && asked[0].t === asked[1].t) + ' 数字が ちがう=' + (asked.length > 1 && asked[0].s !== asked[1].s) + '(' + asked.map(function (x) { return x.t; }).join(' → ') + ')');
         }
         /* 本物の入力画面で、全部の型の正解を 入力して 決定する(入力画面が止まらないかの確認) */
