@@ -699,6 +699,18 @@ ids.forEach(function (cid) {
   });
   console.log('  型 ' + Object.keys(C.types).length + ' 種類を 検査');
 
+  /* 図の索引の「効くつまずき」から 足した ひとこと(2026-12-23 先生の承認ずみ):必ず 入れる 4つ。誤答を 打つと その ひとことが 出る */
+  Object.entries({ 'tr-cang': 'eq-sign', 't-from-a': 'from-point', 'z-root': 'root-ext', 'gj-gcd': 'gj-quot' }).forEach(e => {
+    if (!C.types[e[0]] || !/3gakki/.test(C.id)) return;
+    let hit = 0, bad = '';
+    for (let s = 1; s <= 200; s++) {
+      const q = M.buildQuestion(C, e[0], U.makeRng(s)), m = q.mistakes.find(x => x.tag === e[1]); if (!m) continue;
+      const j = U.judge(q, m.answers.map((a, k) => a === '*' ? q.answers[k] : a));
+      if (j.mistake !== m) bad = '種 ' + s; else hit++;
+    }
+    ok(hit > 50 && !bad, e[0] + ': 誤答 ' + e[1] + ' の ひとことが 出る(' + hit + ' / 200 問 ' + bad + ')');
+  });
+
   /* 公式カード(cards。書き方は docs/course-format.md)。カードの ある コースだけ 調べる */
   if (C.cards) {
     section('公式カード');
@@ -804,6 +816,23 @@ ids.forEach(function (cid) {
         }
         ok(!bad, '数学II ' + id + ': 問題が y = … なら ヒント・解説の 最初に「f(x) = … と すると」、増減表は y\'・y(' + bad + ')');
       });
+    }
+    /* 数学A 学年末の カードの 図(2026-12-23 先生の承認ずみ):②互除法。数は カードの 例(91 と 65)と 同じ、65・26・13 は 例の 式と 同じ色 */
+    if (C.id === 'suuA-3gakki-gakunenmatsu') {
+      const cc = C.cards.cave, ex = (cc.ex || []).join(' ');
+      ok((cc.figs || []).length === 2 && ['mori', 'tower', 'shinden'].every(id => !C.cards[id].figs), '数学A 学年末: 図は ②(互除法)の カードだけ');
+      const cols = {};
+      (ex.match(/\\textcolor\{#[0-9a-f]{6}\}\{\d+\}/g) || []).forEach(m => { const x = /\{(#[0-9a-f]{6})\}\{(\d+)\}/.exec(m); (cols[x[2]] = cols[x[2]] || {})[x[1]] = 1; });
+      ok(Object.keys(cols).sort().join(',') === '13,26,65' && Object.values(cols).every(o => Object.keys(o).length === 1) && new Set(Object.values(cols).map(o => Object.keys(o)[0])).size === 3, '数学A ② の 例: 65・26・13 に ちがう 3つの 色(' + JSON.stringify(cols) + ')');
+      ok(!/(^|[^{\d])(65|26|13)(?![\d}])/.test((cc.ex || [''])[0]), '数学A ② の 例の 式: 色の ない 65・26・13 が ない');
+      let nTx = 0, badTx = '';
+      (cc.figs || []).forEach(f => (M.figure.svg(f).match(/<text [^>]*>[^<]*</g) || []).forEach(t => {
+        const n = /(65|26|13)<$/.exec(t), fill = /fill="(#[0-9a-f]{6})"/.exec(t); if (!n) return;
+        nTx++; if (!fill || !cols[n[1]] || !cols[n[1]][fill[1]]) badTx = t;
+      }));
+      ok(nTx === 9 && !badTx, '数学A ② の 図: 65・26・13 の 文字が 例の 式と 同じ色(' + nTx + ' 個 ' + badTx + ')');
+      const sq = (cc.figs || []).map(f => f.items.filter(i => i.t === 'poly').map(i => [i.pts[1][0] - i.pts[0][0], i.pts[2][1] - i.pts[1][1]].join('x')).sort().join(','));
+      ok(sq[0] === '26x65,65x65' && sq[1] === '13x13,13x13,26x26,26x26,65x65', '数学A ② の 図: 四角の 大きさが 数と 同じ(' + sq.join(' / ') + ')');
     }
     /* 公式の巻物は、同じ ID の カードを 開く(2026-12-20 先生の承認ずみ)。カードの ある コースでは 巻物と カードが 1対1 */
     if ((C.scrolls || []).length) {

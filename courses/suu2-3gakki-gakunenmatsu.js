@@ -403,7 +403,8 @@ types['t-from-a'] = {
       verify: function (x) { return x.length === 2 && x[0] !== x[1] && x.every(function (al) { const m = nder(function (u) { return pev(D.p, u); }, al); return close(m * (D.s - al) + pev(D.p, al), D.t); }); },
       hint: 'f(x) = ' + pstr(D.p) + ' と すると、接点を (a, f(a)) と おいて 接線の 式を 作り、点 (' + D.s + ', ' + D.t + ') を 通る 条件',
       explain: ['f(x) = ' + pstr(D.p) + ' と すると', '接点 (a, ' + pstr(D.p, 'a') + ') での 接線が 点 (' + D.s + ', ' + D.t + ') を 通る', pstr(Pl([1, -2 * D.s, D.al[0] * D.al[1]]), 'a') + ' = 0 より a = ' + D.al[0] + '、' + D.al[1]],
-      mistakes: U.mistakes(ans, [{ answers: [N(-D.al[0]), N(-D.al[1])], tag: 'from-sign', msg: '接線の 式の 符号を 確かめよう', unordered: [[0, 1]] }], [[0, 1]])
+      mistakes: U.mistakes(ans, [{ answers: [N(-D.al[0]), N(-D.al[1])], tag: 'from-sign', msg: '接線の 式の 符号を 確かめよう', unordered: [[0, 1]] },
+        { answers: [N(D.s), '*'], tag: 'from-point', msg: '接線が 通る点と 接点は 別の点なので、接点の x 座標を a と おいたか 見直そう', unordered: [[0, 1]] }], [[0, 1]])
     };
   }
 };
@@ -431,7 +432,8 @@ types['t-from'] = {
       verify: function (vals, raws) { return okBoth(vals, raws); }, accept: accept,
       hint: 'f(x) = ' + pstr(D.p) + ' と すると、接点 (a, f(a)) での 接線 y - f(a) = f\'(a)(x - a) が 点を 通る 条件から a を 求める',
       explain: ['f(x) = ' + pstr(D.p) + ' と すると', '接点の x 座標は ' + D.al[0] + '、' + D.al[1], 'y = ' + pstr(L1) + '、y = ' + pstr(L2)],
-      mistakes: U.mistakes(ans, [w && { answers: w.concat(F2.answers), tag: 'tan-sign', msg: 'y - f(a) = f\'(a)(x - a) の 符号に 注意' }, swapped.length === ans.length && false])
+      mistakes: U.mistakes(ans, [w && { answers: w.concat(F2.answers), tag: 'tan-sign', msg: 'y - f(a) = f\'(a)(x - a) の 符号に 注意' }, swapped.length === ans.length && false,
+        (function () { const m = 2 * D.s + qv(D.p[1]), z = pans(F1.lay, [Q(D.t - m * D.s), Q(m)]); return z && { answers: z.concat(F2.answers.map(function () { return '*'; })), tag: 'from-point', msg: '接線が 通る点と 接点は 別の点なので、傾きを 求める x 座標を 見直そう' }; })()])
     };
   }
 };
@@ -530,7 +532,8 @@ types['z-max'] = {
       verify: function (x) { const n = (B - A) * 840; let hi = -Infinity, lo = Infinity; for (let i = 0; i <= n; i++) { const y = fn(A + i / 840); hi = Math.max(hi, y); lo = Math.min(lo, y); } return close(hi, x[0]) && close(lo, x[1]); },   /* 1/840 きざみ(整数の 点を 必ず 通る) */
       hint: '極値と 区間の 両はしの 値を くらべる',
       explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', xs.map(function (x) { return 'x = ' + x + ' のとき y = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
-      mistakes: U.mistakes(ans, [{ answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: '区間の 両はしの 値も くらべよう' }])
+      mistakes: U.mistakes(ans, [{ answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: '区間の 両はしの 値も くらべよう' },
+        { answers: [N(Math.max(fn(A), fn(B))), N(Math.min(fn(A), fn(B)))], tag: 'max-inner', msg: "区間の 両はしだけで なく、y' = 0 と なる x での 値も くらべたか 見直そう" }])
     };
   }
 };
@@ -553,7 +556,8 @@ types['z-root'] = {
       text: '3次方程式 ' + pstr(f) + ' = 0 の 異なる 実数解の 個数を 求めよ。', form: '□ 個', answers: [N(want)], keys: [],
       num: [n], hint: 'y = ' + pstr(f) + ' の グラフと x 軸の 共有点の 個数を 考える',
       explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(v[1])) + ')(x - ' + pm(Q(v[2])) + ')、極値は ' + pev(f, v[1]) + ' と ' + pev(f, v[2]), want === 3 ? '極大値 > 0、極小値 < 0 だから 3個' : want === 2 ? '極値の 1つが 0 だから 2個' : '極大値と 極小値が 同じ符号だから 1個'],
-      mistakes: U.mistakes([N(want)], [{ answers: ['3'], tag: 'root-3', msg: '3次方程式でも 実数解が 3個とは かぎらない。極値の 符号を 調べよう' }])
+      mistakes: U.mistakes([N(want)], [want === 2 ? { answers: ['3'], tag: 'root-touch', msg: 'グラフが x 軸に 接する ところの 共有点を 何個と 数えたか 見直そう' } : { answers: ['3'], tag: 'root-3', msg: '3次方程式でも 実数解が 3個とは かぎらない。極値の 符号を 調べよう' },
+        { answers: ['2'], tag: 'root-ext', msg: '解の 個数は、極値の 個数では なく、極大値と 極小値の 符号から 考えよう' }])
     };
   }
 };
