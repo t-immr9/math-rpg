@@ -1700,6 +1700,103 @@ section('KaTeX(公式カードの 数式)');
   }
 })();
 
+/* ============================================================
+ * リベンジ(まちがえた 次の 同じ型の問題)の きまりごと。画面の 動きは tests/revenge.js
+ * ============================================================ */
+/* リベンジを 足す前の エンジン(2026-12-23)で 作った 記録のことばと、その 読み取りの 結果。書きかえない */
+const PW_BEFORE = {
+  'suu1-2gakki-kimatsu': [
+    { pw: 'さみひゆああああああのあないぬつちあえああおけああぬろ', out: '{"name":"ソラ","gender":0,"job":"hero","lv":6,"xp":20,"gold":345,"herb":5,"bell":0,"bosses":["formula","hist"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'てみひゆああああああのあないぬつちあえああおけあいへあせづ', out: '{"name":"ソラ","gender":0,"job":"hero","lv":6,"xp":20,"gold":345,"herb":5,"bell":0,"bosses":["formula","hist"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":["cave"],"color":3,"book":2,"charm":0}' }],
+  'suu1-3gakki-gakunenmatsu': [
+    { pw: 'しこおあそああああゆへあにいぬめちあえああおけああむむ', out: '{"name":"つむぎ","gender":1,"job":"warrior","lv":7,"xp":21,"gold":346,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'とこおあそああああゆへあにいぬめちあえああおけあいへあいぐ', out: '{"name":"つむぎ","gender":1,"job":"warrior","lv":7,"xp":21,"gold":346,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":["mori"],"color":3,"book":2,"charm":0}' }],
+  'suu2-2gakki-kimatsu': [
+    { pw: 'さやどがあああああけむあぬいぬざちあえああおけああげふ', out: '{"name":"ハル","gender":0,"job":"priest","lv":8,"xp":22,"gold":347,"herb":5,"bell":0,"bosses":["kahou","harmo"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'てやどがあああああけむあぬいぬざちあえああおけあいへあかれ', out: '{"name":"ハル","gender":0,"job":"priest","lv":8,"xp":22,"gold":347,"herb":5,"bell":0,"bosses":["kahou","harmo"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":["cave"],"color":3,"book":2,"charm":0}' }],
+  'suu2-3gakki-gakunenmatsu': [
+    { pw: 'さみひゆあああああがゆあねいねいちあえああおけああにほ', out: '{"name":"ソラ","gender":1,"job":"mage","lv":9,"xp":23,"gold":348,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'てみひゆあああああがゆあねいねいちあえああおけあいへあこわ', out: '{"name":"ソラ","gender":1,"job":"mage","lv":9,"xp":23,"gold":348,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":["mori"],"color":3,"book":2,"charm":0}' }],
+  'suuA-2gakki-kimatsu': [
+    { pw: 'しこおあそああああちるあのいねつちあえああおけああゆて', out: '{"name":"つむぎ","gender":0,"job":"monk","lv":10,"xp":24,"gold":349,"herb":5,"bell":0,"bosses":["ryu","oyakata"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'とこおあそああああちるあのいねつちあえああおけあいへあずむ', out: '{"name":"つむぎ","gender":0,"job":"monk","lv":10,"xp":24,"gold":349,"herb":5,"bell":0,"bosses":["ryu","oyakata"],"titles":["cave"],"title":"cave","streak":0,"maxCombo":0,"scrolls":["cave"],"color":3,"book":2,"charm":0}' }],
+  'suuA-3gakki-gakunenmatsu': [
+    { pw: 'さやどがあああああぜがあはいねめちあえああおけああづち', out: '{"name":"ハル","gender":1,"job":"jester","lv":11,"xp":25,"gold":350,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'てやどがあああああぜがあはいねめちあえああおけあいへあれま', out: '{"name":"ハル","gender":1,"job":"jester","lv":11,"xp":25,"gold":350,"herb":5,"bell":0,"bosses":["m_boss","c_boss"],"titles":["mori"],"title":"mori","streak":0,"maxCombo":0,"scrolls":["mori"],"color":3,"book":2,"charm":0}' }],
+  'tameshi-suu1a': [
+    { pw: 'さみひゆああああああごあひいねざちあいああおけああろせ', out: '{"name":"ソラ","gender":0,"job":"hero","lv":12,"xp":26,"gold":351,"herb":5,"bell":0,"bosses":["proto"],"titles":["lab"],"title":"lab","streak":0,"maxCombo":0,"scrolls":[],"color":0,"book":0,"charm":0}' },
+    { pw: 'てみひゆああああああごあひいねざちあいああおけああへあみひ', out: '{"name":"ソラ","gender":0,"job":"hero","lv":12,"xp":26,"gold":351,"herb":5,"bell":0,"bosses":["proto"],"titles":["lab"],"title":"lab","streak":0,"maxCombo":0,"scrolls":[],"color":3,"book":2,"charm":0}' }]
+};
+(function revengeTests() {
+  const V = M.revenge, J = JSON.stringify, mk = () => M.newState({ name: 'ソラ', gender: 0, job: 'hero' });
+  section('リベンジ: 持ちこし・上乗せ・セーブ');
+  Object.keys(M.courses).forEach(function (cid) {
+    const C = M.courses[cid], refs = [], n0 = fails;
+    Object.keys(C.enemies).forEach(id => { const E = C.enemies[id]; E.types.concat(E.phase2 ? E.phase2.types : []).forEach(r => refs.push(r)); });
+    refs.forEach(function (ref) {
+      const tid = typeof ref === 'string' ? ref : ref.type, q = M.buildQuestion(C, ref, U.makeRng(77)), sig = V.sig(q);
+      // 戦闘中: まちがえる → 同じ型を もう一度 → 正解で 1回だけ 成功
+      let S = mk(); const rv = V.wrong(S, null, ref, sig, false);
+      ok(rv && rv.ref === ref && rv.sig === sig && !rv.carried && S.revenge.t === tid, cid + ' ' + tid + ': まちがえたら 次は 同じ型');
+      const rv2 = V.wrong(S, rv, ref, sig, false); ok(rv2 && !rv2.carried && S.revenge.t === tid, cid + ' ' + tid + ': リベンジ問題を まちがえたら もう一度');
+      ok(V.right(S, rv2, false) === true && S.revenge === null && V.right(S, null, false) === false && V.begin(C, S, false) === null, cid + ' ' + tid + ': 成功は 1回だけ。そのあとは 持ちこさない');
+      // 答えずに 終わる(負け・にげ・閉じる)→ セーブを 読み直しても 次の 戦闘の 1問目に 同じ型(opt も 同じ)
+      S = mk(); V.wrong(S, null, ref, sig, false); S = M.restoreState(JSON.parse(J(S)));
+      const c = V.begin(C, S, false);
+      ok(c && c.carried && c.sig === sig && J(c.ref) === J(ref), cid + ' ' + tid + ': 閉じて 開いても 同じ型を 持ちこす(' + J(c && c.ref) + ')');
+      // 特訓: 出ない・消えない・上書きしない・成功しても 消えない
+      const keep = J(S.revenge); ok(V.begin(C, S, true) === null && !!V.wrong(S, null, refs[0], 'zz', true) && V.right(S, { ref: ref }, true) && J(S.revenge) === keep, cid + ' ' + tid + ': にがて特訓では 持ちこしが 変わらない');
+      // 持ちこした 問題を まちがえる → もう 出ない(エンジンは 問題を 出したときに S.revenge を 消す)
+      S.revenge = null; ok(V.wrong(S, c, ref, sig, false) === null && S.revenge === null && V.begin(C, S, false) === null, cid + ' ' + tid + ': 持ちこした 問題を まちがえたら 次へ 持ちこさない');
+      ok(V.sig(q) === V.sig(M.buildQuestion(C, ref, U.makeRng(77))) && V.sig(q).length <= 8, cid + ' ' + tid + ': 問題の しるしは 短く、同じ問題なら 同じ');
+    });
+    ['x', 5, [], {}, { t: '' }, { t: 5 }, { t: 'nai', s: 'a' }, { t: 'toString' }, { t: '__proto__' }, true].forEach(function (bad) {
+      const S = M.restoreState({ v: 1, name: 'ソラ', job: 'hero', lv: 5, hp: 10, revenge: bad }); let r = 'x', t = false; try { r = V.begin(C, S, false); } catch (e) { t = true; }
+      ok(!!S && !t && r === null && S.revenge === null, cid + ': おかしな 持ちこし ' + J(bad) + ' は 捨てて 止まらない');
+    });
+    if (fails === n0) console.log('  ' + cid + ': 敵の 型 ' + refs.length + ' 個');
+  });
+  // 古い セーブ・HP 0 の セーブ
+  const old = mk(); delete old.revenge; old.hp = 12; const L = M.restoreState(JSON.parse(J(old)));
+  ok(L && L.revenge === null && Object.keys(old).every(k => J(L[k]) === J(old[k])), '古い セーブ(リベンジの 項目なし)は ほかの 項目を 変えずに 読める');
+  [0, -5, null, 'x'].forEach(h => { const S = M.restoreState(JSON.parse(J(Object.assign(mk(), { lv: 7, hp: h })))); ok(S && S.hp === R.maxHp(7, 'hero'), 'HP が ' + h + ' の セーブは 最大HP で 始まる'); });
+  // 記録のことば: 前の 版の エンジンで 作った ことば(27文字・29文字)が 同じように 読める
+  Object.keys(PW_BEFORE).forEach(function (cid) { PW_BEFORE[cid].forEach(function (w, i) {
+    const o = M.password.decode(M.courses[cid], w.pw); ok(w.pw.length === [27, 29][i] && J(o) === w.out, cid + ': リベンジの 前に 書きうつした ' + [27, 29][i] + '文字の ことばが 同じように 読める');
+  }); });
+  ok(Object.keys(PW_BEFORE).length >= 6, 'ことばの 見本が 今の 全コースに ある');
+  const S1 = mk(); S1.revenge = { t: 'a', s: 'b' }; ok(M.password.encode(M.courses[ids[0]], mk()) === M.password.encode(M.courses[ids[0]], S1), '持ちこしは 記録のことばを 変えない');
+
+  section('リベンジ: わざと まちがえても 1問あたりの 経験値が 得にならない(全コース・草原も)');
+  /* まちがえた 次は かならず リベンジに 成功する、いちばん 得な 進め方で くらべる。wrong: まちがえる 問題の 番号。実際に 起きた まちがいだけを 数える */
+  const sim = function (E, lv, job, combo, wrong) {
+    let hp = R.maxHp(lv, job), e = R.enemyMaxHp(E), t = 0, c = combo, rev = false, n = 0, made = 0, rights = 0;
+    while (e > 0 && hp > 0 && t < 99) {
+      t++;
+      if (wrong.indexOf(t) >= 0) { made++; rev = true; c = 0; hp -= R.enemyDamage(E, lv); if (hp <= 0) break; }
+      else { rights++; if (rev) { n++; rev = false; } c++; e -= R.playerDamage(lv, c, job); if (e <= 0) break; }
+      if (E.boss && t % 3 === 0) hp -= Math.max(1, Math.round(R.enemyDamage(E, lv) * 0.5));
+    }
+    return { q: t, made: made, n: n, rights: rights, win: e <= 0 && hp > 0 };
+  };
+  const sets = []; for (let a = 1; a <= 10; a++) { sets.push([a]); for (let b = a + 1; b <= 10; b++) { sets.push([a, b]); for (let d = b + 1; d <= 10; d++) sets.push([a, b, d]); } }
+  const done = {}; let cases = 0, foes = 0;
+  Object.keys(M.courses).forEach(function (cid) { const C = M.courses[cid]; Object.keys(C.enemies).forEach(function (eid) {
+    const E = C.enemies[eid], key = J([E.level, E.hp, E.atk, E.xp, !!E.boss]), x0 = R.xpOf(E), one = V.xp(x0, E, 1, 1); foes++;
+    ok(V.xp(x0, E, 0, 3) === 0 && one > 0 && one === Math.round(x0 / Math.max(1, E.hp || 1) / 2), cid + ' ' + eid + ': 上乗せは 1問ぶんの 半分(' + one + ' / ' + x0 + ')');
+    if (done[key]) return; done[key] = 1;            // 強さが 同じ 敵は 1回だけ 計算する
+    M.JOBS.forEach(function (j) { const X = Math.round(x0 * (j.xp || 1)); for (let lv = Math.max(1, E.level - 8); lv <= Math.min(40, E.level + 8); lv++) for (let c = 0; c <= 11; c++) {
+      const z = sim(E, lv, j.id, c, []); if (!z.win) continue;
+      let worst = null;
+      sets.forEach(function (w) { const r = sim(E, lv, j.id, c, w); if (!r.win || r.made !== w.length) return; cases++; if ((X + V.xp(X, E, r.n, r.rights)) * z.q > X * r.q) worst = w; });
+      // 前の 戦闘で わざと まちがえて にげ(1問・経験値 0)、持ちこしに 成功する
+      const r = sim(E, lv, j.id, 0, []); if (r.win) { cases++; if ((X + V.xp(X, E, 1, r.rights)) * z.q > X * (r.q + 1)) worst = ['持ちこし']; }
+      ok(!worst, cid + ' ' + eid + '(' + j.id + ' Lv' + lv + ' ' + c + 'コンボから): わざと まちがえると 得になる ' + J(worst));
+    } });
+  }); });
+  console.log('  敵 ' + foes + ' 体(強さの ちがう ' + Object.keys(done).length + ' 通り)、' + cases + ' 通りの 進め方');
+})();
+
 /* 入力画面の 置き場所(画面の大きさごと)。Chrome / Edge を 画面なしで 動かす 別の検査(tests/layout.js)。
    Chrome が ない パソコンでは とばす。MATHRPG_LAYOUT=0 で とばせる(急ぐとき)。 */
 if (process.env.MATHRPG_LAYOUT !== '0') {
@@ -1723,6 +1820,14 @@ if (process.env.MATHRPG_SHUGYO !== '0') {
   checks++;
   if (sr.status !== 0) { fails++; console.log('  ✗ 修行(ブラウザ)の 検査に 失敗(node tests/shugyo.js で くりかえせる)'); }
 } else console.log('\n■ 修行(ブラウザ): MATHRPG_SHUGYO=0 なので とばした');
+
+/* リベンジ: 本物の 戦闘・閉じて 開き直し・「リベンジ成功!」の 画面(ブラウザ。tests/revenge.js)。
+   Chrome が ない パソコンでは とばす。MATHRPG_REVENGE=0 で とばせる */
+if (process.env.MATHRPG_REVENGE !== '0') {
+  const rr = spawnSync(process.execPath, [path.join(__dirname, 'revenge.js')], { stdio: 'inherit', timeout: 900000 });
+  checks++;
+  if (rr.status !== 0) { fails++; console.log('  ✗ リベンジ(ブラウザ)の 検査に 失敗(node tests/revenge.js で くりかえせる)'); }
+} else console.log('\n■ リベンジ(ブラウザ): MATHRPG_REVENGE=0 なので とばした');
 
 console.log('\n' + (fails ? '✗ ' + fails + ' 件の 失敗(検査 ' + checks + ' 件)' : '✓ すべて合格(検査 ' + checks + ' 件)'));
 process.exit(fails ? 1 : 0);
