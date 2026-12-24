@@ -5,6 +5,7 @@
  * 数は 答えから逆算して作る(角は 有名角、辺は 答えが 整数か 簡単な √ になる組)。
  * 答え(answers)は 有理化した形で 書く(テストが 調べる)。生徒は 1/√2 でも √2/2 でも 正解(2026-12-24 先生の決定)。
  * 表示は show():tan 30° は 1/√3 だけ、ほかは「1/√2(= √2/2)」と ならべる。計算の 途中は one() で 1/√2 だけ。
+ * 塔までは 暗算、神殿と 城は 計算用紙を 使う(2026-12-24 先生の指示。④の 上の 説明)。
  * 魔王の第2形態は 授業プリントの 正四面体・四面体(ワーク例題7・演習問題7)。昨年度の大問17(直方体・体積を2通り)は 隠しダンジョン(先生の指示)。
  * ============================================================ */
 (function () {
@@ -357,10 +358,11 @@ function pairs(sins, coss) { return sins.map(function (v) { return ['sin', v]; }
 /* sin か cos の 1つから 残り2つ(tan が 重く なる 値は のぞく) */
 function scLight(l) { return l.filter(function (v) { const g = P(v[1]), o = other(g); return lightTan(v[0] === 'sin' ? div(g, o) : div(o, g)); }); }
 const REL_SC = scLight(pairs(RA_SIN.concat(RT), RA_COS.concat(RT)));
+const BIG = ['5/13', '12/13', '8/17', '15/17'], REL_BIG = pairs(BIG, BIG);        // 紙で 計算する 城と 魔王だけ(opt の big)。塔までは 出さない(2026-12-24 先生の指示)
 types['rel-sc'] = {
   name: '鋭角 A で、sin(cos)から 残り2つ', level: 1,
-  gen: function (R) {
-    const v = R.pick(REL_SC), f = v[0], g = P(v[1]), o2 = addQ(V(1), neg(sq(g))), o = sqrtQ(o2), si = f === 'sin' ? g : o, co = f === 'sin' ? o : g, ta = div(si, co), of = f === 'sin' ? 'cos' : 'sin';
+  gen: function (R, opt) {
+    const v = opt && opt.big ? pickMix(R, REL_BIG, REL_SC, 0.5) : R.pick(REL_SC), f = v[0], g = P(v[1]), o2 = addQ(V(1), neg(sq(g))), o = sqrtQ(o2), si = f === 'sin' ? g : o, co = f === 'sin' ? o : g, ta = div(si, co), of = f === 'sin' ? 'cos' : 'sin';
     const ans = [S(o), S(ta)], ang = f === 'sin' ? Math.asin(num(g)) : Math.acos(num(g));
     return {
       text: 'A は 鋭角とする。' + f + ' A = ' + mk(g) + ' のとき、' + of + ' A と tan A の 値を 求めよ。', form: of + ' A = □, tan A = □', answers: ans, answerShow: shows(ans, [of, 'tan']), keys: ['√', '分数'],
@@ -512,10 +514,11 @@ types['ob-eq'] = {
   }
 };
 const OB_RT = scLight(pairs([], RT).concat(pairs(RT, []))), OB_REL = scLight(pairs(RA_SIN, RA_SIN.concat(['3/4']))).concat(OB_RT, ['2', '1/2', '2√2', '3/4', '4/3', '√3/3', '√5/2', '√15'].map(function (t) { return ['tan', t]; }));
+const OB_BIG = REL_BIG.concat(['5/12', '12/5', '8/15', '15/8'].map(function (t) { return ['tan', t]; }));
 types['ob-rel'] = {
   name: '鈍角 θ で、sin・cos・tan の1つから 残り2つ', level: 2,
-  gen: function (R) {
-    const f = R.pick(['sin', 'cos', 'tan']), v = R.pick(OB_REL.filter(function (x) { return x[0] === f; })), g = f === 'sin' ? P(v[1]) : neg(P(v[1]));
+  gen: function (R, opt) {
+    const f = R.pick(['sin', 'cos', 'tan']), v = R.pick((opt && opt.big && R.chance(0.5) ? OB_BIG : OB_REL).filter(function (x) { return x[0] === f; })), g = f === 'sin' ? P(v[1]) : neg(P(v[1]));
     let si, co, ic = null, h2;
     if (f === 'sin') { si = g; h2 = addQ(V(1), neg(sq(g))); co = neg(sqrtQ(h2)); }
     else if (f === 'cos') { co = g; h2 = addQ(V(1), neg(sq(g))); si = sqrtQ(h2); }
@@ -552,11 +555,17 @@ types['ob-tan'] = {
 };
 
 /* ==================== ④ 正弦・余弦の神殿 ==================== */
+/* 神殿から 先は 計算用紙を 使う(2026-12-24 先生の指示)。opt なし = 1手の 問題(にがて特訓・ペットの ごはんにも 出る)、opt の paper = 紙で 解く 問題(式を 自分で 立てる)、
+   exam = 魔王だけ(考査と 同じ 流れ)、big = 13・17 の 分母。2乗する 数は 15 まで(17 だけ 例外)、答えの 分母は 5 まで。どれが 重い(3手 以上)かは コースの heavy。
+   昨年度の 考査の 数は、紙の 問題でも 1手の 問題でも 出さない(cosPair・SURV_NG・QUADS などの 条件を どちらにも 使う) */
+function paper(opt) { return !!(opt && opt.paper); }
+function par(x) { return x.p < 0 ? '(' + one(x) + ')' : one(x); }
 const LET = ['a', 'b', 'c'];
 function up(s) { return s.toUpperCase(); }
 types['tr-R'] = {
   name: '正弦定理で 外接円の半径 R', level: 1,
-  gen: function (R) {
+  gen: function (R, opt) {
+    if (paper(opt)) return sineRPaper(R);
     const v = pickUntil(function () { return [R.int(1, 8), R.pick(FAM), R.pick(LET)]; }, function (v) { return !(v[0] === 6 && v[1] === 30); }, [5, 150, 'a']);
     const Rr = v[0], d = v[1], k = v[2], side = mul(V(2 * Rr), tri('sin', d)), K = up(k), o = (180 - d) / 2;
     const ang = K === 'A' ? { A: d, B: o } : K === 'B' ? { A: o, B: d } : { A: o, B: o }, lab = {}; lab[k] = S(side); lab[K] = d + '°';
@@ -568,32 +577,49 @@ types['tr-R'] = {
     };
   }
 };
-const SIDES = ['2', '3', '4', '6', '√2', '√3', '√6', '2√2', '2√3', '3√2', '4√2', '3√3'];
+/* 紙: 1辺と、その 向かいで ない 2つの角 → 残りの角 → R */
+function sineRPaper(R) {
+  const v = pickUntil(function () { const d = R.pick(FAM), e = R.pick([15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 75, 80, 100, 105]); return [R.int(2, 10), d, e, R.shuffle(LET.slice())]; },
+    function (v) { const z = 180 - v[1] - v[2]; return z >= 15 && z !== v[2] && !(v[0] === 6 && v[1] === 30); }, [5, 60, 75, ['a', 'b', 'c']]);
+  const Rr = v[0], d = v[1], e = v[2], z = 180 - d - e, k = v[3][0], K = up(k), E = up(v[3][1]), F = up(v[3][2]), side = mul(V(2 * Rr), tri('sin', d)), angs = {}, lab = {};
+  angs[K] = d; angs[E] = e; angs[F] = z; lab[k] = S(side); lab[E] = e + '°'; lab[F] = z + '°';
+  const two = [E, F].sort().map(function (X) { return X + ' = ' + angs[X] + '°'; }).join('、');
+  return {
+    text: '△ABC において ' + k + ' = ' + mk(side) + '、' + two + ' のとき、外接円の 半径 R を 求めよ。', fig: triFig(angs, lab, null, true), form: 'R = □', answers: [N(Rr)], keys: ['√', '分数'],
+    num: [num(side) / Math.sin(Math.PI - (e + z) * RAD) / 2], hint: '正弦定理は 向かい合う 辺と 角を 使う。まず ' + K + ' を 求める',
+    explain: [K + ' = 180° - (' + [E, F].sort().map(function (X) { return angs[X] + '°'; }).join(' + ') + ') = ' + d + '°', '正弦定理より 2R = {' + k + '/sin ' + K + '} = ' + mk(side) + ' ÷ ' + one(tri('sin', d)) + ' = ' + (2 * Rr), 'R = ' + Rr],
+    mistakes: U.mistakes([N(Rr)], [{ answers: [N(2 * Rr)], tag: 'sine-2R', msg: '正弦定理の 右辺が R か 2R かを 見直そう' },
+      FAM.indexOf(z) >= 0 || FAM.indexOf(e) >= 0 ? { answers: [S(div(side, mul(V(2), tri('sin', FAM.indexOf(z) >= 0 ? z : e))))], tag: 'sine-pair', msg: k + ' と 組に する 角が、' + k + ' の 向かいの角に なって いるか 見直そう' } : null])
+  };
+}
+const SIDES = ['2', '3', '4', '6', '√2', '√3', '√6', '2√2', '2√3', '3√2', '4√2', '3√3'], SIDES1 = ['2', '3', '4', '5', '7', '√2', '√3', '2√2', '2√3', '3√2', '3√3'];
 types['tr-sine'] = {
   name: '正弦定理で 辺の長さ(2つの角と 1辺)', level: 2,
-  gen: function (R) {
-    const v = pickUntil(function () {
-      const X = R.pick([30, 45, 60, 120, 135]), Y = R.pick([30, 45, 60, 120, 135]), ks = R.pick(SIDES), L = R.shuffle(LET.slice()), third = R.chance(0.3);
+  gen: function (R, opt) {
+    /* 1手: 割る ほうの 角は 30°(÷ {1/2} = 2倍)で、√ は 1つだけ か 同じ √。紙: 残りの角から 求める形を 半分、割り算と かけ算 */
+    const pp = paper(opt), v = pickUntil(function () {
+      const X = pp ? R.pick([30, 45, 60, 120, 135]) : 30, Y = R.pick([30, 45, 60, 120, 135]), ks = R.pick(pp ? SIDES : SIDES1), L = R.shuffle(LET.slice()), third = pp && R.chance(0.5);
       return [X, Y, ks, L, third];
     }, function (v) {
-      if (v[0] === v[1] || v[0] + v[1] >= 180) return false;
-      const a = mul(div(P(v[2]), tri('sin', v[0])), tri('sin', v[1]));
-      if (a.q !== 1 || num(a) > 15) return false;
-      if (v[4] && FAM.concat([90]).indexOf(180 - v[0] - v[1]) < 0) return false;
-      return !(v[2] === '8');
-    }, [30, 45, '6', ['b', 'a', 'c'], false]);
+      const sY = tri('sin', v[1]), k = P(v[2]), Z = 180 - v[0] - v[1];
+      if (v[0] === v[1] || Z <= 0) return false;
+      const a = mul(div(k, tri('sin', v[0])), sY);
+      if (a.q !== 1 || num(a) > 12) return false;
+      if (v[4] && FAM.concat([75, 90, 105]).indexOf(Z) < 0) return false;
+      return pp ? v[4] || v[0] !== 30 : k.r === 1 || k.r === sY.r;
+    }, [30, 45, '4', ['b', 'a', 'c'], pp]);
     const X = v[0], Y = v[1], k = v[2], kn = v[3][0], an = v[3][1], tn = v[3][2], Z = 180 - X - Y, ans = S(mul(div(P(k), tri('sin', X)), tri('sin', Y)));
     const angs = {}; angs[up(kn)] = X; angs[up(an)] = Y; angs[up(tn)] = Z;
     const lab = {}; lab[kn] = k; if (v[4]) { lab[up(an)] = Y + '°'; lab[up(tn)] = Z + '°'; } else { lab[up(kn)] = X + '°'; lab[up(an)] = Y + '°'; }
-    const given = v[4] ? up(an) + ' = ' + Y + '°、' + up(tn) + ' = ' + Z + '°' : up(kn) + ' = ' + X + '°、' + up(an) + ' = ' + Y + '°';
-    const ex = ['正弦定理より {' + an + '/sin ' + Y + '°} = {' + kn + '/sin ' + X + '°}', an + ' = ' + mk(k) + ' × {sin ' + Y + '°/sin ' + X + '°} = ' + mk(k) + ' × ' + one(tri('sin', Y)) + ' ÷ ' + one(tri('sin', X)) + ' = ' + mk(ans)];
-    if (v[4]) ex.unshift(up(kn) + ' = 180° - (' + Y + '° + ' + Z + '°) = ' + X + '°');
+    const two = (v[4] ? [up(an), up(tn)] : [up(kn), up(an)]).sort(), given = two.map(function (x) { return x + ' = ' + angs[x] + '°'; }).join('、');
+    const ex = ['正弦定理より {' + an + '/sin ' + Y + '°} = {' + kn + '/sin ' + X + '°}', an + ' = ' + mk(k) + ' ÷ ' + one(tri('sin', X)) + ' × ' + one(tri('sin', Y)) + ' = ' + mk(ans)];
+    if (v[4]) ex.unshift(up(kn) + ' = 180° - (' + angs[two[0]] + '° + ' + angs[two[1]] + '°) = ' + X + '°');
     return {
       text: '△ABC において ' + kn + ' = ' + mk(k) + '、' + given + ' のとき、' + an + ' を 求めよ。', fig: triFig({ A: angs.A, B: angs.B }, lab, an), form: an + ' = □', answers: [ans], keys: ['√', '分数'],
-      num: [num(P(k)) * Math.sin(Y * RAD) / Math.sin(X * RAD)], hint: v[4] ? 'まず 残りの角 ' + up(kn) + ' を 求め、正弦定理 {a/sin A} = {b/sin B}' : '正弦定理 {a/sin A} = {b/sin B} = {c/sin C}',
+      num: [num(P(k)) * Math.sin(Y * RAD) / Math.sin(X * RAD)], hint: v[4] ? 'まず 残りの角 ' + up(kn) + ' を 求め、正弦定理 {a/sin A} = {b/sin B}' : '正弦定理 {' + an + '/sin ' + up(an) + '} = {' + kn + '/sin ' + up(kn) + '}',
       explain: ex.slice(0, 3),
       mistakes: U.mistakes([ans], [{ answers: [S(mul(div(P(k), tri('sin', Y)), tri('sin', X)))], tag: 'sine-inv', msg: '分母と 分子が 逆。{' + an + '/sin ' + up(an) + '} = {' + kn + '/sin ' + up(kn) + '} の 形に しよう' },
-        v[4] ? { answers: [S(mul(div(P(k), tri('sin', Z)), tri('sin', Y)))], tag: 'sine-pair', msg: kn + ' と 組に する 角が、' + kn + ' の 向かいの角に なって いるか 見直そう' } : null])
+        v[4] && Z !== 75 && Z !== 105 ? { answers: [S(mul(div(P(k), tri('sin', Z)), tri('sin', Y)))], tag: 'sine-pair', msg: kn + ' と 組に する 角が、' + kn + ' の 向かいの角に なって いるか 見直そう' } : null])
     };
   }
 };
@@ -606,39 +632,94 @@ function cosPair(R) {
     return { d: d, x: x.replace(/^1√/, '√'), y: y, L: L, t2: t2 };
   }, function (o) {
     const xs = S(P(o.x)), set = [xs, o.y, S(sqrtQ(o.t2))].sort().join();
-    return o.t2.r === 1 && o.t2.q === 1 && o.t2.p > 0 && o.t2.p <= 120 && xs !== o.y && set !== ['3', '5', '7'].sort().join() &&
+    return o.t2.r === 1 && o.t2.q === 1 && o.t2.p > 0 && o.t2.p <= 100 && xs !== o.y && set !== ['3', '5', '7'].sort().join() &&
       !(o.d === 135 && sameSet([xs, o.y], ['5', '2√2'])) && !(o.d === 30 && sameSet([xs, o.y], ['4', '3']));
   }, { d: 60, x: '3', y: '5', L: ['a', 'b', 'c'], t2: V(19) });
 }
+/* 余弦定理の 1手の 問題で 使う:cosPair に 名前と 図を そろえた もの */
+function cosSet(R, ok) {
+  const o = ok ? pickUntil(function () { return cosPair(R); }, ok, { d: 60, x: '3', y: '5', L: ['a', 'b', 'c'], t2: V(19) }) : cosPair(R), x = S(P(o.x)), y = o.y, z = sqrtQ(o.t2), lens = {}, sides = {};
+  if (o.L[0] > o.L[1]) o.L = [o.L[1], o.L[0], o.L[2]];            // 2bc・2ca の 文字は abc の 順に
+  lens[o.L[0]] = num(P(x)); lens[o.L[1]] = Number(y); lens[o.L[2]] = num(z); sides[o.L[0]] = x; sides[o.L[1]] = y; sides[o.L[2]] = S(z);
+  return { d: o.d, x: x, y: y, z: z, t2: o.t2, xn: o.L[0], yn: o.L[1], zn: o.L[2], Z: up(o.L[2]), lens: lens, sides: sides, shape: shape3(lens.a, lens.b, lens.c), cs: tri('cos', o.d), mid: mul(V(2), mul(mul(P(x), P(y)), tri('cos', o.d))) };
+}
+function cosRule(o) { return o.zn + '^2 = ' + o.xn + '^2 + ' + o.yn + '^2 - 2' + o.xn + o.yn + ' cos ' + o.Z; }
+function cosAng(o) { return 'cos ' + o.Z + ' = {' + o.xn + '^2 + ' + o.yn + '^2 - ' + o.zn + '^2/2' + o.xn + o.yn + '}'; }
+function csideFill(R) {                          // 1手: 余弦定理の 式の 空欄に 数を 入れる
+  const o = cosSet(R), x = o.x, y = o.y, d = o.d, whole = P(x).r === 1, kind = R.pick(whole ? ['side', 'ang', 'two'] : ['side', 'ang']), head = o.zn + '^2 = ' + sqm(x) + ' + ' + sqm(y) + ' - ', xy = P(x).p * Number(y);
+  const full = head + '2 × ' + mk(x) + ' × ' + y + ' × cos ' + d + '°', lab = {}; lab[o.xn] = x; lab[o.yn] = y; lab[o.Z] = d + '°';
+  const z2 = o.lens[o.zn] * o.lens[o.zn], sum = num(P(x)) * num(P(x)) + y * y, ans = kind === 'side' ? y : kind === 'ang' ? N(d) : N(2 * xy);
+  return {
+    text: '△ABC において ' + o.xn + ' = ' + mk(x) + '、' + o.yn + ' = ' + y + '、' + o.Z + ' = ' + d + '° である。余弦定理で ' + o.zn + ' を 求める 式の 空欄に 入る 数を 答えよ。', fig: triFig(o.shape, lab, o.zn),
+    form: kind === 'side' ? head + '2 × ' + mk(x) + ' × □ × cos ' + d + '°' : kind === 'ang' ? head + '2 × ' + mk(x) + ' × ' + y + ' × cos □°' : head + '□ × cos ' + d + '°', answers: [ans], keys: ['√'],
+    num: [kind === 'ang' ? Math.round(Math.acos((sum - z2) / (2 * num(P(x)) * y)) / RAD * 1e6) / 1e6 : (sum - z2) / Math.cos(d * RAD) / (kind === 'side' ? 2 * num(P(x)) : 1)], hint: '余弦定理 ' + cosRule(o),
+    explain: ['余弦定理 ' + cosRule(o), full],
+    mistakes: U.mistakes([ans], [kind === 'side' ? { answers: [x], tag: 'cos-pair', msg: '2 の あとに かける 2つの辺が、' + o.Z + ' を はさむ 2辺に なって いるか 見直そう' }
+      : kind === 'ang' ? { answers: [N(180 - d)], tag: 'cos-angle', msg: 'cos の 角が、' + o.zn + ' の 向かいの角に なって いるか 見直そう' }
+        : { answers: [N(xy)], tag: 'cos-two', msg: '余弦定理の さいごの 部分に ある 2 を かけたか 見直そう' }])
+  };
+}
+function csideRoot(R) {                          // 1手: c^2 = 4 + 25 - 10 → c
+  const o = cosSet(R, function (o) { const z = sqrtQ(o.t2); return o.t2.p <= 50 && (z.r === 1 || z.p === 1); }), a = num(sq(P(o.x))), b = num(sq(P(o.y))), m = o.mid.p, ans = S(o.z), t = Math.round(a) + ' + ' + Math.round(b) + (m > 0 ? ' - ' : ' + ') + Math.abs(m), w = Math.round(a + b + m);
+  return {
+    text: '△ABC で 余弦定理を 使うと、つぎの 式に なった。' + o.zn + ' の 長さを 求めよ。', expr: o.zn + '^2 = ' + t, form: o.zn + ' = □', answers: [ans], keys: ['√'],
+    num: [Math.sqrt(o.lens[o.xn] * o.lens[o.xn] + o.lens[o.yn] * o.lens[o.yn] - 2 * o.lens[o.xn] * o.lens[o.yn] * Math.cos(o.d * RAD))], hint: '右辺を 計算して、2乗すると その数に なる 正の数を 考える',
+    explain: [o.zn + '^2 = ' + t + ' = ' + S(o.t2), o.zn + ' > 0 だから ' + o.zn + ' = ' + mk(ans)],
+    mistakes: U.mistakes([ans], [{ answers: [S(o.t2)], tag: 'sq-forget', msg: 'きかれているのが ' + o.zn + '^2 か ' + o.zn + ' か、問題文を 見直そう' }, w > 0 ? { answers: [S(sqrtQ(V(w)))], tag: 'cos-sign', msg: '式の さいごの 数を 足すのか 引くのか、符号を 見直そう' } : null])
+  };
+}
 types['tr-cside'] = {
   name: '余弦定理で 辺の長さ(2辺と その間の角)', level: 2,
-  gen: function (R) {
-    const o = cosPair(R), d = o.d, x = S(P(o.x)), y = o.y, xn = o.L[0], yn = o.L[1], zn = o.L[2], Z = up(zn), z = sqrtQ(o.t2), ans = S(z);
-    const lens = {}; lens[xn] = num(P(x)); lens[yn] = Number(y); lens[zn] = num(z);
-    const sh = shape3(lens.a, lens.b, lens.c), lab = {}; lab[xn] = x; lab[yn] = y; lab[Z] = d + '°';
-    const wrong = addQ(addQ(sq(P(x)), sq(P(y))), mul(V(2), mul(mul(P(x), P(y)), tri('cos', d))));
-    const cs = tri('cos', d), mid = mul(V(2), mul(mul(P(x), P(y)), cs));
+  gen: function (R, opt) {
+    if (!paper(opt)) return R.chance(0.5) ? csideFill(R) : csideRoot(R);
+    const o = cosSet(R), d = o.d, x = o.x, y = o.y, zn = o.zn, Z = o.Z, ans = S(o.z), cs = o.cs, mid = o.mid, lab = {}; lab[o.xn] = x; lab[o.yn] = y; lab[Z] = d + '°';
+    const wrong = addQ(addQ(sq(P(x)), sq(P(y))), mid);
     return {
-      text: '△ABC において ' + xn + ' = ' + mk(x) + '、' + yn + ' = ' + y + '、' + Z + ' = ' + d + '° のとき、' + zn + ' を 求めよ。', fig: triFig(sh, lab, zn), form: zn + ' = □', answers: [ans], keys: ['√'],
-      num: [Math.sqrt(lens[xn] * lens[xn] + lens[yn] * lens[yn] - 2 * lens[xn] * lens[yn] * Math.cos(d * RAD))],
-      hint: '余弦定理 ' + zn + '^2 = ' + xn + '^2 + ' + yn + '^2 - 2' + xn + yn + ' cos ' + Z,
-      explain: [zn + '^2 = ' + sqm(x) + ' + ' + sqm(y) + ' - 2 × ' + mk(x) + ' × ' + y + ' × ' + (cs.p < 0 ? '(' + one(cs) + ')' : one(cs)) + ' = ' + num(sq(P(x))) + ' + ' + num(sq(P(y))) + (mid.p > 0 ? ' - ' : ' + ') + S(V(Math.abs(mid.p), mid.q, mid.r)) + ' = ' + S(o.t2), zn + ' > 0 だから ' + zn + ' = ' + mk(ans)],
-      mistakes: U.mistakes([ans], [wrong.p > 0 && wrong.r === 1 ? { answers: [S(sqrtQ(wrong))], tag: 'cos-sign', msg: '- 2' + xn + yn + ' cos ' + Z + ' の 符号に 注意(cos ' + d + '° = ' + show(cs) + ')' } : null, { answers: [S(o.t2)], tag: 'sq-forget', msg: 'それは ' + zn + '^2。√ を とろう' }])
+      text: '△ABC において ' + o.xn + ' = ' + mk(x) + '、' + o.yn + ' = ' + y + '、' + Z + ' = ' + d + '° のとき、' + zn + ' を 求めよ。', fig: triFig(o.shape, lab, zn), form: zn + ' = □', answers: [ans], keys: ['√'],
+      num: [Math.sqrt(o.lens[o.xn] * o.lens[o.xn] + o.lens[o.yn] * o.lens[o.yn] - 2 * o.lens[o.xn] * o.lens[o.yn] * Math.cos(d * RAD))],
+      hint: '余弦定理 ' + cosRule(o),
+      explain: [zn + '^2 = ' + sqm(x) + ' + ' + sqm(y) + ' - 2 × ' + mk(x) + ' × ' + y + ' × ' + par(cs), zn + '^2 = ' + S(sq(P(x))) + ' + ' + S(sq(P(y))) + (mid.p > 0 ? ' - ' : ' + ') + S(V(Math.abs(mid.p), mid.q, mid.r)) + ' = ' + S(o.t2), zn + ' > 0 だから ' + zn + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [wrong.p > 0 && wrong.r === 1 ? { answers: [S(sqrtQ(wrong))], tag: 'cos-sign', msg: '- 2' + o.xn + o.yn + ' cos ' + Z + ' の 符号に 注意(cos ' + d + '° = ' + show(cs) + ')' } : null, { answers: [S(o.t2)], tag: 'sq-forget', msg: 'それは ' + zn + '^2。√ を とろう' }])
     };
   }
 };
+function cangFill(R) {                           // 1手: cos の 式の 空欄に 数を 入れる
+  const o = cosSet(R), whole = P(o.x).r === 1, kind = R.chance(0.5) && whole ? 'two' : 'opp', xy = P(o.x).p * Number(o.y), z = S(o.z), ans = kind === 'opp' ? z : N(2 * xy), s = o.sides, top = sqm(o.x) + ' + ' + sqm(o.y) + ' - ', z2 = o.lens[o.zn] * o.lens[o.zn];
+  return {
+    text: '△ABC において a = ' + mk(s.a) + '、b = ' + mk(s.b) + '、c = ' + mk(s.c) + ' である。余弦定理で cos ' + o.Z + ' を 求める 式の 空欄に 入る 数を 答えよ。', fig: triFig(o.shape, { a: s.a, b: s.b, c: s.c }, o.Z),
+    form: 'cos ' + o.Z + ' = {' + top + (kind === 'opp' ? '□^2/2 × ' + mk(o.x) + ' × ' + o.y : sqm(z) + '/□') + '}', answers: [ans], keys: ['√'],
+    num: [kind === 'opp' ? Math.sqrt(z2) : (num(P(o.x)) * num(P(o.x)) + o.y * o.y - z2) / Math.cos(o.d * RAD)], hint: '余弦定理 ' + cosAng(o),
+    explain: ['余弦定理 ' + cosAng(o), 'cos ' + o.Z + ' = {' + top + sqm(z) + '/2 × ' + mk(o.x) + ' × ' + o.y + '}'],
+    mistakes: U.mistakes([ans], kind === 'opp' ? [{ answers: [o.x], tag: 'cos-pair', msg: '引くのが、' + o.Z + ' の 向かいの辺に なって いるか 見直そう' }, { answers: [S(o.t2)], tag: 'sq-twice', msg: '空欄の 右上に 2乗が ついて いるか 見直そう' }]
+      : [{ answers: [N(xy)], tag: 'cos-two', msg: '分母の 2 を かけたか 見直そう' }])
+  };
+}
+/* [2辺, 2辺, 向かいの辺]。cos の 分母は 5 まで */
+const CANG = (function () {
+  const o = []; for (let x = 2; x <= 9; x++) for (let y = x + 1; y <= 9; y++) for (let z = 2; z <= 10; z++) {
+    const c = V(x * x + y * y - z * z, 2 * x * y); if (z >= x + y || z <= y - x || !c.p || c.q > 5 || Math.abs(c.p) + '/' + c.q === '4/5' || sameSet([x, y, z], [3, 5, 7])) continue; o.push([x, y, z]);
+  } return o;
+})();
+function cangVal(R) {                            // 1手: cos C = (4 + 25 - 19)/20 の 値
+  const v = R.pick(CANG), K = R.pick(['A', 'B', 'C']), x = v[0], y = v[1], z = v[2], c = V(x * x + y * y - z * z, 2 * x * y), ans = S(c), top = x * x + y * y - z * z;
+  return {
+    text: '△ABC で 余弦定理を 使うと、つぎの 式に なった。cos ' + K + ' の 値を 求めよ。', expr: 'cos ' + K + ' = {' + x * x + ' + ' + y * y + ' - ' + z * z + '/' + 2 * x * y + '}', form: 'cos ' + K + ' = □', answers: [ans], keys: ['分数'],
+    num: [Math.cos(shape3(z, x, y).A * RAD)], hint: '分子を 計算して、約分する。符号に 注意',
+    explain: ['分子は ' + x * x + ' + ' + y * y + ' - ' + z * z + ' = ' + top, 'cos ' + K + ' = {' + top + '/' + 2 * x * y + '} = ' + mk(c)].map(function (l) { return l.replace('{-', '-{'); }),
+    mistakes: U.mistakes([ans], [{ answers: [S(neg(c))], tag: 'cos-sign', msg: '分子の 計算で、答えが 正か 負かを 見直そう' }, { answers: [N(top)], tag: 'cos-top', msg: '分母で 割ったか 見直そう' }])
+  };
+}
 types['tr-cang'] = {
   name: '余弦定理で 3辺から cos と 角', level: 2,
-  gen: function (R) {
-    const o = cosPair(R), d = o.d, x = S(P(o.x)), y = o.y, xn = o.L[0], yn = o.L[1], zn = o.L[2], Z = up(zn), z = S(sqrtQ(o.t2)), cs = tri('cos', d), ans = [S(cs), N(d)];
-    const lens = {}; lens[xn] = num(P(x)); lens[yn] = Number(y); lens[zn] = num(sqrtQ(o.t2));
-    const sides = {}; sides[xn] = x; sides[yn] = y; sides[zn] = z;
+  gen: function (R, opt) {
+    if (!paper(opt)) return R.chance(0.5) ? cangFill(R) : cangVal(R);
+    const o = cosSet(R), d = o.d, x = o.x, y = o.y, xn = o.xn, yn = o.yn, zn = o.zn, Z = o.Z, z = S(o.z), cs = o.cs, ans = [S(cs), N(d)], lens = o.lens, sides = o.sides;
     const cv = (lens[xn] * lens[xn] + lens[yn] * lens[yn] - lens[zn] * lens[zn]) / (2 * lens[xn] * lens[yn]);
     const top = addQ(addQ(sq(P(x)), sq(P(y))), neg(o.t2)), bot = mul(V(2), mul(P(x), P(y)));
     return {
-      text: '△ABC において a = ' + mk(sides.a) + '、b = ' + mk(sides.b) + '、c = ' + mk(sides.c) + ' のとき、cos ' + Z + ' と ' + Z + ' を 求めよ。', fig: triFig(shape3(lens.a, lens.b, lens.c), { a: sides.a, b: sides.b, c: sides.c }, Z),
+      text: '△ABC において a = ' + mk(sides.a) + '、b = ' + mk(sides.b) + '、c = ' + mk(sides.c) + ' のとき、cos ' + Z + ' と ' + Z + ' を 求めよ。', fig: triFig(o.shape, { a: sides.a, b: sides.b, c: sides.c }, Z),
       form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, answerShow: [show(cs), null], keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
-      hint: '余弦定理 cos ' + Z + ' = {' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2/2' + xn + yn + '}',
+      hint: '余弦定理 ' + cosAng(o),
       explain: ['cos ' + Z + ' = {' + sqm(x) + ' + ' + sqm(y) + ' - ' + sqm(z) + '/2 × ' + mk(x) + ' × ' + y + '} = ' + show(div(top, bot)), Z + ' = ' + d + '°'],
       mistakes: U.mistakes(ans, [{ answers: [S(neg(cs)), N(180 - d)], tag: 'cos-sign', msg: '分子は ' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2(求める角の 向かいの辺を 引く)' },
         { answers: [S(cs), N(180 - d)], tag: 'eq-sign', msg: 'cos が 正なら 鋭角、負なら 鈍角に なって いるか、角の ほうを 見直そう' }])
@@ -651,7 +732,7 @@ types['tr-area'] = {
     const o = pickUntil(function () {
       const d = R.pick([30, 45, 60, 120, 135, 150]), r = d === 45 || d === 135 ? 2 : d === 60 || d === 120 ? 3 : 1, x = r === 1 || R.chance(0.5) ? N(R.int(2, 9)) : R.int(1, 3) + '√' + r, y = N(R.int(2, 9));
       return [d, x.replace(/^1√/, '√'), y, R.shuffle(LET.slice())];
-    }, function (o) { return !(o[0] === 30 && sameSet([o[1], o[2]], ['4', '3'])); }, [135, '6', '5', ['b', 'c', 'a']]);
+    }, function (o) { return !(o[0] === 30 && sameSet([o[1], o[2]], ['4', '3'])) && !(o[0] === 135 && sameSet([o[1], o[2]], ['5', '2√2'])); }, [135, '6', '5', ['b', 'c', 'a']]);
     const d = o[0], x = o[1], y = o[2], xn = o[3][0], yn = o[3][1], K = up(o[3][2]), s = tri('sin', d), ans = S(mul(mul(V(1, 2), mul(P(x), P(y))), s));
     const lab = {}; lab[xn] = x; lab[yn] = y; lab[K] = d + '°';
     const lens = {}; lens[xn] = num(P(x)); lens[yn] = Number(y); lens[o[3][2]] = Math.sqrt(lens[xn] * lens[xn] + lens[yn] * lens[yn] - 2 * lens[xn] * lens[yn] * Math.cos(d * RAD));
@@ -664,23 +745,54 @@ types['tr-area'] = {
     };
   }
 };
+/* ★面積(角の かわりに sin か cos が 分かっている)。[2辺, 2辺, 値]。面積に 分母が 出ない 組だけ */
+function s1List(vals, isCos) {
+  const o = [];
+  vals.forEach(function (t) {
+    const g = P(t), s = isCos ? other(g) : g;
+    for (let x = 2; x <= 12; x++) for (let y = x + 1; y <= 12; y++) { const A = mul(V(x * y, 2), s); if (A.q === 1 && num(A) <= 40 && A.p > 1 && A.p <= 24) o.push([x, y, t]); }
+  });
+  return o;
+}
+const S1_SIN = s1List(['1/3', '2/3', '1/4', '3/4', '1/5', '2/5', '3/5', '4/5', '√5/3', '√7/4', '√15/4', '√21/5'], false), S1_COS = s1List(['1/3', '2/3', '1/4', '3/4', '1/5', '2/5', '3/5'], true);
+types['tr-s1'] = {
+  name: '三角形の面積(sin A か cos A が 分かっている)', level: 1,
+  gen: function (R, opt) {
+    const pp = paper(opt), v = R.pick(pp ? S1_COS : S1_SIN), L = R.shuffle(LET.slice()), swap = R.chance(0.5), x = swap ? v[1] : v[0], y = swap ? v[0] : v[1], xn = L[0] < L[1] ? L[0] : L[1], yn = L[0] < L[1] ? L[1] : L[0], K = up(L[2]);
+    const g = pp && R.chance(0.4) ? neg(P(v[2])) : P(v[2]), sn = pp ? other(g) : g, area = mul(V(x * y, 2), sn), ans = S(area), th = pp ? Math.acos(num(g)) : Math.asin(num(g)), lens = {}, lab = {};
+    lens[xn] = x; lens[yn] = y; lens[L[2]] = Math.sqrt(x * x + y * y - 2 * x * y * Math.cos(th)); lab[xn] = N(x); lab[yn] = N(y); const co = pp ? V(Math.abs(g.p), g.q, g.r) : other(g);
+    const rule = 'S = {1/2}' + xn + yn + ' sin ' + K, calc = 'S = {1/2} × ' + x + ' × ' + y + ' × ' + mk(sn) + ' = ' + mk(ans), s2 = addQ(V(1), neg(sq(sn)));
+    return {
+      text: '△ABC において ' + xn + ' = ' + x + '、' + yn + ' = ' + y + '、' + (pp ? 'cos ' : 'sin ') + K + ' = ' + mk(g) + ' のとき、面積 S を 求めよ。', fig: triFig(shape3(lens.a, lens.b, lens.c), lab, K), form: 'S = □', answers: [ans], keys: ['√', '分数'],
+      num: [x * y * Math.sin(th) / 2], hint: pp ? '面積の 公式に いるのは sin ' + K + '。sin^2' + K + ' + cos^2' + K + ' = 1 から 求める' : rule,
+      explain: pp ? ['sin^2' + K + ' = 1 - ' + sqm(S(g)) + ' = ' + mk(sq(sn)), 'sin ' + K + ' > 0 だから sin ' + K + ' = ' + mk(sn), calc] : [rule, calc],
+      mistakes: U.mistakes([ans], [{ answers: [S(mul(V(2), area))], tag: 'area-half', msg: '面積の 公式の {1/2} を かけたか 見直そう' },
+        pp || s2.p ? { answers: [S(mul(V(x * y, 2), co))], tag: 'area-cos', msg: '面積の 公式で 使うのが sin か cos かを 見直そう' } : null,
+        pp ? { answers: [S(mul(V(x * y, 2), sq(sn)))], tag: 'sq-forget', msg: 'sin^2' + K + ' の 値の まま 使って いないか 見直そう' } : null])
+    };
+  }
+};
+/* [a, b, c, 使う角]。cos の 分母は 5 まで、面積に 分母が 出ない 組だけ */
+const AREA3 = (function () {
+  const o = [];
+  for (let k = 2; k <= 12; k++) for (let y = 2; y <= 12; y++) for (let z = y; z <= 12; z++) {
+    if (k >= y + z || k <= z - y || (k === y && y === z) || sameSet([k, y, z], [3, 5, 7])) continue;
+    const c = V(y * y + z * z - k * k, 2 * y * z); if (!c.p || c.q > 5 || Math.abs(c.p) + '/' + c.q === '4/5' || Math.abs(c.p) + '/' + c.q === '1/2') continue;
+    const A = mul(V(y * z, 2), other(c)); if (A.q === 1 && A.p <= 24) o.push([k, y, z]);
+  }
+  return o;
+})();
 types['tr-area3'] = {
   name: '3辺から cos → sin → 面積', level: 2,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(2, 9), R.int(2, 9), R.int(2, 9), R.pick(['A', 'B', 'C'])]; }, function (v) {
-      const a = v[0], b = v[1], c = v[2]; if (a + b <= c || b + c <= a || c + a <= b) return false;
-      if (sameSet([a, b, c].map(N), ['3', '5', '7'])) return false;
-      const s16 = (a + b + c) * (-a + b + c) * (a - b + c) * (a + b - c), S2 = sqrtQ(V(s16, 16));
-      return new Set([a, b, c]).size >= 2 && S2.r > 1 && S2.r <= 60 && S2.q <= 4 && Math.abs(S2.p) <= 40;
-    }, [5, 6, 7, 'C']);
-    const sd = { a: v[0], b: v[1], c: v[2] }, K = v[3], k = K.toLowerCase(), oth = LET.filter(function (n) { return n !== k; }), y = sd[oth[0]], z = sd[oth[1]];
-    const cs = V(y * y + z * z - sd[k] * sd[k], 2 * y * z), sn = sqrtQ(addQ(V(1), neg(sq(cs)))), area = mul(V(y * z, 2), sn), ans = [S(cs), S(area)];
+    const v = R.pick(AREA3), k = R.pick(LET), K = up(k), oth = LET.filter(function (n) { return n !== k; }), sw = R.chance(0.5), y = sw ? v[2] : v[1], z = sw ? v[1] : v[2], sd = {}; sd[k] = v[0]; sd[oth[0]] = y; sd[oth[1]] = z;
+    const cs = V(y * y + z * z - sd[k] * sd[k], 2 * y * z), sn = other(cs), area = mul(V(y * z, 2), sn), ans = [S(cs), S(area)];
     const ab = sd.a, bb = sd.b, cb = sd.c, s = (ab + bb + cb) / 2;
     return {
       text: '△ABC において a = ' + ab + '、b = ' + bb + '、c = ' + cb + ' のとき、cos ' + K + ' と 面積 S を 求めよ。', fig: triFig(shape3(ab, bb, cb), { a: N(ab), b: N(bb), c: N(cb) }, K),
       form: 'cos ' + K + ' = □, S = □', answers: ans, keys: ['√', '分数'], num: [(y * y + z * z - sd[k] * sd[k]) / (2 * y * z), Math.sqrt(s * (s - ab) * (s - bb) * (s - cb))],
-      hint: '余弦定理で cos ' + K + '、sin^2' + K + ' + cos^2' + K + ' = 1 で sin ' + K + '、S = {1/2}' + oth[0] + oth[1] + ' sin ' + K,
-      explain: ['cos ' + K + ' = {' + y + '^2 + ' + z + '^2 - ' + sd[k] + '^2/2 × ' + y + ' × ' + z + '} = ' + mk(cs), 'sin ' + K + ' > 0 だから sin ' + K + ' = ' + mk(sn), 'S = {1/2} × ' + y + ' × ' + z + ' × ' + mk(sn) + ' = ' + mk(area)],
+      hint: '余弦定理で cos ' + K + '、つぎに sin ' + K + '、さいごに 面積の 公式',
+      explain: ['cos ' + K + ' = {' + y + '^2 + ' + z + '^2 - ' + sd[k] + '^2/2 × ' + y + ' × ' + z + '} = ' + mk(cs), 'sin^2' + K + ' = 1 - ' + sqm(S(cs)) + ' = ' + mk(sq(sn)) + '、sin ' + K + ' > 0 だから sin ' + K + ' = ' + mk(sn), 'S = {1/2} × ' + y + ' × ' + z + ' × ' + mk(sn) + ' = ' + mk(area)],
       mistakes: U.mistakes(ans, [{ answers: ['*', S(mul(V(y * z, 2), V(Math.abs(cs.p), cs.q))) ], tag: 'area-cos', msg: '面積は sin を 使う。sin^2 + cos^2 = 1 から sin を 求めよう' },
         { answers: ['*', S(mul(V(2), area))], tag: 'area-half', msg: '面積の 公式の {1/2} を かけたか 見直そう' },
         { answers: [S(neg(cs)), '*'], tag: 'cos-sign', msg: '余弦定理の 分子で、求める角の 向かいの辺を 引いて いるか 見直そう' }])
@@ -732,35 +844,28 @@ function quadFig(q, red) {
     { t: 'angle', at: D, a: C, b: A, label: q.D + '°' }, { t: 'angle', at: B, a: A, b: C, label: red === 'B' ? '' : '', color: red === 'B' ? 'acc' : undefined },
     pnt(A, 'A', ce), pnt(B, 'B', ce), pnt(C, 'C', ce), pnt(D, 'D', ce)] };
 }
+/* 紙で 計算できる 組: AC^2 は 100 まで。魔王の 面積は 1つの 数(和の 形で なく、分母も ない) */
+const QUAD_Z = QUADS.filter(function (q) { return sq(P(q.AC)).p <= 100; }), QUAD_M = QUAD_Z.filter(function (q) { return !/[+/]/.test(q.S); });
 types['quad'] = {
   name: '四角形の 対角線・角・面積(2つの三角形に 分ける)', level: 4,
-  gen: function (R) {
-    const q = R.pick(QUADS), k = R.int(0, 2), base = '図の 四角形 ABCD で、AB = ' + mk(q.AB) + '、BC = ' + mk(q.BC) + '、CD = ' + mk(q.CD) + '、DA = ' + mk(q.DA) + '、∠D = ' + q.D + '° である。';
-    const acv = num(P(q.AC)), cosB = (num(P(q.AB)) ** 2 + num(P(q.BC)) ** 2 - acv * acv) / (2 * num(P(q.AB)) * num(P(q.BC)));
-    if (k === 0) {
-      return {
-        text: base + '対角線 AC の 長さを 求めよ。', fig: quadFig(q, 'AC'), form: 'AC = □', answers: [q.AC], keys: ['√'],
-        num: [Math.sqrt(num(P(q.CD)) ** 2 + num(P(q.DA)) ** 2 - 2 * num(P(q.CD)) * num(P(q.DA)) * Math.cos(q.D * RAD))], hint: '△ACD に 余弦定理',
-        explain: ['△ACD に 余弦定理を 用いて AC^2 = ' + sqm(S(P(q.CD))) + ' + ' + sqm(S(P(q.DA))) + ' - 2 × ' + mk(q.CD) + ' × ' + mk(q.DA) + ' × cos ' + q.D + '°', 'AC^2 = ' + S(sq(P(q.AC))) + '、AC > 0 だから AC = ' + mk(q.AC)],
-        mistakes: U.mistakes([q.AC], [{ answers: [S(sq(P(q.AC)))], tag: 'sq-forget', msg: 'それは AC^2。√ を とろう' },
-          (function () { const w = addQ(mul(V(2), addQ(sq(P(q.CD)), sq(P(q.DA)))), neg(sq(P(q.AC)))); return w.p > 0 ? { answers: [S(sqrtQ(w))], tag: 'cos-sign', msg: '余弦定理の - 2 × … × cos ' + q.D + '° の 符号を 見直そう' } : null; })()])
-      };
+  gen: function (R, opt) {
+    /* 城の ザコ: 対角線 AC → ∠B。魔王(exam): 対角線 AC → ∠B → 面積の 和(∠B が いる ことは 問題文に 書かない) */
+    const ex = !!(opt && opt.exam), q = R.pick(ex ? QUAD_M : QUAD_Z), AB = P(q.AB), BC = P(q.BC), CD = P(q.CD), DA = P(q.DA), ac2 = sq(P(q.AC)), cB = tri('cos', q.B);
+    const acv = Math.sqrt(num(CD) ** 2 + num(DA) ** 2 - 2 * num(CD) * num(DA) * Math.cos(q.D * RAD)), Bv = Math.acos((num(AB) ** 2 + num(BC) ** 2 - acv * acv) / (2 * num(AB) * num(BC)));
+    const t1 = mul(V(1, 2), mul(mul(AB, BC), tri('sin', q.B))), t2 = mul(V(1, 2), mul(mul(CD, DA), tri('sin', q.D))), w = addQ(mul(V(2), addQ(sq(CD), sq(DA))), neg(ac2));
+    const e1 = '△ACD で AC^2 = ' + sqm(S(CD)) + ' + ' + sqm(S(DA)) + ' - 2 × ' + mk(CD) + ' × ' + mk(DA) + ' × cos ' + q.D + '° = ' + S(ac2) + '、AC = ' + mk(q.AC);
+    const e2 = '△ABC で cos ∠ABC = {' + sqm(S(AB)) + ' + ' + sqm(S(BC)) + ' - ' + S(ac2) + '/2 × ' + mk(AB) + ' × ' + mk(BC) + '} = ' + show(cB) + '、∠ABC = ' + q.B + '°';
+    const text = '図の 四角形 ABCD で、AB = ' + mk(AB) + '、BC = ' + mk(BC) + '、CD = ' + mk(CD) + '、DA = ' + mk(DA) + '、∠D = ' + q.D + '° である。', signB = { answers: ['*', N(180 - q.B)], tag: 'cos-sign', msg: 'cos ∠ABC の 符号と、鋭角か 鈍角かを 見直そう' };
+    const m1 = { answers: [S(ac2), '*'], tag: 'sq-forget', msg: 'AC^2 の 値の まま 答えて いないか 見直そう' }, m2 = w.p > 0 ? { answers: [S(sqrtQ(w)), '*'], tag: 'cos-sign', msg: '余弦定理の - 2 × … × cos ' + q.D + '° の 符号を 見直そう' } : null;
+    if (!ex) {
+      const ans = [q.AC, N(q.B)];
+      return { text: text + '対角線 AC の 長さと ∠ABC の 大きさを 求めよ。', fig: quadFig(q, 'AC'), form: 'AC = □, ∠ABC = □°', answers: ans, keys: ['√', '分数'], num: [acv, Math.round(Bv / RAD * 1e6) / 1e6],
+        hint: '△ACD で AC、つぎに △ABC で cos ∠ABC(どちらも 余弦定理)', explain: [e1, e2], mistakes: U.mistakes(ans, [signB, m1, m2]) };
     }
-    if (k === 1) {
-      return {
-        text: base + 'AC = ' + mk(q.AC) + ' を 使って、∠ABC の 大きさを 求めよ。', fig: quadFig(q, 'B'), form: '∠ABC = □°', answers: [N(q.B)], num: [Math.round(Math.acos(cosB) / RAD * 1e6) / 1e6],
-        hint: '△ABC に 余弦定理で cos ∠ABC',
-        explain: ['cos ∠ABC = {' + sqm(S(P(q.AB))) + ' + ' + sqm(S(P(q.BC))) + ' - ' + sqm(q.AC) + '/2 × ' + mk(q.AB) + ' × ' + mk(q.BC) + '} = ' + show(tri('cos', q.B)), '∠ABC = ' + q.B + '°'],
-        mistakes: U.mistakes([N(q.B)], [{ answers: [N(180 - q.B)], tag: 'cos-sign', msg: 'cos の 符号を 確かめよう' }])
-      };
-    }
-    const area = function () { const a1 = num(P(q.DA)) * num(P(q.CD)) * Math.sin(q.D * RAD) / 2, a2 = num(P(q.AB)) * num(P(q.BC)) * Math.sin(q.B * RAD) / 2; return a1 + a2; };
-    return {
-      text: base + 'AC = ' + mk(q.AC) + '、∠ABC = ' + q.B + '° を 使って、四角形 ABCD の 面積 S を 求めよ。', fig: quadFig(q, null), form: 'S = □', answers: [q.S], keys: ['√', '分数', '+'], num: [area()],
-      hint: 'S = △ABC + △ACD',
-      explain: ['S = {1/2} × ' + mk(q.AB) + ' × ' + mk(q.BC) + ' × sin ' + q.B + '° + {1/2} × ' + mk(q.CD) + ' × ' + mk(q.DA) + ' × sin ' + q.D + '°', 'S = ' + mk(q.S)],
-      mistakes: U.mistakes([q.S], [{ answers: [S(mul(V(1, 2), mul(mul(P(q.AB), P(q.BC)), tri('sin', q.B))))], tag: 'quad-half', msg: '△ACD の 面積も 足そう' }])
-    };
+    const ans = [q.AC, q.S];
+    return { text: text + '対角線 AC の 長さと、四角形 ABCD の 面積 S を 求めよ。', fig: quadFig(q, 'AC'), form: 'AC = □, S = □', answers: ans, keys: ['√', '分数'], num: [acv, num(DA) * num(CD) * Math.sin(q.D * RAD) / 2 + num(AB) * num(BC) * Math.sin(Bv) / 2],
+      hint: '対角線で 2つの三角形に 分ける。△ABC の 面積には、∠ABC が いる', explain: [e1, e2, 'S = △ABC + △ACD = ' + mk(t1) + ' + ' + mk(t2) + ' = ' + mk(q.S)],
+      mistakes: U.mistakes(ans, [{ answers: ['*', S(t1)], tag: 'quad-half', msg: '2つの三角形の 面積を 両方 足したか 見直そう' }, { answers: ['*', S(mul(V(2), P(q.S)))], tag: 'area-half', msg: '面積の 公式の {1/2} を かけたか 見直そう' }, m1]) };
   }
 };
 /* 測量:2地点 B、C から A を見る(∠B、∠C、BC)。求める辺の 向かいの角は 有名角 */
@@ -768,8 +873,12 @@ const SURV = [[75, 45, 'AB'], [45, 75, 'AC'], [60, 75, 'AC'], [75, 60, 'AB'], [3
 const SURV_NG = ['200,60,75', '100,60,75', '30,45,75', '20,60,45', '600,75,45', '60,45,75'];
 types['survey'] = {
   name: '測量(正弦定理で 距離、三角比で 高さ)', level: 4,
-  gen: function (R) {
-    const v = pickUntil(function () { return [R.pick([20, 30, 40, 60, 80, 100, 120, 150]), R.pick(SURV), R.chance(0.5), R.pick([30, 45, 60])]; }, function (v) { return SURV_NG.indexOf(v[0] + ',' + v[1][0] + ',' + v[1][1]) < 0; }, [40, SURV[0], false, 30]);
+  gen: function (R, opt) {
+    /* 城の ザコ: 距離(残りの角 → 正弦定理)。魔王(exam): 距離 → 高さ。答えに 分母が 出ない 長さだけ */
+    const ex3 = !!(opt && opt.exam), v = pickUntil(function () { return [R.pick([10, 20, 30, 40, 50, 60, 80, 90, 100, 120, 150]), R.pick(SURV), ex3, R.pick([30, 45, 60])]; }, function (v) {
+      const s = v[1], d = mul(div(V(v[0]), tri('sin', 180 - s[0] - s[1])), tri('sin', s[2] === 'AB' ? s[1] : s[0]));
+      return SURV_NG.indexOf(v[0] + ',' + s[0] + ',' + s[1]) < 0 && d.q === 1 && (!ex3 || mul(d, tri('sin', v[3])).q === 1);
+    }, [60, SURV[0], ex3, 30]);
     const L = v[0], Bd = v[1][0], Cd = v[1][1], side = v[1][2], A = 180 - Bd - Cd, opp = side === 'AB' ? Cd : Bd, at = side === 'AB' ? 'B' : 'C';
     const dist = mul(div(V(L), tri('sin', A)), tri('sin', opp)), h = mul(dist, tri('sin', v[3])), ask = v[2];
     const dn = L * Math.sin(opp * RAD) / Math.sin(A * RAD), lab = { a: L + ' m', B: Bd + '°', C: Cd + '°' };
@@ -787,7 +896,7 @@ types['survey'] = {
 types['bisect'] = {
   name: '角の二等分線の長さ AD(面積の和で)', level: 4,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.pick([60, 120, 90]), R.int(2, 9), R.int(2, 9)]; }, function (v) { const k = v[0] + ',' + Math.min(v[1], v[2]) + ',' + Math.max(v[1], v[2]); return v[1] !== v[2] && k !== '60,3,4' && k !== '120,3,5'; }, [120, 6, 3]);
+    const v = pickUntil(function () { return [R.pick([60, 120, 90]), R.int(2, 12), R.int(2, 12)]; }, function (v) { const k = v[0] + ',' + Math.min(v[1], v[2]) + ',' + Math.max(v[1], v[2]); return v[1] !== v[2] && k !== '60,3,4' && k !== '120,3,5' && v[1] * v[2] <= 60 && V(v[1] * v[2], v[1] + v[2]).q <= 5; }, [120, 6, 3]);
     const d = v[0], c = v[1], b = v[2], h = d / 2, ad = mul(V(b * c, b + c), div(tri('sin', d), tri('sin', h))), ans = S(ad);
     const bc = Math.sqrt(b * b + c * c - 2 * b * c * Math.cos(d * RAD)), sh = shape3(bc, b, c);
     return {
@@ -795,7 +904,8 @@ types['bisect'] = {
       fig: triFig(sh, { b: N(b), c: N(c), A: d + '°' }, null, false, function (p) { const D = [p.B[0] + (p.C[0] - p.B[0]) * c / (b + c), 0]; return [{ t: 'seg', a: p.A, b: D, color: 'acc', w: 2.4 }, { t: 'point', p: D, label: 'D', pos: 's' }]; }),
       form: 'AD = □', answers: [ans], keys: ['√', '分数'], num: [2 * b * c * Math.cos(h * RAD) / (b + c)],
       hint: '△ABC = △ABD + △ADC を、AD を 使って 表す',
-      explain: ['{1/2} × ' + c + ' × ' + b + ' × sin ' + d + '° = {1/2} × ' + c + ' × AD × sin ' + h + '° + {1/2} × ' + b + ' × AD × sin ' + h + '°', 'AD = ' + mk(ans)],
+      explain: ['△ABC = △ABD + △ADC より {1/2} × ' + c + ' × ' + b + ' × sin ' + d + '° = {1/2} × ' + c + ' × AD × sin ' + h + '° + {1/2} × ' + b + ' × AD × sin ' + h + '°',
+        '両辺を 2倍して ' + c * b + ' × ' + one(tri('sin', d)) + ' = ' + (b + c) + ' × AD × ' + one(tri('sin', h)), 'AD = ' + mk(ans)],
       mistakes: U.mistakes([ans], [{ answers: [U.fracStr(b + c, 2)], tag: 'bisect-avg', msg: 'AB と AC の 平均では ないよ。面積で 考えよう' }, { answers: [S(V(b * c, b + c))], tag: 'bisect-sin', msg: 'sin ' + d + '° と sin ' + h + '° の 比も かけよう' }])
     };
   }
@@ -807,7 +917,7 @@ const TB = ['3', '6', '2√3', '4√3', '3√2', '6√2', '9'];
 function tetPick(R) {
   return pickUntil(function () { const a = R.pick(TB), reg = R.chance(0.5), e = reg ? a : R.pick(['3', '4', '5', '6', '7', '8', '2√3', '3√2', '2√5', '4√2']); return { a: a, e: e, reg: reg }; }, function (o) {
     const bh2 = div(sq(P(o.a)), V(3)), ah2 = addQ(sq(P(o.e)), neg(bh2));
-    return ah2.p > 0 && ah2.q === 1 && !(o.reg && o.a === '3') && !(o.a === '6' && o.e === '4') && (o.reg || S(P(o.e)) !== S(P(o.a)));
+    const t = ah2.p > 0 ? tetData(o) : null; return t && ah2.q === 1 && !/\//.test(t.base + t.vol) && P(t.ah).r <= 15 && P(t.vol).r <= 15 && !(o.reg && o.a === '3') && !(o.a === '6' && o.e === '4') && (o.reg || S(P(o.e)) !== S(P(o.a)));
   }, { a: '6', e: '6', reg: true });
 }
 function tetData(o) {
@@ -1106,18 +1216,18 @@ const enemies = {
   t_boss: { name: '塔の王カクチョウ', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王カクチョウ。鈍角の世界では 符号が 命取り。見破れるか!', swap: { Y: 'T', B: 'V', b: 'v' },
     types: ['ob-value', 'ob-table', 'ob-eq', 'ob-rel', 'rel-sc'] },
   // 正弦・余弦の神殿
-  s_rei: zako('がいせつレイス', 'rei', ['tr-R', 'tr-area'], { level: 10, hp: 1, atk: 1 }),
-  s_madou: zako('せいげん魔道士', 'madoushi', ['tr-sine', 'tr-cside', 'tr-R'], { level: 11, hp: 1.2, atk: 1 }),
-  s_knight: zako('よげん騎士', 'knight', ['tr-cang', 'tr-area3', 'tr-cside'], { level: 12, hp: 1.3, atk: 1, swap: { C: 'T', W: 'W', G: 'C', g: 'B' } }),
+  s_rei: zako('がいせつレイス', 'rei', ['tr-R', 'tr-area', 'tr-sine', 'tr-s1'], { level: 10, hp: 1, atk: 1 }),
+  s_madou: zako('せいげん魔道士', 'madoushi', ['tr-cside', { type: 'tr-sine', opt: { paper: 1 } }, { type: 'tr-cside', opt: { paper: 1 } }, { type: 'tr-s1', opt: { paper: 1 } }], { level: 11, hp: 1.2, atk: 1 }),
+  s_knight: zako('よげん騎士', 'knight', ['tr-cang', { type: 'tr-cang', opt: { paper: 1 } }, { type: 'tr-cside', opt: { paper: 1 } }, { type: 'tr-s1', opt: { paper: 1 } }], { level: 12, hp: 1.3, atk: 1, swap: { C: 'T', W: 'W', G: 'C', g: 'B' } }),
   s_boss: { name: '神殿の主セイゲンヨゲン', sprite: 'b_poly', boss: true, level: 14, hp: 7, atk: 1.2, line: 'われは 神殿の主セイゲンヨゲン。辺と角、どちらの 定理で 挑む?', swap: { T: 'P', t: 'p' },
-    types: ['tr-R', 'tr-sine', 'tr-cside', 'tr-cang', 'tr-area', 'tr-area3'] },
-  // 魔王の城
-  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['quad', 'ac-side', 'rel-sq'], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
-  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['survey', 'ob-root', 'ob-table'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
-  g_ring: zako('城の衛兵・ダークリング', 'ring', ['bisect', 'ob-eq', 'tr-cang'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
-  g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['quad', 'survey', 'tr-area3', 'tr-sine'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
+    types: [{ type: 'tr-R', opt: { paper: 1 } }, { type: 'tr-sine', opt: { paper: 1 } }, { type: 'tr-cside', opt: { paper: 1 } }, { type: 'tr-cang', opt: { paper: 1 } }, { type: 'tr-s1', opt: { paper: 1 } }, 'tr-area3'] },
+  // 魔王の城(ザコは 紙で 2〜3手。tr- の型が あると、ペットで 城だけの型が「正弦定理・余弦定理・面積」の 応用に 入る)
+  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['quad', { type: 'tr-cside', opt: { paper: 1 } }, 'ac-ratio', { type: 'rel-sc', opt: { big: 1 } }], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
+  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['survey', { type: 'tr-sine', opt: { paper: 1 } }, { type: 'tr-s1', opt: { paper: 1 } }, { type: 'ob-rel', opt: { big: 1 } }], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
+  g_ring: zako('城の衛兵・ダークリング', 'ring', ['bisect', { type: 'tr-cang', opt: { paper: 1 } }, { type: 'ob-rel', opt: { big: 1 } }], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
+  g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['quad', 'survey', 'tr-area3', { type: 'tr-sine', opt: { paper: 1 } }], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '図形魔王ケイリョウガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 図形魔王ケイリョウガルド。辺も 角も 面積も……すべて 測りつくしてやろう!', swap: { v: 'n', V: 'N' },
-    types: ['ac-table', 'rel-sc', 'ob-rel', 'ob-eq', 'tr-sine', 'tr-cside', 'tr-cang', 'tr-area3', 'quad', 'survey', 'bisect'],
+    types: ['tr-sine', 'tr-cside', 'tr-cang', 'tr-area', 'ac-table', 'ob-eq', { type: 'rel-sc', opt: { big: 1 } }, { type: 'ob-rel', opt: { big: 1 } }, 'tr-area3', { type: 'quad', opt: { exam: 1 } }, { type: 'survey', opt: { exam: 1 } }, 'bisect'],      // 前の 6つ = 軽い(1手)、あとの 6つ = 考査と 同じ 流れ
     phase2: { name: '真・図形魔王ケイリョウガルド', line: '平面の 次は 空間だ。四面体の 高さを 測れるか……ここからが 本当の 学年末考査だ!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['tt-order', 'tt-bh', 'tt-ah', 'tt-vol'] } },
   // 隠し
   h_rei: zako('ヘロンの霊', 'rei', ['hx-heron', 'hx-incircle'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
@@ -1164,8 +1274,8 @@ const dungeons = {
   cave: { name: '相互関係の洞窟', unit: '三角比の相互関係(sin・cos・tan)', level: 5, theme: 'cave', boss: 'c_boss', floors: [{ enemies: ['c_kani', 'c_golem'] }, { enemies: ['c_golem', 'c_robo'] }],
     hidden: { need: ['boss:maou'], to: 'meikyu', openText: '相互関係の洞窟の 奥で、封印の扉が ひらく 音がした……。' } },
   tower: { name: '拡張の塔', unit: '0°〜180° の三角比・180° − θ・三角比から角', level: 8, theme: 'tower', boss: 't_boss', floors: [{ enemies: ['t_ring'] }, { enemies: ['t_ring', 't_knight'] }, { enemies: ['t_knight', 't_gar'] }] },
-  shinden: { name: '正弦・余弦の神殿', unit: '正弦定理・余弦定理・三角形の面積', level: 10, theme: 'shinden', boss: 's_boss', floors: [{ enemies: ['s_rei'] }, { enemies: ['s_rei', 's_madou'] }, { enemies: ['s_madou', 's_knight'] }] },
-  castle: { name: '魔王の城', unit: '全範囲の総合(考査本番レベル。魔王は 四面体)', level: 20, theme: 'castle', boss: 'maou', need: SEAL4,
+  shinden: { name: '正弦・余弦の神殿', unit: '正弦定理・余弦定理・三角形の面積', level: 10, theme: 'shinden', paper: true, boss: 's_boss', floors: [{ enemies: ['s_rei'] }, { enemies: ['s_rei', 's_madou'] }, { enemies: ['s_madou', 's_knight'] }] },
+  castle: { name: '魔王の城', unit: '全範囲の総合(考査本番レベル。魔王は 四面体)', level: 20, theme: 'castle', paper: true, boss: 'maou', need: SEAL4,
     needText: '城門は 4つの封印で とざされている。\n4つの ダンジョンの ボスを すべて たおすと ひらくようだ。', openText: '4つの封印が 解けた! 北の 魔王の城の 門が ひらいた!',
     floors: [{ enemies: ['g_bat', 'g_golem'] }, { enemies: ['g_ring', 'g_madou'] }, { enemies: ['g_bat', 'g_golem', 'g_ring', 'g_madou'] }] },
   meikyu: { name: '失われた図形の地下迷宮', unit: '教科書の先(ヘロンの公式・内接円・三角比の不等式・直方体の垂線 など)', level: 25, theme: 'meikyu', boss: 'guard', extra: true,
@@ -1227,6 +1337,7 @@ M.registerCourse({
         TX`$S = \dfrac{1}{2} \times 4 \times 3 \times \sin 60^\circ = 3\sqrt{3}$`] }
   },
   cardOf: { quad: 'shinden', survey: ['shinden', 'mori'], bisect: 'shinden', 'tt-order': 'shinden', 'tt-bh': 'shinden', 'tt-ah': 'shinden', 'tt-vol': 'shinden' },
+  heavy: ['tr-area3', 'quad', 'quad{"exam":1}', 'survey{"exam":1}', 'bisect', 'rel-sc{"big":1}', 'ob-rel{"big":1}'],      // 重い問題(紙で 3手 以上)。同じ 戦闘で 3問 続けて 出さない(engine.js の HEAVY)
   noRepeat: true,                                    // 戦闘で 同じ問題(数字まで 同じ)を 2回 続けて 出さない(engine.js の freshQuestion)
   title: '数学I 学年末クエスト',
   subtitle: '図形と計量(三角比・正弦定理・余弦定理・面積・図形の計量)',
