@@ -132,7 +132,7 @@ const realJob = function (part) {
     const resume = async function () {            // 閉じて 開き直す → つづきから → マップ
       await go('?course=' + cid); await until('document.querySelector(\'#ov button[data-a="continue"]\')');
       await ev('window.__toasts = []; new MutationObserver(function () { const t = document.getElementById("toast"); if (/^on/.test(t.className)) window.__toasts.push(t.textContent); }).observe(document.getElementById("toast"), { attributes: true, attributeFilter: ["class"] }); document.querySelector(\'#ov button[data-a="continue"]\').click()');
-      await sleep(400);
+      await sleep(400); await ev('(function () { const b = document.querySelector("#ov .nws #clb"); if (b) b.click(); })()');      // 前からの セーブには「あたらしく なったよ」が 出る → とじる
       return JSON.parse(await ev('JSON.stringify({ map: document.getElementById("ename").style.display !== "block" && !document.querySelector("#choices .ch"), hud: document.getElementById("hudl").textContent })'));
     };
     const label = function () { return ev('(document.querySelector("#choices .ch") || {}).textContent || ""'); };

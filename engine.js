@@ -1774,7 +1774,7 @@ M.newState = function (c) {
   return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0, book: 0, charm: 0 },
     scrolls: {}, color: 0, flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
     stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false,
-    kyuka: {}, wardrobe: {}, costume: null, otomo: OTOMO.clean(null),
+    kyuka: {}, wardrobe: {}, costume: null, otomo: OTOMO.clean(null), seen: {},          // seen: 見た 印(movie = オープニング、news = あたらしく なったよ)
     revenge: null };            // リベンジの 持ちこし { t: 型, s: まちがえた問題の しるし, o: 型の opt }。その前の 3つは 休み課題の ごほうび: 受け取りずみの印・持っている衣装・着ている衣装
 };
 /* セーブを 読み直す(ブラウザの load と テストが 使う)。版が上がって 項目が増えても 消えないよう 初期値で 補う。読めなければ null */
@@ -1787,13 +1787,81 @@ M.restoreState = function (d) {
   st.kyuka = kyukaClaims(d.kyuka);
   st.wardrobe = {}; if (d.wardrobe && typeof d.wardrobe === 'object') Object.keys(COSTUMES).forEach(function (c) { if (d.wardrobe[c]) st.wardrobe[c] = 1; });
   st.costume = COSTUMES[d.costume] && st.wardrobe[d.costume] ? d.costume : null;
-  st.revenge = REVENGE.clean(d.revenge); st.otomo = OTOMO.clean(d.otomo);
+  st.revenge = REVENGE.clean(d.revenge); st.otomo = OTOMO.clean(d.otomo); st.seen = MOVIE.clean(d.seen);
   if (!(st.hp > 0)) st.hp = rules.maxHp(st.lv, st.job) || 1;            // HP 0 の 記録(戦闘の 途中で 残ったもの)からは 始めない
   st.v = 1; return st;
 };
 
+/* ===== 7b. オープニングムービー(全コース共通。2026-12 先生の承認ずみ) =====
+   魔王・ボス・ザコ・題名は コースの データから 出す。足りない ものが ある コースでは、その 場面を とばす。
+   ここは 画面に よらない きまりだけ(テストが 使う)。絵を かくのは M.start の drawMovie、流すのは playMovie。
+   絵は どれも 今の ドット絵。明るさは ゆっくり 変え、点滅は 使わない */
+const MOVIE = {
+  W: 240, H: 200,
+  GUARD: 300,              // 始まって すぐの タップ(「けってい」の 2度おし)では とばさない(ミリ秒)
+  SHIELD: 350,             // とばした タップが 次の 画面の ボタンに とどかないよう、指を はなしてから これだけ 受けつけない(ミリ秒)
+  SCENES: [['night', 2400], ['maou', 2400], ['seal', 3600], ['dawn', 3600], ['title', 1800]],
+  NEWS_TITLE: 'あたらしく なったよ',
+  NEWS: ['まちがえても、次の 問題に 正解すると リベンジ成功! 経験値が ふえる', '勝った敵が、旅の おともに なることが ある', 'メニューの「オープニング」で、物語が 見られる'],
+  /* 出る 顔ぶれ。魔王 = 「ほかの ボスを たおすと 入れる ダンジョン」の ボス、4体の ボス = その 条件の ボス、ザコ = はじめの 草原の 敵 */
+  cast: function (course) {
+    const en = course.enemies || {}, sp = course.sprites || {}, ds = course.dungeons || {};
+    const one = function (id) { const E = en[id]; if (!E || !sp[E.sprite]) return null; const r = expandSprite(sp[E.sprite]); return { id: id, name: E.name, w: r[0].length, h: r.length }; };
+    const seals = function (d) { return (d.need || []).filter(function (f) { return /^boss:/.test(f); }).map(function (f) { return f.slice(5); }); };
+    const main = Object.keys(ds).map(function (k) { return ds[k]; }).filter(function (d) { return !d.extra && seals(d).length; }).sort(function (a, b) { return seals(b).length - seals(a).length; })[0];
+    const foes = OTOMO.list(course).concat(Object.keys(en).filter(function (id) { return !en[id].boss; }));
+    return { title: course.title || '', maou: main ? one(main.boss) : null, bosses: main ? seals(main).map(one).filter(Boolean) : [], foe: foes.map(one).filter(Boolean)[0] || null };
+  },
+  /* 流す 場面 [{ id, at, ms }] */
+  plan: function (cast) {
+    let at = 0;
+    return MOVIE.SCENES.filter(function (s) { return (s[0] !== 'maou' || cast.maou) && (s[0] !== 'seal' || cast.bosses.length); }).map(function (s) { const o = { id: s[0], at: at, ms: s[1] }; at += s[1]; return o; });
+  },
+  total: function (plan) { const l = plan[plan.length - 1]; return l.at + l.ms; },
+  text: function (id, cast, name) {
+    const n = cast.bosses.length;
+    return { night: 'ある夜、北の城に あかりが ともった。', maou: cast.maou ? cast.maou.name : '', seal: '城の門には ' + n + 'つの封印。\nかぎを にぎるのは、' + n + '体の ボス。',
+      dawn: name + 'は 町を 出た。\nまちがえても、もう一度 いどめばいい。', title: '' }[id];
+  },
+  /* 場面 id の t ミリ秒の、キャラクターと 封印の 置き場所(後ろから 順に かく)。still = 動きを へらす(さいごの 形の 静止画) */
+  items: function (id, t, cast, still) {
+    const W = MOVIE.W, H = MOVIE.H, out = [], ms = MOVIE.SCENES.filter(function (s) { return s[0] === id; })[0][1]; if (still) t = ms;
+    const k = function (a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }, ease = function (v) { return 1 - (1 - v) * (1 - v); };
+    const fit = function (c, size) { const s = Math.max(1, Math.floor(size / Math.max(c.w, c.h))); return { w: c.w * s, h: c.h * s }; };
+    if (id === 'maou') {
+      const z = fit(cast.maou, 128), y = H - 10 - z.h;
+      out.push({ k: 'maou', id: cast.maou.id, x: (W - z.w) / 2, y: y + (H - y) * (1 - ease(k(150, 1600))), w: z.w, h: z.h });
+    } else if (id === 'seal') {
+      const n = cast.bosses.length, cell = W / n, step = Math.min(650, 2600 / n), cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), ss = Math.min(32, Math.floor(84 / cols) - 6);
+      cast.bosses.forEach(function (b, i) {
+        const at = 250 + i * step, z = fit(b, Math.min(48, cell)), y = H - 8 - z.h;
+        if (t >= at) out.push({ k: 'boss', id: b.id, i: i, x: cell * i + (cell - z.w) / 2, y: y + (H - y) * (1 - ease(k(at, at + 300))), w: z.w, h: z.h });
+        const gx = W / 2 + (i % cols - (cols - 1) / 2) * (ss + 8) - ss / 2, gy = 66 + (Math.floor(i / cols) - (rows - 1) / 2) * (ss + 6) - ss / 2, q = ease(k(at + 350, at + 600));
+        if (t >= at + 350) out.push({ k: 'seal', i: i, x: gx, y: gy - (gy + ss) * (1 - q), w: ss, h: ss });
+      });
+    } else if (id === 'dawn' || id === 'title') {
+      const foot = 172, step = function (off) { return !still && id === 'dawn' && t < 3200 && Math.floor((t + off) / 180) % 2 ? 2 : 0; };
+      const hx = id === 'title' ? 112 : 26 + 124 * k(400, 3200);
+      if (cast.foe) { const z = fit(cast.foe, 32), end = id === 'title' ? 72 : 106; out.push({ k: 'foe', id: cast.foe.id, x: id === 'title' ? end : -36 + (end + 36) * k(1000, 3200), y: foot - z.h - step(90), w: z.w, h: z.h }); }
+      out.push({ k: 'hero', x: hx, y: foot - 48 - step(0), w: 48, h: 48 });
+    }
+    return out.map(function (o) { o.x = Math.round(o.x); o.y = Math.round(o.y); return o; });
+  },
+  /* 見た 印(セーブの seen)。movie = ムービー、news = 「あたらしく なったよ」 */
+  clean: function (d) { const o = {}; ['movie', 'news'].forEach(function (k) { if (d && typeof d === 'object' && Object.prototype.hasOwnProperty.call(d, k) && d[k]) o[k] = 1; }); return o; },
+  /* はじめから・記録のことばで 作った 新しい 記録に、前の セーブの 印を 引きつぐ */
+  keep: function (st, old) { st.seen = Object.assign(MOVIE.clean(st.seen), MOVIE.clean(old && old.seen)); return st; },
+  /* はじめの 文: ムービーを 流したあとは さいごの 1つ(行き先と 操作)だけ */
+  intro: function (course, played) { const l = course.intro || []; return played ? l.slice(-1) : l; }
+};
+
+M.movie = MOVIE;
+
 /* ===== 8. ブラウザ部 ===== */
 const BGM = {
+  /* オープニング(46 拍 = 13.8 秒。くり返す前に ムービーが 終わる) */
+  movie: { tempo: 100, lead: 'A3:3 E4:3 D4:2 F3:2 E3:2 F3:2 G#3:2 A3:2 C4:1 A3:2 D4:1 A3:2 E4:1 G#3:3 C4:2 E4:2 G4:2 A4:2 G4:2 E4:1 D4:1 G4:2 C5:6',
+    bass: 'A2:8 F2:4 E2:4 A2:6 E2:6 C3:6 F2:4 G2:2 C3:8' },
   town: { tempo: 110, lead: 'A4:2 C5:2 F5:4 E5:2 D5:2 C5:4 Bb4:2 D5:2 G5:4 F5:2 E5:2 C5:4 A4:2 C5:2 F5:2 A5:2 G5:3 F5:1 D5:4 C5:2 D5:2 E5:2 G5:2 F5:6 -:2',
     bass: 'F3:4 C3:4 D3:4 A2:4 Bb2:4 G2:4 C3:4 C3:4 F3:4 A2:4 Bb2:4 Bb2:4 C3:4 C3:4 F3:6 -:2' },
   field: { tempo: 132, lead: 'E4:2 G4:2 C5:3 B4:1 A4:2 G4:2 E4:4 F4:2 A4:2 D5:3 C5:1 B4:2 G4:2 D4:4 E4:2 G4:2 C5:2 E5:2 D5:3 C5:1 A4:4 G4:2 A4:1 B4:1 C5:2 D5:2 C5:6 -:2',
@@ -2113,7 +2181,7 @@ M.start = function (courseId, mount, host) {
       s.style.maxWidth = Math.floor(h * asp) + 'px';
     });
   }
-  window.addEventListener('resize', function () { fitAsk(); moreUpd(); });
+  window.addEventListener('resize', function () { fitAsk(); moreUpd(); fitMenu(); });
   zoomEl.addEventListener('click', zoomClose);
   $('panel').addEventListener('click', function (e) { const cb = e.target.closest('.cardbtn'); if (cb) { openCard(cb.getAttribute('data-t')); return; }
     const fg = e.target.closest('.qfig'); if (fg) { zoomFig(fg); return; } if (e.target.closest('#choices') || e.target.closest('.blank')) return; if (modal && modal.A && !modal.noTap) press('A'); });
@@ -2174,7 +2242,7 @@ M.start = function (courseId, mount, host) {
     try {
       modal = null; route = null; bt = null; zoomClose(); closeCard(); mount.classList.remove('roomy', 'asking'); msgEl.classList.remove('asking');
       chEl.innerHTML = ''; chEl.onclick = null; msgEl.onclick = null; keysEl.className = ''; keysEl.onpointerdown = null; padEl.style.display = '';
-      $('cutin').className = ''; $('banner').className = ''; $('fx').className = '';
+      $('cutin').className = ''; $('banner').className = ''; $('fx').className = ''; mount.classList.remove('menu', 'tight');
       if (!S) return;
       if (S.hp <= 0) S.hp = 1;
       if (toTown) { S.dun = null; S.pos = Object.assign({}, course.start); S.combo = 0; }
@@ -2538,11 +2606,20 @@ M.start = function (courseId, mount, host) {
     }
     return null;
   }
+  /* メニューの 項目と 上の 文が 入りきらない 画面(背が 低い・十字キーを 出している)では、メニューの 間だけ マップを たたむ */
+  function fitMenu() {
+    if (!mount.classList.contains('menu')) return;
+    mount.classList.remove('tight');
+    if (msgEl.scrollHeight > msgEl.clientHeight + 1 || $('panel').scrollHeight > $('panel').clientHeight + 1) mount.classList.add('tight');
+  }
   async function openMenu() {
     for (;;) {
-      const c = await choose(['つよさ・称号', 'どうぐ', 'おとも', '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', '休み課題の ごほうび', 'とじる'],
+      mount.classList.add('menu');
+      const pr = choose(['つよさ・称号', 'どうぐ', 'おとも', '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', '休み課題の ごほうび', 'オープニング', 'とじる'],
         { cols: 2, prompt: 'メニュー(歩く:マップをタップ)' });
+      fitMenu(); const c = await pr; mount.classList.remove('menu', 'tight');
       if (c === 7) { await kyukaScreen(); continue; }
+      if (c === 8) { S.seen.movie = 1; save(); showMsg(''); await playMovie(); continue; }      // 終わると メニューに もどる(場所は そのまま)
       if (c === 0) await statusScreen();
       else if (c === 1) { if (await itemMenu(false) === 'bell') break; }
       else if (c === 2) await otomoScreen();                                 // 音は 右上の「♪」で 切りかえる
@@ -3266,6 +3343,106 @@ M.start = function (courseId, mount, host) {
     });
   }
 
+  /* ---------- オープニングムービー(きまりは MOVIE)---------- */
+  function drawMovie(g, id, t, ms, cast, still) {
+    const W = MOVIE.W, H = MOVIE.H, th = THEMES.field; if (still) t = ms;
+    const k = function (a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); };
+    const box = function (c, x, y, w, h) { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const tiles = function (name, x0, y0, x1, y1, theme) { const c = tileCanvas(name, theme || th); for (let y = y0; y < y1; y += 16) for (let x = x0; x < x1; x += 16) g.drawImage(c, x, y); };
+    const art = function (name, x, y, s, map) { const key = 'm:' + name + JSON.stringify(map || 0), c = cache[key] || (cache[key] = makeSprite(TILES[name], map)); g.drawImage(c, x, y, 16 * s, 16 * s); };
+    const stars = function (a) { g.globalAlpha = a; [[14, 18], [38, 44], [57, 12], [79, 33], [101, 20], [126, 9], [148, 38], [171, 16], [190, 50], [212, 24], [228, 60], [24, 76], [66, 64], [160, 66], [205, 84]].forEach(function (p, i) { box(i % 3 ? '#bcbcbc' : '#fcfcfc', p[0], p[1], i % 4 ? 1 : 2, i % 4 ? 1 : 2); }); g.globalAlpha = 1; };
+    const disc = function (c, cx, cy, r) { g.fillStyle = c; for (let y = -r; y < r; y++) { const w = Math.round(Math.sqrt(r * r - (y + 0.5) * (y + 0.5))); g.fillRect(cx - w, cy + y, w * 2, 1); } };
+    const castle = function (x, y, s, lit) { art('i_castle', x, y, s, { K: 'K', v: 'K', V: 'K', Y: lit > 0 ? 'Y' : 'K', R: lit > 1 ? 'Y' : 'K' }); };
+    const morning = function (v) {                       // v: 0 = 夜 → 1 = 朝。明るさは 上がる 一方
+      const st = [[12, 12, 40], [64, 44, 112], [214, 124, 104], [140, 204, 250]], p = Math.min(2.999, v * 3), i = Math.floor(p), f = p - i;
+      box('rgb(' + [0, 1, 2].map(function (n) { return Math.round(st[i][n] + (st[i + 1][n] - st[i][n]) * f); }).join(',') + ')', 0, 0, W, H);
+      if (v < 0.5) stars(1 - v * 2);
+      disc('#f8d820', 214, Math.round(134 - 48 * v), 12);
+    };
+    g.globalAlpha = 1;
+    if (id === 'night') {
+      box('#0c0c28', 0, 0, W, H); stars(1); disc('#e8e4c0', 40, 34, 11); disc('#0c0c28', 45, 31, 10);
+      box('#14143c', 0, 62, W, 30); box('#202058', 0, 92, W, 26); castle(84, 58, 4, (t >= 900 ? 1 : 0) + (t >= 1300 ? 1 : 0));
+      tiles('grass', 0, 118, W, H); [[-6, 128], [196, 122], [18, 156], [214, 158]].forEach(function (p) { art('tree', p[0], p[1], 2); });
+      box('rgba(6,6,44,.62)', 0, 118, W, H - 118);
+    } else if (id === 'maou') {
+      box('#1a0030', 0, 0, W, H); box('#2a0a3c', 32, 60, 176, 140); box('#3c1244', 32, 120, 176, 80);
+      tiles('wall_castle', 0, 0, 32, H, THEMES.castle); tiles('wall_castle', 208, 0, W, H, THEMES.castle); box('rgba(16,0,32,.45)', 0, 0, 32, H); box('rgba(16,0,32,.45)', 208, 0, 32, H);
+    } else if (id === 'seal') {
+      tiles('wall_castle', 0, 0, W, 112, THEMES.castle); box('rgba(16,0,32,.35)', 0, 0, W, 112); tiles('floor_castle', 0, 112, W, H, THEMES.castle); box('rgba(16,0,32,.35)', 0, 112, W, H - 112);
+      box('#0f0f1b', 66, 12, 108, 100); box('#a85c10', 70, 16, 100, 96); box('#503000', 74, 20, 92, 92); box('#2a1800', 119, 20, 2, 92);
+    } else {
+      const v = id === 'title' ? 1 : k(0, 2600); morning(v);
+      art('i_castle', id === 'title' ? 96 : 150, id === 'title' ? 78 : 88, id === 'title' ? 3 : 2);
+      tiles('grass', 0, 118, W, H); tiles('road', 0, 144, W, 176);
+      if (id === 'dawn') { art('house', -10, 84, 3); art('house', 34, 84, 3); } else [[0, 104], [32, 110], [178, 110], [208, 104]].forEach(function (p) { art('tree', p[0], p[1], 2); });
+      if (v < 1) box('rgba(6,6,44,' + (0.62 * (1 - v)).toFixed(3) + ')', 0, 0, W, H);
+    }
+    MOVIE.items(id, t, cast, still).forEach(function (o) {
+      const sp = o.k === 'hero' ? heroCanvas(S.job, S.gender, S.color, S.costume) : o.k === 'seal' ? (cache['m:seal'] || (cache['m:seal'] = makeSprite(TILES.seal))) : enemyCanvas(course.enemies[o.id]);
+      g.drawImage(sp, o.x, o.y, o.w, o.h);
+    });
+    if (!still) { const a = Math.max(id === 'title' ? 0 : 1 - k(0, 260), id === 'dawn' ? 0 : k(ms - 260, ms)); if (a > 0) box('rgba(0,0,0,' + a.toFixed(3) + ')', 0, 0, W, H); }
+  }
+  /* 流す。どこを タップしても(Enter などの キーでも)すぐ 終わる。もどり値は「流したか」(エラーで 止めたときは false。ゲームは そのまま 続く)。
+     hold: 時間を 止めて、__movie.seek(ミリ秒) で 好きな 所を 出す(テストと 画面写真用) */
+  function playMovie(hold) {
+    return new Promise(function (res) {
+      const t0 = performance.now(), KEYS = { Enter: 1, ' ': 1, z: 1, Escape: 1, x: 1 }, EVS = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'touchstart', 'touchend'];
+      let el = null, raf = 0, limit = 0, over = false, held = null, shield = 0;
+      const free = function () { clearTimeout(shield); EVS.forEach(function (n) { window.removeEventListener(n, onEv, true); }); window.removeEventListener('keydown', onKey, true); window.removeEventListener('keyup', onKey, true); };
+      const arm = function (ms) { clearTimeout(shield); shield = setTimeout(free, ms); };
+      const finish = function (ok) {
+        if (over) return; over = true;
+        cancelAnimationFrame(raf); clearTimeout(limit); if (el) el.remove();
+        try { playBgm(cur ? cur.bgm : null); } catch (e) { console.error(e); }
+        arm(held ? 4000 : MOVIE.SHIELD);                 // 指を はなすまで(さいごの 手段として 4秒)は 次の 画面に とどけない
+        res(ok);
+      };
+      const skip = function (h) { held = h; if (!over && performance.now() - t0 >= MOVIE.GUARD) finish(true); };
+      const up = function () { held = null; if (over) arm(MOVIE.SHIELD); };
+      function onEv(e) {
+        e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
+        if (e.type === 'pointerdown') skip('p'); else if (e.type === 'pointerup' || e.type === 'pointercancel') up(); else if (e.type === 'click' && !over && !held) { skip(null); }
+      }
+      function onKey(e) {
+        if (e.type === 'keyup') { if (e.key === held) up(); return; }
+        if (!KEYS[e.key] && !DIRKEY[e.key]) return;
+        e.stopImmediatePropagation(); e.preventDefault(); if (!over && KEYS[e.key] && !e.repeat) skip(e.key);
+      }
+      try {
+        const cast = MOVIE.cast(course), plan = MOVIE.plan(cast), total = MOVIE.total(plan);
+        const still = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        el = document.createElement('div'); el.id = 'mv';
+        el.innerHTML = '<div class="mvs"><canvas width="' + MOVIE.W + '" height="' + MOVIE.H + '"></canvas><h1 class="mvt"></h1></div><div class="mvc"></div><div class="mvk">タップで とばす</div>';
+        mount.appendChild(el);
+        const g = el.querySelector('canvas').getContext('2d'), cap = el.querySelector('.mvc'), ti = el.querySelector('.mvt'); g.imageSmoothingEnabled = false;
+        let now = null;
+        const show = function (t) {
+          const sc = plan.filter(function (s) { return t >= s.at; }).pop();
+          if (sc.id !== now) { now = sc.id; el.setAttribute('data-s', sc.id); cap.className = 'mvc ' + sc.id; cap.textContent = MOVIE.text(sc.id, cast, S.name); ti.textContent = sc.id === 'title' ? cast.title : ''; }
+          drawMovie(g, sc.id, t - sc.at, sc.ms, cast, still);
+        };
+        const step = function () {
+          if (over) return;
+          try { const t = performance.now() - t0; if (t >= total) return finish(true); show(t); } catch (e) { console.error(e); return finish(false); }
+          raf = requestAnimationFrame(step);
+        };
+        EVS.forEach(function (n) { window.addEventListener(n, onEv, { capture: true, passive: false }); }); window.addEventListener('keydown', onKey, true); window.addEventListener('keyup', onKey, true);
+        if (hold) { window.__movie = { plan: plan, total: total, still: still, seek: show }; show(0); return; }
+        playBgm('movie'); limit = setTimeout(function () { finish(true); }, total + 1500);       // 画面の 更新が 止まっていても かならず 終わる
+        step();
+      } catch (e) { console.error(e); finish(false); }
+    });
+  }
+  /* お知らせ「あたらしく なったよ」(前から 遊んでいる人に 1回だけ) */
+  function newsScreen() {
+    return new Promise(function (res) {
+      ov('<div class="card nws"><h2>' + MOVIE.NEWS_TITLE + '</h2>' + MOVIE.NEWS.map(function (l) { return '<p>・' + escH(l) + '</p>'; }).join('') + '<button id="clb" class="big">とじる</button></div>');
+      ovEl.onclick = function (e) { if (e.target.id === 'clb') { ovClose(); res(); } };
+    });
+  }
+
   /* ---------- 進行 ---------- */
   function frame(t) {
     if (S && cur) { if (mode === 'map') { updateMap(Math.min(50, t - (frame.last || t))); drawMap(t); } else if (mode === 'battle' && bt) drawBattle(t); }
@@ -3277,14 +3454,16 @@ M.start = function (courseId, mount, host) {
     while (!S) {
       const a = await titleScreen();
       if (a === 'continue') S = load();
-      else if (a === 'new') { const c = await createScreen({}, false); S = M.newState(c); fresh = true; }
-      else if (a === 'pw') S = await passwordInput();
+      else if (a === 'new') { const old = load(), c = await createScreen({}, false); S = MOVIE.keep(M.newState(c), old); S.seen.news = 1; fresh = true; }      // 前に ムービーを 見た 印は 引きつぐ。新しく 始めた人に お知らせは 出さない
+      else if (a === 'pw') { const old = load(); S = await passwordInput(); if (S) MOVIE.keep(S, old); }
     }
     setSound(!!S.sound); setPad(!!S.dpad);
     touchDays(); mode = 'map'; loadMap(); hud(); save(); playBgmFor();
-    busy = true;
-    if (fresh && course.intro) for (const l of course.intro) await say(l.replace('{n}', S.name));
+    busy = true; let played = false;
+    if (fresh && !S.seen.movie) { S.seen.movie = 1; save(); played = await playMovie(); }
+    if (fresh) for (const l of MOVIE.intro(course, played)) await say(l.replace('{n}', S.name));
     try { await kyukaCheck(); } catch (e) { /* ごほうびの 知らせで 止まらない */ }
+    if (!S.seen.news) { S.seen.news = 1; save(); await newsScreen(); }
     await checkTitles(); showMsg(''); busy = false; save();
   }
   /* 開発用: ?debug=sprites | battle:敵ID | ask:型ID | explain:型ID | dun:ダンジョンID:階 | status | world | create (セーブはしない) */
@@ -3297,6 +3476,13 @@ M.start = function (courseId, mount, host) {
     /* &otomo=敵ID(カンマで いくつでも。1つ目を 連れている。all で 全部)*/
     (params.get('otomo') === 'all' ? OTOMO.list(course) : (params.get('otomo') || '').split(',')).forEach(function (id) { OTOMO.add(course, S, id); });
     if (a[0] === 'tap') { tapTile(parseInt(a[1], 10), parseInt(a[2], 10)); }
+    else if (a[0] === 'movie') {              // オープニング(&debug=movie)。movie:hold は 時間を 止めて __movie.seek(ミリ秒) で 見る
+      busy = true; if (a[1] === 'hold') { S.name = params.get('nm') || S.name; playMovie(true); return; }
+      do { showMsg(''); await playMovie(); } while (await choose(['もう一度 見る', 'とじる'], { cols: 2, prompt: '(確認用の 画面。セーブは しません)' }) === 0);
+      showMsg(''); busy = false;
+    }
+    else if (a[0] === 'news') { busy = true; await newsScreen(); busy = false; }
+    else if (a[0] === 'menu') run(openMenu);
     else if (a[0] === 'shop') { busy = true; await shop(); busy = false; }
     else if (a[0] === 'scroll') {             // 公式の巻物を 読んだ 画面(&debug=scroll:巻物ID。&plain=1 で 巻物の 文 = KaTeX が 読みこめない ときの 見本)
       const s = (course.scrolls || []).filter(function (x) { return x.id === a[1]; })[0] || (course.scrolls || [])[0];

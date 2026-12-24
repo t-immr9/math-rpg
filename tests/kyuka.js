@@ -131,6 +131,9 @@ async function main() {
     await ev('document.querySelector(\'#ov button[data-a="new"]\').click()');
     await until('document.getElementById("nm")');
     await ev('document.getElementById("nm").value = "ソラ"; document.getElementById("okb").click()');
+    // はじめから 遊ぶと オープニングムービーが 流れる → タップで とばす
+    ok(!!(await until('document.getElementById("mv")')), 'RPG 学年末: はじめからで オープニングが 流れる'); await sleep(400);
+    await ev('["pointerdown", "pointerup"].forEach(function (n) { document.getElementById("mv").dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true })); })'); await sleep(400);
     said.length = 0;
     await talk(async function () { const st = await save(KEYG); return !!(st && st.kyuka && st.kyuka['2026fuyu:all'] && said.some(function (s) { return s.indexOf(M.kyuka.NOTE) >= 0; })); });
     const g1 = await save(KEYG), base = M.newState({ name: 'ソラ', gender: 0, job: 'hero' });

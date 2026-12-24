@@ -244,6 +244,20 @@ sup:has(.mf){vertical-align:.9em}
 .courses{padding:10vh 16px}.courses a{display:block;border:3px solid #fcfcfc;border-radius:8px;padding:14px;margin:12px 0;color:#fcfcfc;text-decoration:none;background:#000}
 .courses small{display:block;color:#bcbcbc;margin-top:4px;font-weight:normal}
 .courses .kyk{font-size:13px;line-height:1.6;color:#f8d820;border:2px dashed #f8d820;border-radius:8px;padding:8px 10px;font-weight:normal}
+/* オープニングムービー(engine.js の playMovie)。絵の 下に 文、題名は 絵の 上に 重ねる */
+#mv{position:absolute;inset:0;z-index:40;background:#000;display:flex;flex-direction:column;justify-content:center;padding-bottom:34px;cursor:pointer;touch-action:none}
+#mv .mvs{position:relative;flex:none;line-height:0}
+#mv canvas{width:100%;height:auto;display:block;image-rendering:crisp-edges;image-rendering:pixelated}
+#mv .mvt{position:absolute;left:8px;right:8px;top:7%;margin:0;text-align:center;font-size:24px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000}
+#mv .mvc{flex:none;min-height:104px;padding:14px 14px 0;text-align:center;font-size:17px;line-height:1.75;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+@media (max-width:340px){#mv .mvc{font-size:16px;padding-left:6px;padding-right:6px}}
+#mv .mvc.maou{font-size:21px;color:#f8d820}
+#mv .mvk{position:absolute;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));font-size:12px;line-height:1.5;color:#bcbcbc}
+/* お知らせ「あたらしく なったよ」 */
+.nws p{font-size:16px;line-height:1.7;margin:10px 0;padding-left:1em;text-indent:-1em}
+/* メニュー: 10項目(5段)と 上の 文が 入るように する。それでも 入らない 画面では マップを たたむ(engine.js の fitMenu) */
+#app.menu.tight #stage{display:none}
+@media (max-height:600px){#app.menu .ch{min-height:40px;padding:6px 2px;font-size:14px}#app.menu #choices{gap:4px}}
 /* 背の低い画面では キー・表・形のボタンを 少し 低くする(上の 決まりを 上書きするので 最後に 置く) */
 @media (max-height:860px){.tbl{font-size:15px;line-height:1.35}.tbl th,.tbl td{padding:2px 6px}.tbl .blank{min-height:1.85em;line-height:1.75}}
 @media (max-height:700px){#keys{gap:4px;padding:3px 6px 6px}#keys .k{height:38px}#keys .k.tall{height:42px}.shape{min-height:32px}}
