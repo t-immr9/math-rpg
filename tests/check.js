@@ -190,6 +190,22 @@ section('エンジン: 答えの判定');
   ok(U.judge({ answers: ['√3/3', '√2/2'], unordered: [[0, 1]] }, ['1/√2', '1/√3']).result === 'correct', '順不同でも 有理化していない形は 正解');
   ok(U.judge({ answers: ['√3/3'], accept: v => Math.abs(v[0] * v[0] - 1 / 3) < 1e-9 }, ['-1/√3']).result === 'correct', 'accept の 問題でも 正解');
   ok(M.judgeAny({ input: 'ineq', sol: { kind: 'between', eq: true, a: '-√2/2', b: '√3/3' }, mistakes: [] }, { kind: 'between', eq: true, raws: ['-1/√2', '1/√3'] }).result === 'correct', '不等式の 境界でも 正解');
+  /* 有理化が いる所(ボス戦、ペットの 応用と 伝説。judge の 3つ目が true)。1/√2・1/√3 は どこでも 正解。約分・√ の中を 先に 言う */
+  const J2 = (a, x) => { const r = U.judge({ answers: [].concat(a) }, [].concat(x), true); return r.result === 'unsimplified' ? (r.rat ? 'rat' : 'red') + r.index : r.result; };
+  [['√3/3', '1/√3'], ['-√3/3', '-1/√3'], ['√2/2', '1/√2'], ['-√2/2', '-1/√2'], ['±√3/3', '±1/√3'], ['√3/3', '√3/3'], ['2√5/5', '2√5/5'], ['1/2', '1/2']].forEach(p => ok(J2(p[0], p[1]) === 'correct', '有理化が いる所でも ' + p[1] + ' は 正解'));
+  [['2√5/5', '2/√5'], ['-2√5/5', '-2/√5'], ['√5/5', '1/√5'], ['√6/3', '√2/√3'], ['√2/4', '1/2√2'], ['3√2/2', '3/√2'], ['2√3/3', '2/√3'], ['±√6/3', '±√2/√3']].forEach(p => ok(J2(p[0], p[1]) === 'rat0', '有理化が いる所: ' + p[1] + ' は 有理化の 入れ直し(' + J2(p[0], p[1]) + ')'));
+  [['1/2', '2/4'], ['2√2', '√8'], ['√2', '2/√2'], ['√3', '3/√3'], ['√2', '√6/√3'], ['√3/3', '2/2√3'], ['√2/4', '1/√8'], ['2√5/5', '4/2√5'], ['√3/3', '3/√27']].forEach(p => ok(J2(p[0], p[1]) === 'red0', '有理化が いる所: ' + p[1] + ' は 約分・√ の中を 先に 言う(' + J2(p[0], p[1]) + ')'));
+  [['2√5/5', '1/√5'], ['2√5/5', '-2/√5'], ['√3/3', '1/√2']].forEach(p => ok(J2(p[0], p[1]) === 'wrong', '有理化が いる所: ' + p[1] + ' は 不正解'));
+  ok(J2(['√5/5', '1/2'], ['1/√5', '1/2']) === 'rat0' && J2(['√5/5', '2√5/5'], ['√5/5', '2/√5']) === 'rat1' && J2(['√5/5', '1/2'], ['1/√5', '2/4']) === 'red1' && J2(['√3/3', '2√5/5'], ['1/√3', '2/√5']) === 'rat1' && J2(['√5/5', '1/2'], ['1/√5', '1/3']) === 'wrong', '2つ 答える: 直す 空欄の 番号と、言う 順');
+  ok(J1('±√2/2', '(±√2)/2') === 'correct' && J2('±√2/2', '(±1)/√2') === 'correct' && J2('±2√3/3', '(±2)/√3') === 'rat0' && J2('±√2/2', '(±2)/√8') === 'red0' && J1('±√2/2', '(±√3)/2') === 'wrong', '± の 分数を 画面の キーで 入れた 形(分子に ±)');
+  const q3 = { answers: ['2√5/5'], accept: v => Math.abs(v[0] * v[0] - 4 / 5) < 1e-9 }, q4 = { input: 'ineq', sol: { kind: 'between', eq: true, a: '-√3/3', b: '2√5/5' }, mistakes: [] };
+  ok(U.judge(q3, ['-2/√5'], true).rat === true && U.judge(q3, ['-2/√5']).result === 'correct', 'accept の 問題も 場所で ちがう');
+  const r4 = M.judgeAny(q4, { kind: 'between', eq: true, raws: ['-1/√3', '2/√5'] }, true); ok(r4.rat === true && r4.index === 1 && M.judgeAny(q4, { kind: 'between', eq: true, raws: ['-1/√3', '2/√5'] }).result === 'correct', '不等式の 境界も 場所で ちがう');
+  /* 有理化が いる所の 表示: 有理化した形が 最後。どこでも 正解の 1/√2 は そのまま。√ の ない「(= …)」は さわらない */
+  ok(U.ratLast('sin A = {2/√5}(= {2√5/5}), cos A = -{1/2√2}(= -{√2/4})') === 'sin A = {2/√5} = {2√5/5}, cos A = -{1/2√2} = -{√2/4}' && U.ratLast('-{1/√2}(= -{√2/2})、∠BAC(= 180° - 60°)') === '-{1/√2}(= -{√2/2})、∠BAC(= 180° - 60°)', 'ratLast');
+  /* 分数の 前の マイナスと かっこは 改行で 切れない */
+  const mh = U.mathHTML('A = -{1/√2}(= -{√2/2})、B'); ok(mh.split('white-space:nowrap').length === 3 && /nowrap">−<span class="mf">/.test(mh) && /nowrap">\(= −<span class="mf">.*<\/span>\)<\/span>、B$/.test(mh), 'マイナスの あとで 改行しない');
+  ok(U.mathHTML('3 - {1/2}').indexOf('nowrap') < 0 && U.mathHTML('(-√3, 1)').replace(/<[^>]*>/g, '') === '(−3, 1)' && U.mathHTML('a(= {1/2})b').replace(/<[^>]*>/g, '') === 'a(= 12)b', '引き算は そのまま・文字は 消えない');
   ok(U.fillForm('a = □, b = □', ['√2/2', '3'], ['{1/√2}(= {√2/2})', null]) === 'a = {1/√2}(= {√2/2}), b = 3', 'answerShow は 表示だけを 変える');
   ok(U.judge({ answers: ['5π/6'] }, ['5π/6']).result === 'correct', '5π/6');
   ok(U.judge({ answers: ['5π/6'] }, ['10π/12']).result === 'unsimplified', '10π/12');
@@ -2135,7 +2151,42 @@ if (process.env.MATHRPG_REVENGE !== '0') {
   if (rr.status !== 0) { fails++; console.log('  ✗ リベンジ(ブラウザ)の 検査に 失敗(node tests/revenge.js で くりかえせる)'); }
 } else console.log('\n■ リベンジ(ブラウザ): MATHRPG_REVENGE=0 なので とばした');
 
-/* 有理化していない 答え: RPG の 戦闘と ペットの ごはんで 本物の キーから 入れる(ブラウザ。tests/unrat.js)。
+/* 全コースの ボスの 全部の 型: 有理化していない 正しい 値が「まちがい」に ならない(1/√2・1/√3 は 正解、ほかは 入れ直し)。
+   書き方は tests/unrat.js の variants(エンジンの 判定を 使わずに 作る)。ザコ戦では 約分ずみなら 正解 */
+section('全コースの ボスの 型: 有理化していない 正しい 値');
+(function () {
+  const variants = require('./unrat.js').variants; let n = 0; const kinds = {};
+  Object.keys(M.courses).forEach(id => {
+    const C = M.courses[id], seen = {};
+    Object.keys(C.enemies).forEach(e => {
+      const E = C.enemies[e]; if (!E.boss) return;
+      E.types.concat(E.phase2 ? E.phase2.types : []).forEach(ref => {
+        const key = JSON.stringify(ref); if (seen[key]) return; seen[key] = 1;
+        for (let s = 1; s <= 300; s++) {
+          const q = M.buildQuestion(C, ref, U.makeRng(s * 13 + 5)), ineq = q.input === 'ineq'; if (['form', 'table', 'ineq'].indexOf(q.input) < 0) break;
+          const A = ineq ? [q.sol.a, q.sol.b].filter(x => x !== undefined) : q.answers, tag = id + ' ' + e + ' ' + key + ' #' + s;
+          const put = raws => ineq ? { kind: q.sol.kind, eq: !!q.sol.eq, raws: raws } : raws;
+          A.forEach((a, i) => {
+            variants(a).forEach(v => {
+              const raws = A.slice(); raws[i] = v.raw; n++; kinds[id + ' ' + q.type] = 1;
+              const r = M.judgeAny(q, put(raws), true), z = M.judgeAny(q, put(raws));
+              const want = v.want === 'any' ? r.result === 'correct' : r.result === 'unsimplified' && !!r.rat === (v.want === 'rat') && r.index === i;
+              ok(want, tag + ': ' + a + ' を ' + v.raw + ' と 入れると ' + v.want + '(' + JSON.stringify(r) + ')');
+              ok(z.result === (v.want === 'red' ? 'unsimplified' : 'correct'), tag + ': ザコ戦の ' + v.raw + '(' + z.result + ')');
+            });
+            /* 5+3√3・(-5±√34)/3 の 形の 答えに 分母の √ を 付けた 書き方((5√3+9)/√3 など)は「書き方を たしかめよう」。まちがいには しない */
+            const m = /^\(?(-?\d+)([+±-])(\d*)√(\d+)\)?(?:\/(\d+))?$/.exec(String(a));
+            if (m) { const raws = A.slice(); raws[i] = '(' + m[1] + '√' + m[4] + m[2] + (m[3] || 1) * m[4] + ')/' + (m[5] || '') + '√' + m[4]; n++; ok(M.judgeAny(q, put(raws), true).result !== 'wrong', tag + ': ' + raws[i] + ' は まちがいに しない'); }
+          });
+        }
+      });
+    });
+  });
+  ok(n > 5000, '調べた 書き方の 数(' + n + ')');
+  console.log('  ' + n + ' とおりの 書き方。√ の 答えが ある 型: ' + Object.keys(kinds).length);
+})();
+
+/* 有理化していない 答え: RPG の 戦闘と ペットで 本物の キーから 入れる(ブラウザ。tests/unrat.js)。
    Chrome が ない パソコンでは とばす。MATHRPG_UNRAT=0 で とばせる */
 if (process.env.MATHRPG_UNRAT !== '0') {
   const ur = spawnSync(process.execPath, [path.join(__dirname, 'unrat.js')], { stdio: 'inherit', timeout: 600000 });

@@ -637,7 +637,7 @@ types['tr-cang'] = {
     const top = addQ(addQ(sq(P(x)), sq(P(y))), neg(o.t2)), bot = mul(V(2), mul(P(x), P(y)));
     return {
       text: '△ABC において a = ' + mk(sides.a) + '、b = ' + mk(sides.b) + '、c = ' + mk(sides.c) + ' のとき、cos ' + Z + ' と ' + Z + ' を 求めよ。', fig: triFig(shape3(lens.a, lens.b, lens.c), { a: sides.a, b: sides.b, c: sides.c }, Z),
-      form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, answerShow: [show(cs)], keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
+      form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, answerShow: [show(cs), null], keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
       hint: '余弦定理 cos ' + Z + ' = {' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2/2' + xn + yn + '}',
       explain: ['cos ' + Z + ' = {' + sqm(x) + ' + ' + sqm(y) + ' - ' + sqm(z) + '/2 × ' + mk(x) + ' × ' + y + '} = ' + show(div(top, bot)), Z + ' = ' + d + '°'],
       mistakes: U.mistakes(ans, [{ answers: [S(neg(cs)), N(180 - d)], tag: 'cos-sign', msg: '分子は ' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2(求める角の 向かいの辺を 引く)' },
@@ -1010,7 +1010,7 @@ types['hx-box-area'] = {
   gen: function (R) {
     const d = boxData(R.pick(BOXES)), ans = [d.cos, d.S];
     return {
-      text: boxText(d) + 'AF = ' + mk(d.AF) + '、AM = ' + mk(d.AM) + '、MF = ' + mk(d.MF) + ' である。cos ∠AFM と △AFM の 面積 S を 求めよ。', fig: boxFig(d), form: 'cos ∠AFM = □, S = □', answers: ans, answerShow: [show(d.cos)], keys: ['√', '分数'],
+      text: boxText(d) + 'AF = ' + mk(d.AF) + '、AM = ' + mk(d.AM) + '、MF = ' + mk(d.MF) + ' である。cos ∠AFM と △AFM の 面積 S を 求めよ。', fig: boxFig(d), form: 'cos ∠AFM = □, S = □', answers: ans, answerShow: [show(d.cos), null], keys: ['√', '分数'],
       num: [num(P(d.cos)), num(P(d.AF)) * num(P(d.MF)) * Math.sin(d.ang * RAD) / 2], hint: '△AFM に 余弦定理、sin を 求めて S = {1/2} × AF × MF × sin ∠AFM',
       explain: ['cos ∠AFM = {' + sqm(d.AF) + ' + ' + sqm(d.MF) + ' - ' + sqm(d.AM) + '/2 × ' + mk(d.AF) + ' × ' + mk(d.MF) + '} = ' + show(d.cos), 'sin ∠AFM = ' + show(d.sin) + '、S = ' + mk(d.S)],
       mistakes: U.mistakes(ans, [{ answers: ['*', S(mul(mul(V(1, 2), mul(P(d.AF), P(d.MF))), P(d.cos)))], tag: 'area-cos', msg: '面積は sin を 使う' }])

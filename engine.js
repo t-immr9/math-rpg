@@ -67,6 +67,7 @@ function ordVal(n, d, rad) {
 }
 /* もどり値: 値 / null(書き方の誤り)/ undefined(和・差の形ではない) */
 function parseSum(raw) {
+  const pw = /^\(±([^()+±]+)\)(\/.+)$/.exec(raw); if (pw) raw = '±' + pw[1] + pw[2];      // 画面の キーで ±√2 を 分子に 入れた 形 (±√2)/2 は ±√2/2 と 同じ
   if (raw[0] === '±' && raw.indexOf('(') < 0) {                 // ±3、±√3/2
     const rest = raw.slice(1); if (rest === '' || rest[0] === '-' || hasOp(rest)) return null;
     const v = parseValue(rest); if (!v || v.sym || v.pm) return null;
@@ -147,22 +148,31 @@ function matchKeys(keys, targetKeys, groups) {
   });
 }
 function keysOf(strs) { return strs.map(function (s) { if (s === '*') return '*'; const v = parseValue(s); return v ? v.key : null; }); }
-/* 正解に してよい形か:最も簡単な形か、有理化だけが まだの形(2026-12-24 先生の決定。全コースと ペット) */
+/* 値が 合っている 答えの 形を 見る(2026-12-24 先生の決定。全コースと ペット)。
+   ふだんは 有理化していない形(2/√5)も 正解。rat = true(ボス戦、ペットの おやつの 応用、伝説への挑戦)の ときは 入れ直し(rat: true)。
+   ただし 1/√2・1/√3(と 負の形)は どこでも 正解(ANYFORM)。約分・√ の中が まだの 空欄が あれば、そちらを 先に 言う。index: 直す 空欄 */
+const ANYFORM = /^([-±]?1|\(±1\))\/√[23]$/;
 function okForm(v) { return v.simple || v.unrat === true; }
-/* 判定: correct / unsimplified(値は合っているが 約分・√ の中の整理が まだ) / wrong(+ mistake) / invalid */
-function judge(q, raws) {
+function formResult(vals, raws, rat) {
+  const i = vals.findIndex(function (v) { return !okForm(v); });
+  if (i >= 0) return { result: 'unsimplified', index: i };
+  const k = rat ? vals.findIndex(function (v, j) { return !v.simple && !ANYFORM.test(raws[j]); }) : -1;
+  return k >= 0 ? { result: 'unsimplified', rat: true, index: k } : { result: 'correct' };
+}
+/* 判定: correct / unsimplified(値は合っているが 約分・√ の中の整理が まだ。rat: true なら 有理化が まだ) / wrong(+ mistake) / invalid */
+function judge(q, raws, rat) {
   const vals = raws.map(parseValue);
   for (let i = 0; i < vals.length; i++) if (!vals[i]) return { result: 'invalid', index: i };
   const keys = vals.map(function (v) { return v.key; });
   if (matchKeys(keys, keysOf(q.answers), q.unordered)) {
-    return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
+    return formResult(vals, raws, rat);
   }
   /* 正しい答えが 何通りもある問題(1次不定方程式の 整数解・一般解など)は、コースの accept(数値, 入力そのまま)が true なら 正解。
      accept を書かない問題は これまでどおり(answers と同じ値だけが 正解) */
   if (typeof q.accept === 'function') {
     let acc = false;
     try { acc = q.accept(vals.map(function (v) { return v.num; }), raws.slice()) === true; } catch (e) { acc = false; }
-    if (acc) return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
+    if (acc) return formResult(vals, raws, rat);
   }
   const ms = q.mistakes || [];
   for (let i = 0; i < ms.length; i++) {
@@ -258,22 +268,34 @@ function escH(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /* x̄(文字 + 上につける横棒 U+0304)は 太字の日本語フォントで 横棒が ずれるので、上線(.mbar)で かく。ȳ は 1文字(U+0233)の場合も ある */
 function escM(t) { return escH(t).replace(/-/g, '−').replace(/ȳ/g, 'ȳ').replace(/Ȳ/g, 'Ȳ').replace(/([A-Za-z])̄/g, '<span class="mbar">$1</span>'); }
 const ROOT_SVG = '<svg class="ms" viewBox="0 0 10 20" preserveAspectRatio="none"><path d="M0.5 12 L2.5 11 L5.5 19 L9.5 1 L10 1"/></svg>';
+/* 分数・根号の すぐ前の マイナスと、「(= −{√2/2})」の かっこの 中は、とちゅうで 改行しない(−|1/√2 と 切れて 引き算に 見えるのを ふせぐ) */
 function nodesHTML(nodes, ctx) {
-  return nodes.map(function (n) {
-    switch (n.t) {
-      case 'text': return escM(n.v);
-      case 'grp': return nodesHTML(n.c, ctx);
-      case 'frac': return '<span class="mf"><span class="mn">' + nodesHTML(n.n, ctx) + '</span><span class="md">' + nodesHTML(n.d, ctx) + '</span></span>';
-      case 'sup': return '<sup>' + nodesHTML(n.c, ctx) + '</sup>';
-      case 'sub': return '<sub>' + nodesHTML(n.c, ctx) + '</sub>';
-      case 'subsup': return '<span class="mss" style="display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.62em;line-height:1.15;margin:0 2px 0 1px;text-align:left"><span>' + nodesHTML(n.p, ctx) + '</span><span>' + nodesHTML(n.b, ctx) + '</span></span>';
-      case 'lim': return '<span class="mlim" style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.1;margin-right:2px">lim<span style="font-size:.62em">' + nodesHTML(n.c, ctx) + '</span></span>';
-      case 'root': return '<span class="mr">' + (n.idx ? '<span class="mi">' + escM(n.idx) + '</span>' : '') + ROOT_SVG + '<span class="mb">' + nodesHTML(n.c, ctx) + '</span></span>';
-      case 'blank': return ctx.blanks ? '<span class="blank" data-i="' + (ctx.n++) + '"></span>' : '□';
-      case 'br': return '<br>';
-    }
-    return '';
-  }).join('');
+  let out = '', cut = 0;                       // cut: 次の 文字の はじめから もう 出した 数(とじかっこ)
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i], nx = nodes[i + 1], v = n.t === 'text' ? n.v.slice(cut) : '', m = nx && (nx.t === 'frac' || nx.t === 'root') ? /(\(= -?|-)$/.exec(v) : null;
+    cut = 0;
+    if (n.t !== 'text') { out += nodeHTML(n, ctx); continue; }
+    if (!m) { out += escM(v); continue; }
+    const af = nodes[i + 2]; if (m[1][0] === '(' && af && af.t === 'text' && af.v[0] === ')') cut = 1;
+    out += escM(v.slice(0, m.index)) + '<span style="white-space:nowrap">' + escM(m[1]) + nodeHTML(nx, ctx) + (cut ? ')' : '') + '</span>';
+    i++;
+  }
+  return out;
+}
+function nodeHTML(n, ctx) {
+  switch (n.t) {
+    case 'text': return escM(n.v);
+    case 'grp': return nodesHTML(n.c, ctx);
+    case 'frac': return '<span class="mf"><span class="mn">' + nodesHTML(n.n, ctx) + '</span><span class="md">' + nodesHTML(n.d, ctx) + '</span></span>';
+    case 'sup': return '<sup>' + nodesHTML(n.c, ctx) + '</sup>';
+    case 'sub': return '<sub>' + nodesHTML(n.c, ctx) + '</sub>';
+    case 'subsup': return '<span class="mss" style="display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.62em;line-height:1.15;margin:0 2px 0 1px;text-align:left"><span>' + nodesHTML(n.p, ctx) + '</span><span>' + nodesHTML(n.b, ctx) + '</span></span>';
+    case 'lim': return '<span class="mlim" style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.1;margin-right:2px">lim<span style="font-size:.62em">' + nodesHTML(n.c, ctx) + '</span></span>';
+    case 'root': return '<span class="mr">' + (n.idx ? '<span class="mi">' + escM(n.idx) + '</span>' : '') + ROOT_SVG + '<span class="mb">' + nodesHTML(n.c, ctx) + '</span></span>';
+    case 'blank': return ctx.blanks ? '<span class="blank" data-i="' + (ctx.n++) + '"></span>' : '□';
+    case 'br': return '<br>';
+  }
+  return '';
 }
 /* withBlanks = true のときだけ □ を「入力できる空欄」にする(答えの形 form 専用)。
    それ以外の文(問題文・ヒント・解説)に □ があっても、ただの文字として出す。 */
@@ -294,6 +316,10 @@ function answerMarkup(raw) {
 }
 /* show: 正解の 表示(マークアップ)を 型が 決めるとき(問題の answerShow。空欄の順。なければ answers の まま) */
 function fillForm(form, answers, show) { let k = 0; return String(form).replace(/□/g, function () { const i = k++; return show && show[i] ? show[i] : answerMarkup(answers[i]); }); }
+
+/* 有理化が いる 所(judge の rat)の 表示: 「2/√5(= 2√5/5)」を「2/√5 = 2√5/5」に して、有理化した形を 最後の 答えに する。
+   どこでも 正解の 1/√2・1/√3(ANYFORM)は「1/√2(= √2/2)」の まま */
+function ratLast(s) { return String(s).replace(/\{1\/√[23]\}\(= [^()]*\)|\(= ([^()]*√[^()]*)\)/g, function (m, x) { return x === undefined ? m : ' = ' + x; }); }
 
 /* ===== 3b. 図(SVG)=====
  * 問題の fig から SVG の文字列を作る。type: geo(円・接線・弦・三角形・グラフ)/ solid(空間図形の見取り図)/
@@ -655,13 +681,13 @@ function solNorm(kind, eq, ka, kb) {
   if (kind === 'between' && ka === kb) return eq ? 'point|' + ka : 'none';
   return kind + '|' + (eq ? 1 : 0) + '|' + ka + (SHAPES[kind] === 2 ? '|' + kb : '');
 }
-function judgeSol(q, inp) {
+function judgeSol(q, inp, rat) {
   const n = SHAPES[inp.kind]; if (n === undefined) return { result: 'invalid', index: 0 };
   const vals = (inp.raws || []).slice(0, n).map(parseValue);
   for (let i = 0; i < n; i++) if (!vals[i]) return { result: 'invalid', index: i };
   const keys = vals.map(function (x) { return x.key; }), c = q.sol;
   const ck = [c.a, c.b].map(function (x) { return x === undefined ? '' : parseValue(x).key; });
-  if (solNorm(inp.kind, !!inp.eq, keys[0], keys[1]) === solNorm(c.kind, !!c.eq, ck[0], ck[1])) return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
+  if (solNorm(inp.kind, !!inp.eq, keys[0], keys[1]) === solNorm(c.kind, !!c.eq, ck[0], ck[1])) return formResult(vals, inp.raws, rat);
   const ms = q.mistakes || [];
   for (let i = 0; i < ms.length; i++) {
     const sm = ms[i].sol; if (!sm || sm.kind !== inp.kind) continue;
@@ -672,11 +698,12 @@ function judgeSol(q, inp) {
   }
   return { result: 'wrong' };
 }
-/* どの入力の種類でも使える判定。inp は form: 文字列の列 / choice: えらんだ番号の列 / order: タップした順(もとの番号)/ ineq: { kind, eq, raws } */
-function judgeAny(q, inp) {
+/* どの入力の種類でも使える判定。inp は form: 文字列の列 / choice: えらんだ番号の列 / order: タップした順(もとの番号)/ ineq: { kind, eq, raws }。
+   rat = true: 有理化が いる 所(formResult) */
+function judgeAny(q, inp, rat) {
   const kind = q.input || 'form';
-  if (kind === 'form' || kind === 'table') return judge(q, inp);
-  if (kind === 'ineq') return judgeSol(q, inp);
+  if (kind === 'form' || kind === 'table') return judge(q, inp, rat);
+  if (kind === 'ineq') return judgeSol(q, inp, rat);
   if (kind === 'boxplot' || kind === 'hist' || kind === 'scatter') return judgeDraw(q, inp);
   if (kind === 'order') {
     if (inp.length === q.order.length && inp.every(function (x, i) { return x === i; })) return { result: 'correct' };
@@ -1762,7 +1789,7 @@ function heroPal(job, gender) {
 const NPC = { mirror: true, rows: ['........', '.....hhh', '....hhhh', '....hsss', '....hses', '....ssss', '.....sss', '....1111', '...11111', '...s1111', '....1111', '....2222', '.....22.', '.....22.', '....kkk.', '........'] };
 
 M.util = { makeRng: makeRng, gcd: gcd, parseValue: parseValue, judge: judge, mistakes: cleanMistakes, fracStr: fracStr, piStr: piStr,
-  parseMarkup: parseMarkup, mathHTML: mathHTML, countBlanks: countBlanks, am: answerMarkup, answerMarkup: answerMarkup, fillForm: fillForm };
+  parseMarkup: parseMarkup, mathHTML: mathHTML, countBlanks: countBlanks, am: answerMarkup, answerMarkup: answerMarkup, fillForm: fillForm, ratLast: ratLast };
 M.dungeon = { T: T, isSolid: isSolid, bfs: bfs, genFloor: genFloor, safeFloor: safeFloor, floorSeed: floorSeed, bossRoom: bossRoom };
 M.checkQuestion = checkQuestion; M.safeQuestion = safeQuestion;
 M.figure = { svg: figureSVG, niceAxis: niceAxis }; M.geo = geo; M.solids = solids;
@@ -2707,6 +2734,8 @@ M.start = function (courseId, mount, host) {
   }
   let autoAnswer = null;
   /* 答えの入力。問題の種類(q.input)で 画面が変わる: form(空欄)/ choice(選ぶ)/ order(並べ替え)/ ineq(不等式の形+空欄)
+     b.hints: ひらめきの 数、b.rat: true なら 有理化していない 答えは 入れ直し(ボス戦、ペットの 応用と 伝説)。
+     入れ直しは この 画面の 中だけで くり返すので、戦闘や 記録には 何も 伝わらない。
      もどり値: { judge } / null(もどる) */
   function askAnswer(q, b, prefill) {
     if (autoAnswer) return Promise.resolve(autoAnswer(q));
@@ -2848,9 +2877,9 @@ M.start = function (courseId, mount, host) {
             note = q.partialMsg && cells.some(function (o) { return o.num !== '' && o.num !== '-'; }) ? q.partialMsg : 'あいている ところが あるよ'; return render();
           }
         }
-        const raws = cells.map(raw), j = judgeAny(q, kind === 'ineq' ? { kind: shape, eq: eq, raws: raws } : raws);
+        const raws = cells.map(raw), j = judgeAny(q, kind === 'ineq' ? { kind: shape, eq: eq, raws: raws } : raws, b.rat === true);
         if (j.result === 'invalid') { act = Math.min(j.index, Math.max(0, cells.length - 1)); note = '書き方を たしかめよう(例:2√3、5π、0.5、− は先頭)'; return render(); }
-        if (j.result === 'unsimplified') { note = '値は 合っている! 約分できないか、√ の中を 簡単に できないか 見直そう'; sfx('cursor'); return render(); }
+        if (j.result === 'unsimplified') { act = j.index; note = '値は 合っている! ' + (j.rat ? '分母を 有理化して 答えよう' : '約分できないか、√ の中を 簡単に できないか 見直そう'); sfx('cursor'); return render(); }      // 打った 答えは 残し、直す 空欄を えらぶ
         return finish({ judge: j });
       }
       function key(k) {
@@ -2930,17 +2959,17 @@ M.start = function (courseId, mount, host) {
   }
   /* まちがえたあとの 解説。いちばん上に「ポイント」(誤答の ひとこと + 使う公式 = ヒントの文。ヒントを 使っていなくても 出す)、
      その下に こたえ・解説。EXPLAIN_MIN_MS たつまで 閉じない(そのあと「わかった」が 出て、タップで 閉じる)。
-     opt.mistake: 誤答の ひとこと({ msg })。その型に 公式カードが あれば「📖 公式カード」ボタンを 出す */
+     opt.mistake: 誤答の ひとこと({ msg })。opt.rat: 有理化が いる 所(有理化した形を 最後の 答えに する)。その型に 公式カードが あれば「📖 公式カード」ボタンを 出す */
   function showExplain(q, opt) {
     opt = opt || {};
     return new Promise(function (res) {
-      const af = answerFig(q), isT = q.input === 'table', mk = opt.mistake;
+      const af = answerFig(q), isT = q.input === 'table', mk = opt.mistake, last = opt.rat ? ratLast : function (s) { return s; };
       showMsg('<div class="ex"><div class="expt"><div class="ept">ポイント</div>' + (mk && mk.msg ? '<div class="epm">💡 ' + mathHTML(mk.msg) + '</div>' : '') +
         '<div class="eph">' + mathHTML(q.hint) + '</div></div>' +
-        '<div class="exa">' + (q.plot ? 'こたえ(正しい図)' : isT ? 'こたえ(正しい表)' : 'こたえ <span class="exf">' + mathHTML(answerText(q)) + '</span>') + '</div>' +
+        '<div class="exa">' + (q.plot ? 'こたえ(正しい図)' : isT ? 'こたえ(正しい表)' : 'こたえ <span class="exf">' + mathHTML(last(answerText(q))) + '</span>') + '</div>' +
         (af ? '<div class="qfig">' + figureSVG(af) + '</div>' : '') + (isT ? '<div class="qtbl">' + tableHTML(q.table, 'answer') + '</div>' : '') +
         (q.exTable ? '<div class="qtbl extbl">' + tableHTML(q.exTable, 'answer') + '</div>' : '') +            // 解説の表(はばが 広いときは 横に スクロール)
-        q.explain.map(function (l) { return '<div class="exl">' + mathHTML(l) + '</div>'; }).join('') +
+        q.explain.map(function (l) { return '<div class="exl">' + mathHTML(last(l)) + '</div>'; }).join('') +
         (CARDS[q.type] ? '<button class="cardbtn" data-t="' + escH(q.type) + '">📖 公式カードを 見る</button>' : '') + '</div><span class="more exok">わかった ▶</span>');
       const xt = msgEl.querySelector('.extbl');
       if (xt && xt.scrollWidth > xt.clientWidth + 1) xt.insertAdjacentHTML('afterend', '<div class="qz">← 表は 横に スクロールして 全部 見られる →</div>');
@@ -3029,7 +3058,7 @@ M.start = function (courseId, mount, host) {
   async function battle(eid, Eo, opt) {
     const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手。opt.bg: 背景(修行は ダンジョンの 背景)
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
-      spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null,
+      spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null, rat: boss,      // rat: ボス戦では 有理化した形で 答えさせる
       help: OTOMO.begin(course, S, E.training), retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
     S.stats.battles++;
     playBgm(null); sfx('encounter'); await fx('flash', 450);
@@ -3099,7 +3128,7 @@ M.start = function (courseId, mount, host) {
             bt.retry = REVENGE.wrong(S, rv, rv ? rv.ref : tlist.find(function (r) { return typeId(r) === q.type; }) || q.type, sig, E.training);
             save();                     // まちがえた 直後に 残す(ここで 閉じても 次の 戦闘で リベンジできる)。反撃の 前なので HP は 0 でない。戦闘の 途中の ようすは セーブに ないので、再開は マップから
             await say('ざんねん、不正解……。');
-            await showExplain(q, { mistake: mk });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
+            await showExplain(q, { mistake: mk, rat: bt.rat });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
             if (E.training) await say('まとは びくとも しない。解説を 見直して、もう一度!');      // 特訓では 反撃しない
             else {
               let half = !!bt.charm; if (half) { bt.charm = false; await say('まもりの札が 光った! 反撃が 半分に なる。'); }
@@ -3671,17 +3700,20 @@ M.start = function (courseId, mount, host) {
       Object.keys(TILES).forEach(function (n) { list.push(tileCanvas(n, THEMES.cave)); });
       ov('<div style="background:#3a6;padding:4px">' + list.map(function (c) { return '<canvas width="' + c.width * 3 + '" height="' + c.height * 3 + '" style="margin:2px;image-rendering:pixelated"></canvas>'; }).join('') + '</div>');
       Array.from(ovEl.querySelectorAll('canvas')).forEach(function (c, i) { drawTo(c, list[i]); });
-    } else if (a[0] === 'battle') { busy = true; await battle(a[1]); busy = false; }
+    } else if (a[0] === 'battle') {
+      /* tests/unrat.js が 見る 今の ようす(入れ直しで 何も 変わらないことを 調べる) */
+      window.__battle = function () { return JSON.stringify({ hp: S.hp, lv: S.lv, xp: S.xp, gold: S.gold, combo: S.combo, stats: S.stats, review: S.review, revenge: S.revenge, items: S.items, foe: bt && bt.hp, turn: bt && bt.turn, rights: bt && bt.rights, hints: bt && bt.hints, retry: bt && !!bt.retry }); };
+      busy = true; await battle(a[1]); busy = false; }
     else if (a[0] === 'ask' || a[0] === 'explain') {
-      const eid = Object.keys(course.enemies).find(function (id) { return course.enemies[id].types.some(function (r) { return typeId(r) === a[1]; }); });
+      const eid = Object.keys(course.enemies).find(function (id) { const x = course.enemies[id]; return x.types.concat(x.phase2 ? x.phase2.types : []).some(function (r) { return typeId(r) === a[1]; }); });
       const E = course.enemies[eid];
-      bt = { E: E, name: E.name, hp: 10, max: 10, hints: 1, turn: 1, phase: 1, spr: enemyCanvas(E), blink: 0, bg: THEMES.cave.bg };
+      bt = { E: E, name: E.name, hp: 10, max: 10, hints: 1, turn: 1, phase: 1, spr: enemyCanvas(E), blink: 0, bg: THEMES.cave.bg, rat: params.has('rat') ? params.get('rat') === '1' : !!E.boss };      // &rat=1|0: 有理化が いる 所・いらない 所の 見え方
       mode = 'battle'; setStage('battle'); enameUpdate();
       let q = buildQuestion(course, a[1], makeRng(parseInt(a[2] || '1', 10)));
       if (params.get('figchoice') === '1' && q.plot) q = asFigChoice(q, makeRng(7)) || q;
       q.hintShown = true;
       if (a[0] === 'ask') { askAnswer(q, bt, q.answers); if (q.input !== 'form' && params.get('fill') !== '0') modal.dev.fill(); if (params.get('zoom') === '1' && msgEl.querySelector('.qfig')) msgEl.querySelector('.qfig').click(); if (params.get('card') === '1') openCard(q.type); }
-      else { showExplain(q, { mistake: params.get('mk') === '0' ? null : q.mistakes[0] }); if (params.get('card') === '1') openCard(q.type); }      // 解説: 1つ目の 誤答の ひとことを 出す(&mk=0 で 出さない)。&card=1 で 公式カードを 開いた状態
+      else { showExplain(q, { mistake: params.get('mk') === '0' ? null : q.mistakes[0], rat: bt.rat }); if (params.get('card') === '1') openCard(q.type); }      // 解説: 1つ目の 誤答の ひとことを 出す(&mk=0 で 出さない)。&card=1 で 公式カードを 開いた状態
     } else if (a[0] === 'fit') {
       /* 入力画面の 置き場所の検査: 全部の型(図・選ぶ・並べ替え・不等式・かく図・表・空欄)を 出して(ヒントも 表示)、答えの部分と キーが 画面の中に あるかを 測る。
          結果は 画面と window.__fit に 出す(tests/layout.js が 読む)。&debug=fit:型ID で 1つの型だけ、&n= で 種の数 */
