@@ -341,6 +341,20 @@ enemies.expo = { name: '森の主 エクスポネンタ', sprite: 'b_forest', bo
 | `phase2` | 体力が半分で変身:`{ name, line, swap, types }` |
 | `xp` `gold` | 省略すると level と hp から自動で決まる |
 
+**おとも**(勝つと 仲間に なる 敵。RPG だけ):コースに `otomo` を 書く。書かない コースでは 仲間が 出ない。
+
+```js
+const otomo = { risu: 'teate', ki: 'tate', fukurou: 'hiso' };      // 敵ID: 助けの 種類
+M.registerCourse({ …, enemies: enemies, otomo: otomo, … });
+```
+
+- `hiso` = ひそひそ(リベンジ問題で 解説の 1行目か ヒントを 見せる)、`tate` = たて(反撃を 半分)、`teate` = てあて(リベンジに 成功すると HP が 最大の 10% 回復)。どれも 1回の 戦闘で 1度だけ。
+- ボスでない 敵を **全部** 書く。3種類の 数を そろえ(差は 1 まで)、草原の `zones` には それぞれ ちがう 助けの 敵を 2種類 以上 入れる。31 体まで。
+- **並び順は 記録のことばに 入る。公開したあとは 変えない・消さない。足すときは 末尾に**(`tests/check.js` の `OTOMO_ORDER` にも 足す)。
+- 仲間に なりやすさは 場所で 自動で 決まる(エンジンの `OTOMO.RATE`)。
+- ひそひそは、`explain` の 1行目から 答えが 分かる ときは `hint` に、`hint` からも 分かる ときは「言わない」に 自動で 替わる(`OTOMO.whisper`)。
+- 確認:`&debug=otomo:dex&otomo=all`(図鑑)、`&otomo=敵ID`(連れて 歩く。ほかの `&debug=` と いっしょに)、`&debug=otomo`(戦闘の 検査)。
+
 **絵**:1文字 = 1ドット、`.` は透明。ザコは 16×16、ボスは 24×24。`mirror: true` にすると左半分だけ書けば左右対称になる(行の長さを数えまちがえにくい)。
 
 ```js

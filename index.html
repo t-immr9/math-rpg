@@ -17,7 +17,9 @@ button,input,textarea{font:inherit;color:inherit}
 @supports(height:100dvh){#app{width:min(100vw,56dvh);height:100dvh}}
 #hud{flex:none;height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 6px;font-size:13px;background:#000;border-bottom:2px solid #fcfcfc;white-space:nowrap}
 #hud .low{color:#f8d820}#hud .cmb{color:#fc9838}
-#hudr{display:flex;gap:4px}
+#hudr{display:flex;gap:4px;flex:none}
+/* 1行に 入らないとき(名前6文字・コンボ など)は、小さい文字の 2行にして 右の「メニュー」「♪」を おし出さない */
+#hudl{flex:1 1 auto;min-width:0;overflow:hidden}#hudl.two{font-size:11px;line-height:13px}#hudl.two .h1{display:block}
 .mini{background:#000;border:1px solid #bcbcbc;border-radius:4px;font-size:12px;padding:2px 6px;min-height:24px}
 #stage{flex:none;position:relative;line-height:0;overflow:hidden;background:#000}
 #cv{width:100%;height:auto;display:block;image-rendering:crisp-edges;image-rendering:pixelated}
@@ -93,7 +95,7 @@ sup:has(.mf){vertical-align:.9em}
 .q{font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP","Meiryo",sans-serif}
 .qt{font-size:15px;line-height:1.9}.qe{font-size:22px;text-align:center;padding:6px 0;line-height:2}
 .qf{font-size:22px;text-align:center;padding:6px 0 2px;line-height:2.2}
-.qh{font-size:14px;color:#f8d820;line-height:2;border-top:1px dashed #7c7c7c;margin-top:4px}
+.qh{font-size:14px;color:#f8d820;line-height:2;border-top:1px dashed #7c7c7c;margin-top:4px}.qh.qw{color:#58d854}
 .qn{font-size:13px;color:#fc9838;min-height:1.2em;line-height:1.4}
 .blank{display:inline-block;min-width:1.8em;min-height:1.7em;border:2px dashed #bcbcbc;border-radius:4px;margin:0 .15em;padding:0 .2em;vertical-align:middle;text-align:center;line-height:1.6}
 .blank.act{border:2px solid #f8d820;background:#2a2a00}
@@ -227,6 +229,13 @@ sup:has(.mf){vertical-align:.9em}
 .chead canvas{background:#3cbcfc;border:3px solid #fcfcfc;border-radius:6px;flex:none}
 .cname{font-size:26px}.cjob{font-size:16px;margin-top:4px}.ctitle{font-size:15px;color:#f8d820;margin-top:2px}.ctitle2{font-size:14px;color:#3cbcfc}
 .cstat{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:14px;margin-top:12px;border-top:2px solid #7c7c7c;padding-top:10px}
+/* おとも図鑑 */
+.otn{text-align:center;font-size:14px;color:#bcbcbc}
+.otl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#ov .otl button{display:flex;align-items:center;gap:6px;padding:4px;min-height:48px;font-size:12px;line-height:1.35;text-align:left;border-color:#7c7c7c;min-width:0}
+#ov .otl .got{border-color:#f8d820}#ov .otl .sel{border-width:3px;padding:3px;border-color:#fcfcfc;background:#44009c;color:#fcfcfc}
+#ov .otl .yet{color:#7c7c7c;opacity:1}.otl canvas{flex:none;width:32px;height:32px}.otl .yet canvas{filter:brightness(0) invert(.25)}
+.otl span{min-width:0;overflow-wrap:anywhere}.otl small{display:block;font-size:11px;color:#58d854}
 .bosses{display:flex;flex-wrap:wrap;gap:6px}
 .bosses div{border:2px solid #7c7c7c;border-radius:6px;line-height:0;background:#000}
 .bosses .got{border-color:#f8d820;background:#44009c}.bosses .yet canvas{filter:brightness(0) invert(.25)}

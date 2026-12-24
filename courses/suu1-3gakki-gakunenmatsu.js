@@ -988,6 +988,12 @@ const enemies = {
 };
 
 /* ==================== マップ ==================== */
+/* おとも(勝つと 仲間に なる 敵)の 助け: hiso = ひそひそ、tate = たて、teate = てあて。並び順は 記録のことばに 入る。公開したあとは 変えない(敵を 足すときは 末尾に)*/
+const otomo = {
+  henkoro: 'teate', yumogu: 'hiso', sankani: 'tate', donhari: 'tate', menfuku: 'hiso', handice: 'teate', m_pira: 'teate', m_kumo: 'hiso',
+  c_kani: 'tate', c_golem: 'hiso', c_robo: 'teate', t_ring: 'teate', t_knight: 'tate', t_gar: 'hiso', s_rei: 'hiso', s_madou: 'teate',
+  s_knight: 'tate', g_bat: 'hiso', g_golem: 'tate', g_ring: 'tate', g_madou: 'teate', h_rei: 'hiso', h_ring: 'tate', h_madou: 'teate'
+};
 const maps = {
   town: { bgm: 'town',
     rows: ['TTTTTTTTTTTTTTT', 'T,hhh.,.hhh.,.T', 'T.hih...hch...T', 'T..=.....=....T', 'T..=======....T', 'T.,....=...hhhT', 'T......=...hphT', 'T.k....=....=.T', 'T......======.T', 'T..v...=...,..T', 'T.,....=......T', 'TTTTTTTxTTTTTTT', 'TTTTTTTTTTTTTTT'],
@@ -1090,7 +1096,7 @@ M.registerCourse({
   tiles: { i_shrine: { under: 'grass', mirror: true, rows: ['........', '......YY', '....YYYY', '..YYYYYY', '.yyyyyyy', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', '..WW..WW', 'gggggggg', 'gGGGGGGG', 'gggggggg', '........', '........'] } },
   themes: { shinden: { id: 'shinden', floor: 'floor_tower', wall: 'wall_castle', swap: { v: 'y', V: 'E' }, bg: ['#1c1400', '#a88400', '#f8d878'] } },
   zones: { east: { enemies: ['henkoro', 'yumogu', 'sankani'] }, west: { enemies: ['donhari', 'menfuku', 'handice'] } },
-  maps: maps, dungeons: dungeons, enemies: enemies, sprites: sprites, types: types,
+  maps: maps, dungeons: dungeons, enemies: enemies, otomo: otomo, sprites: sprites, types: types,
   /* 称号。name は いつでも変えられる(id と 並び順は 公開後に 変えない) */
   titles: {
     level: [{ lv: 1, name: '見習い測量士' }, { lv: 5, name: '三角比の旅人' }, { lv: 10, name: '相互関係の使い手' }, { lv: 15, name: '鈍角の職人' }, { lv: 20, name: '正弦の匠' },

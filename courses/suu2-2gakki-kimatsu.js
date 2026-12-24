@@ -1174,6 +1174,13 @@ const enemies = {
 };
 
 /* ==================== マップ ==================== */
+/* おとも(勝つと 仲間に なる 敵)の 助け: hiso = ひそひそ、tate = たて、teate = てあて。並び順は 記録のことばに 入る。公開したあとは 変えない(敵を 足すときは 末尾に)*/
+const otomo = {
+  puchisin: 'hiso', nezumi: 'teate', radbat: 'hiso', kaeru: 'tate', mogura: 'tate', mushi: 'teate', kinoko: 'teate', hato: 'hiso',
+  kani: 'tate', kahoubat: 'hiso', hebi: 'teate', ghost: 'hiso', knight: 'tate', bolt: 'teate', risu: 'teate', ki: 'tate',
+  fukurou: 'hiso', heishi: 'tate', pierrot: 'teate', robo: 'hiso', g_hebi: 'hiso', g_knight: 'tate', g_fukurou: 'hiso', g_robo: 'teate',
+  lich: 'teate', kage: 'tate', banpei: 'tate'
+};
 const maps = {
   town: {
     bgm: 'town',
@@ -1280,7 +1287,7 @@ M.registerCourse({
     '町の南から 外に出よう。東の草原は 三角関数、西の草原は 指数・対数の 修行場だ。\n(歩く:行きたい場所を タップ / 人や看板も タップで調べる / 右上の「メニュー」で 十字キーも出せる)'],
   levelCap: { base: 30, extended: 40, extendFlag: 'boss:maou' },
   zones: { east: { enemies: ['puchisin', 'nezumi', 'radbat', 'kaeru'] }, west: { enemies: ['mogura', 'mushi', 'kinoko', 'hato'] } },
-  maps: maps, dungeons: dungeons, enemies: enemies, sprites: sprites, types: types,
+  maps: maps, dungeons: dungeons, enemies: enemies, otomo: otomo, sprites: sprites, types: types,
   titles: {
     level: [{ lv: 1, name: '見習い計算工' }, { lv: 5, name: '角度の旅人' }, { lv: 10, name: '加法定理の使い手' }, { lv: 15, name: '合成の職人' }, { lv: 20, name: '指数の探究者' },
       { lv: 25, name: '対数の賢者' }, { lv: 30, name: '数学IIの勇者' }, { lv: 35, name: '公式を統べる者' }, { lv: 40, name: '伝説の一級数学技士' }],

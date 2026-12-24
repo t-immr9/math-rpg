@@ -442,6 +442,10 @@ const enemies = {
   proto: { name: '試しの番人 プロトン', sprite: 'b_proto', boss: true, level: 3, hp: 5, atk: 1.2, line: '新しい しかけ、ぜんぶ 試して いくがいい!',
     types: ['ts-tangent', 'ts-power', 'ts-box', 'ts-hist', 'ts-median', 'ts-scatter', 'ts-center', 'ts-order', 'ts-ineq', 'ts-ineq2', 'ts-formula', 'ts-skew', 'ts-draw-box', 'ts-draw-hist', 'ts-draw-scatter', 'ts-table', 'ts-figchoice'] }
 };
+/* おとも(勝つと 仲間に なる 敵)の 助け: hiso = ひそひそ、tate = たて、teate = てあて。並び順は 記録のことばに 入る。公開したあとは 変えない(敵を 足すときは 末尾に)*/
+const otomo = {
+  kame: 'tate', neko: 'teate', hotaru: 'hiso', ari: 'hiso', ari2: 'teate', kame2: 'tate'
+};
 const maps = {
   town: { bgm: 'town',
     rows: ['TTTTTTTTTTT', 'T.hih.hch.T', 'T..=...=..T', 'T..=====..T', 'T....=....T', 'T.p..=..v.T', 'TTTTTxTTTTT', 'TTTTTTTTTTT'],
@@ -466,7 +470,7 @@ M.registerCourse({
   zones: { field: { enemies: ['kame', 'neko', 'hotaru', 'ari'] } },
   maps: maps,
   dungeons: { lab: { name: '試しの洞窟', unit: '不等式の答え・見取り図', level: 2, theme: 'cave', boss: 'proto', floors: [{ enemies: ['ari2', 'kame2'] }] } },
-  enemies: enemies, sprites: sprites, types: types,
+  enemies: enemies, otomo: otomo, sprites: sprites, types: types,
   /* 公式カードの 見本(書き方は docs/course-format.md の「公式カード」。$…$ の 中は KaTeX)。この洞窟の ボスが 全部の型を 出すので、全部の型で 📖 が 出る */
   cards: { lab: { name: '見本: 2次不等式',
     lines: [TX`$a > 0$、$\alpha < \beta$ のとき`,
