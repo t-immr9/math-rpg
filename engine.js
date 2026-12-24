@@ -1183,6 +1183,12 @@ function safeQuestion(course, refs, first, seedFn) {
   }
   return null;
 }
+/* 戦闘の 次の 1問。pick() が 返す 型で 作る。コースに noRepeat: true が あれば、直前の 問題(last = REVENGE.sig の しるし。前の 戦闘の さいごの 問題も)と 数字まで 同じ 問題を さけて 作り直す(30回まで) */
+function freshQuestion(course, refs, pick, seedFn, last) {
+  let q = safeQuestion(course, refs, pick(), seedFn);
+  for (let k = 0; course.noRepeat && last && q && k < 30 && REVENGE.sig(q) === last; k++) q = safeQuestion(course, refs, pick(), seedFn) || q;
+  return q;
+}
 /* リベンジ(2026-12 先生の承認ずみ): まちがえた 次は 同じ型の 数字ちがいを「リベンジ問題」として 出し、正解したら その 1問ぶんの 経験値の 半分を 上乗せする。
    その戦闘で 答えられなかった(負けた・にげた・ゲームを 閉じた)ときは、次の 戦闘の 1問目に 敵に 関係なく 1回だけ 持ちこす(セーブの S.revenge)。
    持ちこした 問題が 画面に 出たら S.revenge は 消す(まちがえても・にげても・閉じても、もう 持ちこさない。にがて特訓の 記録 = stats.types と review には 残る)。
@@ -1759,7 +1765,7 @@ M.judgeAny = judgeAny; M.correctInput = correctInput; M.wrongInput = wrongInput;
 M.sol = { markup: solMarkup, contains: solContains, shapes: SHAPE_ORDER };
 M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPos, histHit: histHit, scPos: scPos, scHit: scHit, plotFig: plotFig, answerFig: answerFig, asFigChoice: asFigChoice, autoAlts: autoAlts, tableHTML: tableHTML, step: plotStep, histMax: histMax };
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
-M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.revenge = REVENGE; M.otomo = OTOMO; M.trainFoes = trainFoes;
+M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.freshQuestion = freshQuestion; M.revenge = REVENGE; M.otomo = OTOMO; M.trainFoes = trainFoes;
 M.ENCOUNTER = ENCOUNTER; M.FOE_REWARD = FOE_REWARD; M.EXPLAIN_MIN_MS = EXPLAIN_MIN_MS;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
 M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
@@ -2652,6 +2658,7 @@ M.start = function (courseId, mount, host) {
   }
 
   /* ---------- 戦闘 ---------- */
+  let lastSig = '';                              // さいごに 出した 問題の しるし(コースの noRepeat 用。戦闘が かわっても 残す。セーブは しない)
   function pickType(b) {
     const list = b.phase === 2 && b.E.phase2 ? b.E.phase2.types : b.E.types;
     const ws = list.map(function (r) {
@@ -3030,9 +3037,10 @@ M.start = function (courseId, mount, host) {
          前の 戦闘から 持ちこした ときは、敵の 型の 一覧に なくても 1問目に 出す */
       const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, again = !!bt.retry && (bt.retry.carried || tlist.indexOf(bt.retry.ref) >= 0);
       const seedFn = function () { return Math.floor(Math.random() * 4294967296); };
-      let q = safeQuestion(course, tlist, again ? bt.retry.ref : pickType(bt), seedFn);
+      let q = freshQuestion(course, tlist, function () { return again ? bt.retry.ref : pickType(bt); }, seedFn, lastSig);
       for (let k = 0; again && q && k < 6 && REVENGE.sig(q) === bt.retry.sig; k++) q = safeQuestion(course, tlist, bt.retry.ref, seedFn) || q;      // 同じ数字は さける
       const rv = again && q && q.type === typeId(bt.retry.ref) ? bt.retry : null, sig = q ? REVENGE.sig(q) : '';      // rv: この問題が リベンジ問題の とき。sig は「図を 選ぶ 4択」に 変える前の しるし
+      lastSig = sig;
       if (bt.retry && bt.retry.carried && S.revenge) { S.revenge = null; save(); }                    // 持ちこしは 1回だけ(問題を 出したら 消す)
       bt.retry = null;
       if (!q) { await say(bt.name + 'は ふしぎな けむりに つつまれて、どこかへ 消えてしまった……。'); result = 'flee'; break; }
