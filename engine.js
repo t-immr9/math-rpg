@@ -1068,6 +1068,8 @@ const ENCOUNTER = { field: [10, 18], dungeon: [8, 14], floorStart: [6, 11], floo
 const FOE_REWARD = 1.8;
 /* ★まちがえたあとの 解説は、この時間(ミリ秒)が たつまで 閉じない */
 const EXPLAIN_MIN_MS = 1500;
+/* 計算用紙が いる ダンジョン(コースの paper: true)に はじめて 入ったときの 知らせ(先生の 決めた 文) */
+const PAPER_MSG = 'ここからは 計算用紙を 用意しよう';
 const JOBS = [
   { id: 'hero', name: '勇者', desc: 'バランスがよい。経験値が すこし多い(+5%)', xp: 1.05 },
   { id: 'warrior', name: '戦士', desc: 'HPが 高い', hp: 1.2 },
@@ -1220,6 +1222,38 @@ function freshQuestion(course, refs, pick, seedFn, last) {
   let q = safeQuestion(course, refs, pick(), seedFn);
   for (let k = 0; course.noRepeat && last && q && k < 30 && REVENGE.sig(q) === last; k++) q = safeQuestion(course, refs, pick(), seedFn) || q;
   return q;
+}
+/* 重い問題(計算用紙で 3手 以上)を 同じ 戦闘で 3問 続けて 出さない(2026-12-24 先生の指示)。
+   コースの heavy: ['quad', 'quad{"exam":1}'](型の ID、opt が あれば うしろに JSON)に 書いた 型だけ。書かない コースでは 何も しない。
+   run = この 戦闘で 重い問題が 何問 続いているか。敵の 型が 全部 重い ときは 止めようが ないので、コースでは 軽い型を 1つは 入れる(テストが 調べる) */
+const HEAVY = {
+  MAX: 2,
+  key: function (ref) { return typeId(ref) + (typeof ref === 'object' && ref.opt ? JSON.stringify(ref.opt) : ''); },
+  is: function (course, ref) { return (course.heavy || []).indexOf(HEAVY.key(ref)) >= 0; },
+  /* つぎに 出してよい 型の 一覧 */
+  list: function (course, list, run) {
+    if (run < HEAVY.MAX || !course.heavy) return list;
+    const l = list.filter(function (r) { return !HEAVY.is(course, r); });
+    return l.length ? l : list;
+  }
+};
+/* 敵の 型の 一覧から 1つ 選ぶ。まちがえた型(review)は 出やすく、直前と 同じ型(last)は 出にくく。rnd は 0 以上 1 未満 */
+function pickRef(course, all, review, last, run, rnd) {
+  const list = HEAVY.list(course, all, run), ws = list.map(function (r) {
+    const id = typeId(r);
+    let w = 1 + 2 * Math.min(2, review.filter(function (x) { return x === id; }).length);
+    if (list.length > 1 && id === last) w *= 0.4;
+    return w;
+  });
+  let x = rnd * ws.reduce(function (a, c) { return a + c; }, 0);
+  for (let i = 0; i < list.length; i++) { x -= ws[i]; if (x <= 0) return list[i]; }
+  return list[list.length - 1];
+}
+/* コースの 全部の 問題の 出し方: 型(opt なし)と、敵が 使う opt つきの 型 */
+function allRefs(course) {
+  const out = Object.keys(course.types), seen = {};
+  Object.keys(course.enemies).forEach(function (id) { const E = course.enemies[id]; E.types.concat(E.phase2 ? E.phase2.types : []).forEach(function (r) { const k = HEAVY.key(r); if (typeof r === 'object' && r.opt && !seen[k]) { seen[k] = 1; out.push(r); } }); });
+  return out;
 }
 /* リベンジ(2026-12 先生の承認ずみ): まちがえた 次は 同じ型の 数字ちがいを「リベンジ問題」として 出し、正解したら その 1問ぶんの 経験値の 半分を 上乗せする。
    その戦闘で 答えられなかった(負けた・にげた・ゲームを 閉じた)ときは、次の 戦闘の 1問目に 敵に 関係なく 1回だけ 持ちこす(セーブの S.revenge)。
@@ -1797,7 +1831,7 @@ M.judgeAny = judgeAny; M.correctInput = correctInput; M.wrongInput = wrongInput;
 M.sol = { markup: solMarkup, contains: solContains, shapes: SHAPE_ORDER };
 M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPos, histHit: histHit, scPos: scPos, scHit: scHit, plotFig: plotFig, answerFig: answerFig, asFigChoice: asFigChoice, autoAlts: autoAlts, tableHTML: tableHTML, step: plotStep, histMax: histMax };
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
-M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.freshQuestion = freshQuestion; M.revenge = REVENGE; M.otomo = OTOMO; M.trainFoes = trainFoes;
+M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.freshQuestion = freshQuestion; M.revenge = REVENGE; M.otomo = OTOMO; M.trainFoes = trainFoes; M.heavy = HEAVY; M.pickRef = pickRef; M.allRefs = allRefs;
 M.ENCOUNTER = ENCOUNTER; M.FOE_REWARD = FOE_REWARD; M.EXPLAIN_MIN_MS = EXPLAIN_MIN_MS;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
 M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
@@ -2415,10 +2449,17 @@ M.start = function (courseId, mount, host) {
     if (d.need && !hasAll(d.need)) { await say(d.needText || 'いまは まだ 入れないようだ。'); return; }
     await say('【' + d.name + '】\n' + d.unit + '\n目安レベル ' + d.level + '〜' + (d.extra ? '\n※ここから先は 考査範囲外(発展)。挑戦は自分で決めよう。' : ''));
     const c = await choose(['はいる', '修行する', 'やめる'], { cols: 3, prompt: d.name + 'に 入りますか?\n(修行する:この ダンジョンの 敵と すぐに 1戦)' });
-    if (c === 1) return shugyo(id);
+    if (c === 1) { await paperNote(id); return shugyo(id); }
     if (c !== 0) { showMsg(''); return; }
     S.dun = { id: id, floor: 0, seed: Math.floor(Math.random() * 2147483647), opened: {}, met: {}, ret: ret, x: 0, y: 0 };
     await gotoFloor(0, 'start');
+    await paperNote(id);
+  }
+  /* 計算用紙の 知らせ: コースの ダンジョンに paper: true が あれば、はじめて 入ったとき(修行も)に 1回だけ。印は S.flags の paper:<ダンジョンID> */
+  async function paperNote(id) {
+    if (!course.dungeons[id].paper || S.flags['paper:' + id]) return;
+    S.flags['paper:' + id] = 1; save();
+    await say(PAPER_MSG); showMsg('');
   }
   /* 修行: 入口の 前で、その ダンジョンの ザコと すぐに 1戦(問題・ポイント欄・同じ型を もう一度・リベンジ・経験値・ゴールドは ふつうの 戦闘と 同じ)。
      勝つか にげると「もう一度 修行する/やめる」。負けたら ふつうと 同じ(町へ)。もどり値は 戦った 記録 [{ eid, result }](自動の 検査が 使う) */
@@ -2691,18 +2732,7 @@ M.start = function (courseId, mount, host) {
 
   /* ---------- 戦闘 ---------- */
   let lastSig = '';                              // さいごに 出した 問題の しるし(コースの noRepeat 用。戦闘が かわっても 残す。セーブは しない)
-  function pickType(b) {
-    const list = b.phase === 2 && b.E.phase2 ? b.E.phase2.types : b.E.types;
-    const ws = list.map(function (r) {
-      const id = typeId(r);
-      let w = 1 + 2 * Math.min(2, S.review.filter(function (x) { return x === id; }).length);   // まちがえた型は出やすく
-      if (list.length > 1 && id === b.lastType) w *= 0.4;
-      return w;
-    });
-    let x = Math.random() * ws.reduce(function (a, c) { return a + c; }, 0);
-    for (let i = 0; i < list.length; i++) { x -= ws[i]; if (x <= 0) return list[i]; }
-    return list[list.length - 1];
-  }
+  function pickType(b) { return pickRef(course, b.phase === 2 && b.E.phase2 ? b.E.phase2.types : b.E.types, S.review, b.lastType, b.heavy, Math.random()); }
   function enameUpdate() {
     const pct = Math.max(0, Math.round(bt.hp / bt.max * 100));
     $('ename').innerHTML = '<span>' + escH(bt.name) + '</span>' + (bt.E.boss || bt.max > rules.atk(bt.E.level) ? '<i class="bar"><b style="width:' + pct + '%"></b></i>' : '');
@@ -3059,7 +3089,7 @@ M.start = function (courseId, mount, host) {
     const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手。opt.bg: 背景(修行は ダンジョンの 背景)
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
       spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null, rat: boss,      // rat: ボス戦では 有理化した形で 答えさせる
-      help: OTOMO.begin(course, S, E.training), retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
+      help: OTOMO.begin(course, S, E.training), heavy: 0, retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
     S.stats.battles++;
     playBgm(null); sfx('encounter'); await fx('flash', 450);
     mode = 'battle'; setStage('battle'); enameUpdate(); playBgm(boss ? 'boss' : 'battle');
@@ -3070,15 +3100,20 @@ M.start = function (courseId, mount, host) {
       bt.turn++;
       /* まちがえた 次の問題は、同じ型で 数字を 変えて もう一度 = リベンジ問題(bt.retry。変身して 型の一覧が 変わったときは ふつうに 選ぶ)。
          前の 戦闘から 持ちこした ときは、敵の 型の 一覧に なくても 1問目に 出す */
-      const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types, again = !!bt.retry && (bt.retry.carried || tlist.indexOf(bt.retry.ref) >= 0);
+      const tlist = bt.phase === 2 && E.phase2 ? E.phase2.types : E.types;
+      /* 重い問題が 2問 続いた あとの リベンジ問題も 重い ときは、軽い問題を 1問 はさむ(hold = あとに まわした リベンジ)。その前に 戦闘が 終われば、いつもどおり 次の 戦闘に 持ちこす */
+      const hold = bt.retry && HEAVY.is(course, bt.retry.ref) && HEAVY.list(course, tlist, bt.heavy) !== tlist ? bt.retry : null; if (hold) bt.retry = null;
+      const again = !!bt.retry && (bt.retry.carried || tlist.indexOf(bt.retry.ref) >= 0);
       const seedFn = function () { return Math.floor(Math.random() * 4294967296); };
-      let q = freshQuestion(course, tlist, function () { return again ? bt.retry.ref : pickType(bt); }, seedFn, lastSig);
+      let picked = null, q = freshQuestion(course, tlist, function () { return (picked = again ? bt.retry.ref : pickType(bt)); }, seedFn, lastSig);
       for (let k = 0; again && q && k < 6 && REVENGE.sig(q) === bt.retry.sig; k++) q = safeQuestion(course, tlist, bt.retry.ref, seedFn) || q;      // 同じ数字は さける
       const rv = again && q && q.type === typeId(bt.retry.ref) ? bt.retry : null, sig = q ? REVENGE.sig(q) : '';      // rv: この問題が リベンジ問題の とき。sig は「図を 選ぶ 4択」に 変える前の しるし
       lastSig = sig;
       if (bt.retry && bt.retry.carried && S.revenge) { S.revenge = null; save(); }                    // 持ちこしは 1回だけ(問題を 出したら 消す)
       bt.retry = null;
       if (!q) { await say(bt.name + 'は ふしぎな けむりに つつまれて、どこかへ 消えてしまった……。'); result = 'flee'; break; }
+      const ref = typeId(picked) === q.type ? picked : tlist.find(function (r) { return typeId(r) === q.type; }) || q.type;      // 出した 型(opt も)。同じ型を opt ちがいで 2つ 持つ 敵でも、出した ほうを おぼえる
+      bt.heavy = HEAVY.is(course, ref) ? bt.heavy + 1 : 0;
       if (rv) toast(rv.carried ? '前の まちがいに リベンジ!' : 'リベンジ問題!', 'rv');
       if (q.plot && S.figChoice) { const q2 = asFigChoice(q, makeRng(Math.floor(Math.random() * 4294967296))); if (q2 && !checkQuestion(q2)) q = q2; }
       bt.lastType = q.type;
@@ -3101,6 +3136,7 @@ M.start = function (courseId, mount, host) {
           const st = S.stats.types[q.type] || (S.stats.types[q.type] = [0, 0]);
           if (r.judge.result === 'correct') {
             const won = REVENGE.right(S, rv, E.training); bt.rights++; if (won) bt.revenged++;
+            if (hold) bt.retry = hold;
             S.combo++; S.stats.correct++; st[0]++; S.stats.maxCombo = Math.max(S.stats.maxCombo, S.combo);
             const ri = S.review.indexOf(q.type); if (ri >= 0) S.review.splice(ri, 1);
             const dmg = rules.playerDamage(S.lv, S.combo, S.job);
@@ -3125,7 +3161,7 @@ M.start = function (courseId, mount, host) {
             const mk = r.judge.mistake;
             if (mk) S.stats.mistakes[mk.tag] = (S.stats.mistakes[mk.tag] || 0) + 1;
             sfx('ng'); hud();
-            bt.retry = REVENGE.wrong(S, rv, rv ? rv.ref : tlist.find(function (r) { return typeId(r) === q.type; }) || q.type, sig, E.training);
+            bt.retry = REVENGE.wrong(S, rv, rv ? rv.ref : ref, sig, E.training);
             save();                     // まちがえた 直後に 残す(ここで 閉じても 次の 戦闘で リベンジできる)。反撃の 前なので HP は 0 でない。戦闘の 途中の ようすは セーブに ないので、再開は マップから
             await say('ざんねん、不正解……。');
             await showExplain(q, { mistake: mk, rat: bt.rat });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
@@ -3149,7 +3185,7 @@ M.start = function (courseId, mount, host) {
           if (E.training) { await say('特訓を おわりにした。'); result = 'flee'; }
           else if (boss) await say('ボスからは にげられない!');
           else if (Math.random() < 0.7) { sfx('flee'); await say(S.name + 'は にげだした!'); result = 'flee'; }
-          else { await say('にげ道を ふさがれた!'); acted = true; bt.retry = rv;           // まだ 答えていない リベンジ問題は もう一度 出す
+          else { await say('にげ道を ふさがれた!'); acted = true; bt.retry = rv || hold;           // まだ 答えていない リベンジ問題は もう一度 出す
             if (await enemyAttack(1)) result = 'lose'; }
         }
       }
@@ -3709,7 +3745,8 @@ M.start = function (courseId, mount, host) {
       const E = course.enemies[eid];
       bt = { E: E, name: E.name, hp: 10, max: 10, hints: 1, turn: 1, phase: 1, spr: enemyCanvas(E), blink: 0, bg: THEMES.cave.bg, rat: params.has('rat') ? params.get('rat') === '1' : !!E.boss };      // &rat=1|0: 有理化が いる 所・いらない 所の 見え方
       mode = 'battle'; setStage('battle'); enameUpdate();
-      let q = buildQuestion(course, a[1], makeRng(parseInt(a[2] || '1', 10)));
+      const op = params.get('opt');                       // &opt=paper・&opt=boss など: 敵の 型の opt つきの 問題({ type: …, opt: { paper: 1 } })
+      let q = buildQuestion(course, op ? { type: a[1], opt: { [op]: 1 } } : a[1], makeRng(parseInt(a[2] || '1', 10)));
       if (params.get('figchoice') === '1' && q.plot) q = asFigChoice(q, makeRng(7)) || q;
       q.hintShown = true;
       if (a[0] === 'ask') { askAnswer(q, bt, q.answers); if (q.input !== 'form' && params.get('fill') !== '0') modal.dev.fill(); if (params.get('zoom') === '1' && msgEl.querySelector('.qfig')) msgEl.querySelector('.qfig').click(); if (params.get('card') === '1') openCard(q.type); }
@@ -3717,17 +3754,18 @@ M.start = function (courseId, mount, host) {
     } else if (a[0] === 'fit') {
       /* 入力画面の 置き場所の検査: 全部の型(図・選ぶ・並べ替え・不等式・かく図・表・空欄)を 出して(ヒントも 表示)、答えの部分と キーが 画面の中に あるかを 測る。
          結果は 画面と window.__fit に 出す(tests/layout.js が 読む)。&debug=fit:型ID で 1つの型だけ、&n= で 種の数 */
-      const res = [], ids = a[1] ? [a[1]] : Object.keys(course.types), seeds = parseInt(params.get('n') || '3', 10);
+      const res = [], refs = allRefs(course).filter(function (r) { return !a[1] || typeId(r) === a[1]; }), ids = a[1] ? [a[1]] : Object.keys(course.types), seeds = parseInt(params.get('n') || '3', 10);
       busy = true;
-      for (const tid of ids) {
+      for (const rf of refs) {                                // opt つきの 型(ボス・計算用紙の 問題)も 測る
+        const tid = typeId(rf);
         const eid = Object.keys(course.enemies).find(function (id) { return course.enemies[id].types.concat(course.enemies[id].phase2 ? course.enemies[id].phase2.types : []).some(function (r) { return typeId(r) === tid; }); });
         const E = course.enemies[eid] || course.enemies[Object.keys(course.enemies)[0]];
         for (let sd = 1; sd <= seeds; sd++) {
           const list = [];
           try {
-            const q = buildQuestion(course, tid, makeRng(sd * 131 + 7)); list.push(q);
-            if (q.plot) { const q2 = asFigChoice(buildQuestion(course, tid, makeRng(sd * 131 + 7)), makeRng(sd)); if (q2) { q2.figChoice = true; list.push(q2); } }
-          } catch (e) { res.push({ type: tid, seed: sd, input: '?', bad: ['問題が 作れない: ' + e.message], m: {} }); continue; }
+            const q = buildQuestion(course, rf, makeRng(sd * 131 + 7)); list.push(q);
+            if (q.plot) { const q2 = asFigChoice(buildQuestion(course, rf, makeRng(sd * 131 + 7)), makeRng(sd)); if (q2) { q2.figChoice = true; list.push(q2); } }
+          } catch (e) { res.push({ type: HEAVY.key(rf), seed: sd, input: '?', bad: ['問題が 作れない: ' + e.message], m: {} }); continue; }
           for (const q of list) {
             bt ={ E: E, name: E.name, hp: 10, max: 10, hints: 1, turn: 1, phase: 1, spr: enemyCanvas(E), blink: 0, bg: THEMES.cave.bg };
             mode = 'battle'; setStage('battle'); enameUpdate();
@@ -3735,7 +3773,7 @@ M.start = function (courseId, mount, host) {
             const pr = askAnswer(q, bt, q.answers); if (q.input !== 'form') modal.dev.fill();
             await wait(0);
             const r = M.layoutCheck(document);
-            res.push({ type: tid, seed: sd, input: (q.input || 'form') + (q.figChoice ? '(図の4択)' : '') + (q.fig ? '+図' : ''), bad: r.bad, m: r.m });
+            res.push({ type: HEAVY.key(rf), seed: sd, input: (q.input || 'form') + (q.figChoice ? '(図の4択)' : '') + (q.fig ? '+図' : ''), bad: r.bad, m: r.m });
             modal.key({ key: 'Escape' }); await pr;
           }
         }
@@ -3820,10 +3858,11 @@ M.start = function (courseId, mount, host) {
         }
         /* 本物の入力画面で、全部の型の正解を 入力して 決定する(入力画面が止まらないかの確認) */
         const auto0 = autoAnswer; autoAnswer = null; let uiOk = 0; const uiNg = [], byKind = {};
-        for (const tid of Object.keys(course.types)) {
+        for (const rf of allRefs(course)) {
+          const tid = HEAVY.key(rf);
           for (let sd = 1; sd <= 12; sd++) {
             try {
-              const q = buildQuestion(course, tid, makeRng(sd * 977 + 5)), pr = askAnswer(q, { hints: 1 });
+              const q = buildQuestion(course, rf, makeRng(sd * 977 + 5)), pr = askAnswer(q, { hints: 1 });
               const ci = correctInput(q);
               const clickAt = function (fx, fy) {            // かく図の上を 実際に クリック(図の座標 → 画面の位置)
                 const sv = msgEl.querySelector('.draw svg'), r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal;
