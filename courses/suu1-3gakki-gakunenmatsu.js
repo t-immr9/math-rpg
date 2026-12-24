@@ -3,7 +3,8 @@
  * 書き方の説明は docs/course-format.md。型の一覧は先生の承認ずみ(2026-11-30)。
  * 学年末考査は 昨年度と同じ型で 数値だけ変わる見込み。昨年度の考査の数値(NG_…)は 出さない。
  * 数は 答えから逆算して作る(角は 有名角、辺は 答えが 整数か 簡単な √ になる組)。
- * 答えは 有理化した形(1/√2 は √2/2)。有理化していない答えは エンジンが「有理化して 直そう」と 入れ直させる(先生の指示)。
+ * 答え(answers)は 有理化した形で 書く(テストが 調べる)。生徒は 1/√2 でも √2/2 でも 正解(2026-12-24 先生の決定)。
+ * 表示は show():tan 30° は 1/√3 だけ、ほかは「1/√2(= √2/2)」と ならべる。計算の 途中は one() で 1/√2 だけ。
  * 魔王の第2形態は 授業プリントの 正四面体・四面体(ワーク例題7・演習問題7)。昨年度の大問17(直方体・体積を2通り)は 隠しダンジョン(先生の指示)。
  * ============================================================ */
 (function () {
@@ -39,6 +40,13 @@ function P(s) {
 }
 function num(x) { return x.p * Math.sqrt(x.r) / x.q; }
 function mk(x) { return U.am(typeof x === 'string' ? x : S(x)); }        // 表示用のマークアップ
+/* 有理化が いる 値の 表示(2026-12-24 先生の決定)。one: 1/√2 だけ(計算の 途中)、show: 1/√2(= √2/2)。tan の √3/3 は 1/√3 だけ(f に 'tan')。
+   shows: 答えの 表示(問題の answerShow)。計算に 分母の √ が 出ない 値(bisect・tt-vol・hx-incircle など)は 今までどおり mk */
+function unrat(x) { const g = x.r > 1 ? gcd(x.r, x.q) : 1, a = Math.abs(x.p), k = x.q / g, m = x.r / g; return g === 1 ? null : (x.p < 0 ? '-' : '') + '{' + (m > 1 ? (a === 1 ? '' : a) + '√' + m : a) + '/' + (k > 1 ? k : '') + '√' + g + '}'; }
+function one(x) { x = typeof x === 'string' ? P(x) : x; return unrat(x) || mk(x); }
+function show(x, f) { x = typeof x === 'string' ? P(x) : x; const u = unrat(x); return !u ? mk(x) : f === 'tan' && Math.abs(x.p) === 1 && x.q === 3 && x.r === 3 ? u : u + '(= ' + mk(x) + ')'; }
+function shows(ans, fs) { return ans.map(function (a, i) { return show(a, fs && fs[i]); }); }
+function sqv(x) { const u = unrat(x); return u ? '(' + u + ')^2' : sqm(S(x)); }               // 2乗の表示(途中なので one と 同じ形)
 function sqm(s) { return /[√\/-]/.test(s) ? '(' + mk(s) + ')^2' : s + '^2'; }   // 2乗の表示
 /* 半円上の点(授業の図と同じ取り方):角 → [半径, x, y] */
 const PT = { 0: ['1', '1', '0'], 30: ['2', '√3', '1'], 45: ['√2', '1', '1'], 60: ['2', '1', '√3'], 90: ['1', '0', '1'], 120: ['2', '-1', '√3'], 135: ['√2', '-1', '1'], 150: ['2', '-√3', '1'], 180: ['1', '-1', '0'] };
@@ -124,6 +132,7 @@ function cardFigShinden() {
 function shape3(a, b, c) { const g = function (x, y, z) { return Math.acos((y * y + z * z - x * x) / (2 * y * z)) / RAD; }; return { A: g(a, b, c), B: g(b, c, a) }; }
 
 /* ---------- 昨年度の考査の数値(出さない) ---------- */
+const SKIP_TAB = [75], SKIP_REV = [7, 39], SKIP_90 = [46, 52, 75];      // 表と 90° − A で 使わない 角(先生の指示)
 const NG_TAB = [52, 20, 46], NG_REV = [83, 51, 82], NG_OBT = [130, 175, 115];
 function sameSet(x, y) { return x.slice().sort().join() === y.slice().sort().join(); }
 
@@ -165,8 +174,8 @@ types['g-fam'] = {
     const mis = f === 'tan' ? [{ answers: [S(inv(v))], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺。逆に 割って いないかな' }]
       : [{ answers: [S(tri(f === 'sin' ? 'cos' : 'sin', d))], tag: 'sincos-swap', msg: 'sin と cos が 逆に なって いないかな' }];
     return {
-      text: 'つぎの 値を 求めよ。', expr: f + ' ' + d + '°', form: '□', answers: [ans], keys: ['√', '分数'], num: [Math[f](d * RAD)],
-      hint: RTL[d], explain: [RTL[d], f + ' ' + d + '° = ' + mk(ans)], mistakes: U.mistakes([ans], mis)
+      text: 'つぎの 値を 求めよ。', expr: f + ' ' + d + '°', form: '□', answers: [ans], answerShow: [show(v, f)], keys: ['√', '分数'], num: [Math[f](d * RAD)],
+      hint: RTL[d], explain: [RTL[d], f + ' ' + d + '° = ' + show(v, f)], mistakes: U.mistakes([ans], mis)
     };
   }
 };
@@ -182,9 +191,9 @@ types['g-obt'] = {
     if (f !== 'tan') mis.push({ answers: [S(tri(f === 'sin' ? 'cos' : 'sin', d))], tag: 'sincos-swap', msg: 'sin は y 座標、cos は x 座標(半径で 割る)' });
     if (f === 'tan' && v.p) mis.push({ answers: [S(inv(v))], tag: 'tan-recip', msg: 'tan は y ÷ x なので、割る 順を 見直そう' });
     return {
-      text: 'つぎの 値を 求めよ。', expr: f + ' ' + d + '°', form: '□', answers: [ans], keys: ['√', '分数'], num: [Math.round(Math[f](d * RAD) * 1e12) / 1e12],
+      text: 'つぎの 値を 求めよ。', expr: f + ' ' + d + '°', form: '□', answers: [ans], answerShow: [show(v, f)], keys: ['√', '分数'], num: [Math.round(Math[f](d * RAD) * 1e12) / 1e12],
       hint: '半径 r の 半円上の 点 (x, y) で、sin θ = {y/r}、cos θ = {x/r}、tan θ = {y/x}',
-      explain: ['半径 ' + p[0] + ' の 半円上で、' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')', f + ' ' + d + '° = ' + mk(ans)], mistakes: U.mistakes([ans], mis)
+      explain: ['半径 ' + p[0] + ' の 半円上で、' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')', f + ' ' + d + '° = ' + show(v, f)], mistakes: U.mistakes([ans], mis)
     };
   }
 };
@@ -250,13 +259,13 @@ types['ac-ratio'] = {
   name: '直角三角形の 2辺から 三角比(三平方の定理で 残りの辺)', level: 1,
   gen: function (R) {
     const v = R.pick(AC_RATIO), s = sides3(v), miss = v[2], f = v[3], p = pyth(s, miss), ans = S(s[f]), ang = Math.atan2(Math.sqrt(v[0]), Math.sqrt(v[1]));
-    const lab = { a: miss === 'a' ? '' : S(s.o), b: miss === 'b' ? '' : S(s.a), c: miss === 'c' ? '' : S(s.h) }, up2 = f === 'cos' ? s.a : s.o, dn = f === 'tan' ? s.a : s.h, raw = S(up2) + '/' + S(dn);
+    const lab = { a: miss === 'a' ? '' : S(s.o), b: miss === 'b' ? '' : S(s.a), c: miss === 'c' ? '' : S(s.h) }, up2 = f === 'cos' ? s.a : s.o, dn = f === 'tan' ? s.a : s.h, raw = '{' + S(up2) + '/' + S(dn) + '}', sh = show(s[f], f);
     return {
-      text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, lab), form: f + ' A = □', answers: [ans], keys: ['√', '分数'],
+      text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, lab), form: f + ' A = □', answers: [ans], answerShow: [sh], keys: ['√', '分数'],
       num: [Math[f](ang)],
       hint: 'まず 三平方の定理で 残りの辺を 求める',
       explain: ['三平方の定理より ' + p.nm + '^2 = ' + p.calc + ' = ' + p.sq + '、' + p.nm + ' = ' + mk(p.val),
-        f + ' A = ' + { sin: '{BC/AB}', cos: '{CA/AB}', tan: '{BC/CA}' }[f] + (S(dn) === '1' || raw === ans ? '' : ' = {' + S(up2) + '/' + S(dn) + '}') + ' = ' + mk(ans)],
+        f + ' A = ' + { sin: '{BC/AB}', cos: '{CA/AB}', tan: '{BC/CA}' }[f] + (S(dn) === '1' || sh.indexOf(raw) === 0 ? '' : ' = ' + raw) + ' = ' + sh],
       mistakes: U.mistakes([ans], [f === 'tan' ? { answers: [S(inv(s.tan))], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺なので、割る 順を 見直そう' }
         : { answers: [S(f === 'sin' ? s.cos : s.sin)], tag: 'trig-side', msg: f + ' で 斜辺で 割る 辺が、対辺か 隣辺かを 見直そう' },
         f === 'tan' ? null : { answers: [S(inv(s[f]))], tag: 'trig-recip', msg: f + ' の 分母に どの辺を 入れるか、分母と 分子を 見直そう' }])
@@ -268,7 +277,7 @@ types['ac-table'] = {
   gen: function (R) {
     const f = R.pick(['sin', 'cos', 'tan']);
     if (R.chance(0.5)) {
-      const d = pickUntil(function () { return R.int(3, 87); }, function (d) { return NG_TAB.indexOf(d) < 0; }, 38), ans = tab(f, d), g = f === 'sin' ? 'cos' : 'sin';
+      const d = pickUntil(function () { return R.int(3, 87); }, function (d) { return NG_TAB.concat(SKIP_TAB).indexOf(d) < 0; }, 38), ans = tab(f, d), g = f === 'sin' ? 'cos' : 'sin';
       return {
         text: '三角比の表(図)を 使って、つぎの 値を 求めよ。', expr: f + ' ' + d + '°', fig: tabFig(tabRows(d, 4)), form: f + ' ' + d + '° = □', answers: [ans], keys: ['.'],
         num: [Math.round(Math[f](d * RAD) * 1e4) / 1e4], hint: d + '° の 行の ' + f + ' の 列を 読む',
@@ -276,7 +285,7 @@ types['ac-table'] = {
         mistakes: U.mistakes([ans], [{ answers: [tab(f, d + 1)], tag: 'table-row', msg: '読む 行が ずれて いないかな' }, { answers: [tab(f === 'tan' ? 'sin' : g, d)], tag: 'table-col', msg: '読む 列が ちがうよ。' + f + ' θ の 列を 読もう' }])
       };
     }
-    const d = pickUntil(function () { return R.int(3, 87); }, function (d) { return NG_REV.indexOf(d) < 0; }, 41), w = tab(f, d);
+    const d = pickUntil(function () { return R.int(3, 87); }, function (d) { return NG_REV.concat(SKIP_REV).indexOf(d) < 0; }, 41), w = tab(f, d);
     return {
       text: '三角比の表(図)を 使って、' + f + ' A = ' + w + ' を 満たす 鋭角 A を 求めよ。', fig: tabFig(tabRows(d, 4)), form: 'A = □°', answers: [N(d)],
       verify: function (x) { return tab(f, x[0]) === w && Math.abs(Math[f](x[0] * RAD) - Number(w)) < 6e-5; }, hint: f + ' θ の 列から ' + w + ' を さがす',
@@ -288,7 +297,7 @@ types['ac-table'] = {
 types['ac-90'] = {
   name: '90° − A の三角比(45° 以下の角で 表す)', level: 1,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(46, 89), R.pick(['sin', 'cos'])]; }, function (v) { return v[0] !== 46 && v[0] !== 75; }, [67, 'sin']);
+    const v = pickUntil(function () { return [R.int(46, 89), R.pick(['sin', 'cos'])]; }, function (v) { return SKIP_90.indexOf(v[0]) < 0; }, [67, 'sin']);
     const d = v[0], f = v[1], g = f === 'sin' ? 'cos' : 'sin', e = 90 - d;
     return {
       text: f + ' ' + d + '° を 45° 以下の角の 三角比で 表す。空欄に 入る数を 答えよ。', form: f + ' ' + d + '° = ' + g + ' □°', answers: [N(e)],
@@ -354,10 +363,10 @@ types['rel-sc'] = {
     const v = R.pick(REL_SC), f = v[0], g = P(v[1]), o2 = addQ(V(1), neg(sq(g))), o = sqrtQ(o2), si = f === 'sin' ? g : o, co = f === 'sin' ? o : g, ta = div(si, co), of = f === 'sin' ? 'cos' : 'sin';
     const ans = [S(o), S(ta)], ang = f === 'sin' ? Math.asin(num(g)) : Math.acos(num(g));
     return {
-      text: 'A は 鋭角とする。' + f + ' A = ' + mk(g) + ' のとき、' + of + ' A と tan A の 値を 求めよ。', form: of + ' A = □, tan A = □', answers: ans, keys: ['√', '分数'],
+      text: 'A は 鋭角とする。' + f + ' A = ' + mk(g) + ' のとき、' + of + ' A と tan A の 値を 求めよ。', form: of + ' A = □, tan A = □', answers: ans, answerShow: shows(ans, [of, 'tan']), keys: ['√', '分数'],
       num: [Math[of](ang), Math.tan(ang)],
       hint: 'sin^2A + cos^2A = 1 を 使う(直角三角形を かいて 三平方の定理でも よい)',
-      explain: [of + '^2A = 1 - ' + f + '^2A = 1 - ' + sqm(S(g)) + ' = ' + mk(o2), of + ' A > 0 だから ' + of + ' A = ' + mk(o), 'tan A = {sin A/cos A} = ' + mk(ta)],
+      explain: [of + '^2A = 1 - ' + f + '^2A = 1 - ' + sqm(S(g)) + ' = ' + mk(o2), of + ' A > 0 だから ' + of + ' A = ' + show(o), 'tan A = {sin A/cos A} = ' + show(ta, 'tan')],
       mistakes: U.mistakes(ans, [{ answers: [S(o2), '*'], tag: 'sq-forget', msg: of + '^2A の 値で 止まって いないか 見直そう' }, { answers: ['*', S(inv(ta))], tag: 'tan-recip', msg: 'tan A で、sin A と cos A の どちらを どちらで 割るか 見直そう' }])
     };
   }
@@ -368,10 +377,10 @@ types['rel-tan'] = {
   gen: function (R) {
     const t = P(R.pick(TANL)), ic = addQ(V(1), sq(t)), c2 = inv(ic), co = sqrtQ(c2), si = mul(t, co), ans = [S(co), S(si)], ang = Math.atan(num(t));
     return {
-      text: 'A は 鋭角とする。tan A = ' + mk(t) + ' のとき、cos A と sin A の 値を 求めよ。', form: 'cos A = □, sin A = □', answers: ans, keys: ['√', '分数'],
+      text: 'A は 鋭角とする。tan A = ' + show(t, 'tan') + ' のとき、cos A と sin A の 値を 求めよ。', form: 'cos A = □, sin A = □', answers: ans, answerShow: shows(ans), keys: ['√', '分数'],
       num: [Math.cos(ang), Math.sin(ang)],
       hint: '1 + tan^2A = {1/cos^2A} から cos A、sin A = tan A × cos A',
-      explain: ['{1/cos^2A} = 1 + ' + sqm(S(t)) + ' = ' + mk(ic) + ' だから cos^2A = ' + mk(c2), 'cos A > 0 だから cos A = ' + mk(co), 'sin A = tan A × cos A = ' + mk(si)],
+      explain: ['{1/cos^2A} = 1 + ' + sqv(t) + ' = ' + mk(ic) + ' だから cos^2A = ' + mk(c2), 'cos A > 0 だから cos A = ' + show(co), 'sin A = tan A × cos A = ' + show(si)],
       mistakes: U.mistakes(ans, [{ answers: [S(c2), '*'], tag: 'sq-forget', msg: 'cos^2A の 値で 止まって いないか 見直そう' }, { answers: [S(si), S(co)], tag: 'sincos-swap', msg: 'cos A と sin A を 入れる 場所が 逆に なって いないか 見直そう' }])
     };
   }
@@ -419,20 +428,21 @@ function pickQ(X, pre, ask, si, co, ang) {
   };
 }
 /* pickQ に 出す [きく三角比, sin, cos](どちらも 正と した 値)。√ の ほうは 分母が 同じで 約分だけで すむ 組 */
-const PICK_RT = (function () { const o = []; ['1/3', '2/3', '1/4', '1/5', '2/5'].forEach(function (c) { ['tan', 'sin', 'cos'].forEach(function (k) { o.push([k, S(other(P(c))), c]); }); }); return o; })();
+const PICK_RT = (function () { const o = []; ['1/3', '2/3', '1/4', '1/5', '2/5'].forEach(function (c) { ['tan', 'sin', 'cos'].forEach(function (k) { const si = other(P(c)); if (k === 'cos' || si.p === 1) o.push([k, S(si), c]); }); }); return o; })();
+const shortRt = function (s) { return !/\d√/.test(s); };       // ザコの 答えには 2√2・2√6 のように √ の中を 簡単に する形を 出さない(2026-12-24 先生の決定)
 const REL_PICK = [['tan', '4/5', '3/5'], ['sin', '4/5', '3/5'], ['cos', '4/5', '3/5'], ['cos', '3/5', '4/5']], OB_PICK = ['tan', 'sin', 'cos'].reduce(function (o, k) { return o.concat([[k, '4/5', '3/5'], [k, '3/5', '4/5']]); }, []);
 types['rel-pick'] = {
   name: 'tan A = {sin A/cos A} を 使う', level: 1,
   gen: function (R) { const v = pickMix(R, REL_PICK, PICK_RT, 0.45), si = P(v[1]), co = P(v[2]); return pickQ('A', ACUTE, v[0], si, co, Math.atan2(num(si), num(co))); }
 };
-const SQ_RA = pairs(RA_SIN, RA_COS), SQ_RT = pairs(RT, RT);
+const SQ_RA = pairs(RA_SIN, RA_COS), SQ_RT = pairs(RT, RT), ROOT_RT = SQ_RT.filter(function (v) { return shortRt(v[1]); });
 types['rel-sq'] = {
   name: '鋭角 A で、sin(cos)から cos^2A(sin^2A)', level: 1,
   gen: function (R) { const v = pickMix(R, SQ_RA, SQ_RT, 0.65), g = P(v[1]); return sqQ('A', ACUTE, v[0], g, v[0] === 'sin' ? Math.asin(num(g)) : Math.acos(num(g))); }
 };
 types['rel-root'] = {
   name: '鋭角 A で、cos^2A(sin^2A)から cos A(sin A)', level: 1,
-  gen: function (R) { const v = pickMix(R, SQ_RA, SQ_RT, 0.65); return rootQ('A', ACUTE, v[0], P(v[1]), false); }
+  gen: function (R) { const v = pickMix(R, SQ_RA, ROOT_RT, 0.65); return rootQ('A', ACUTE, v[0], P(v[1]), false); }
 };
 const TAN1_RA = ['2', '3', '4', '5', '1/2', '3/2', '1/3', '2/3', '4/3', '1/4', '3/4'], TAN1_RT = ['√2', '√5', '√6', '2√2', '2√3', '√5/2', '√2/2'];
 types['rel-tan1'] = {
@@ -440,9 +450,9 @@ types['rel-tan1'] = {
   gen: function (R) {
     const t = P(pickMix(R, TAN1_RA, TAN1_RT, 0.65)), t2 = sq(t), v = addQ(V(1), t2), ans = S(v), c = Math.cos(Math.atan(num(t)));
     return {
-      text: ACUTE + 'tan A = ' + mk(t) + ' のとき、{1/cos^2A} の 値を 求めよ。', form: '{1/cos^2A} = □', answers: [ans], keys: ['√', '分数'],
+      text: ACUTE + 'tan A = ' + show(t, 'tan') + ' のとき、{1/cos^2A} の 値を 求めよ。', form: '{1/cos^2A} = □', answers: [ans], keys: ['√', '分数'],
       num: [1 / (c * c)], hint: '1 + tan^2A = {1/cos^2A}',
-      explain: ['{1/cos^2A} = 1 + tan^2A = 1 + ' + sqm(S(t)), '{1/cos^2A} = 1 + ' + mk(t2) + ' = ' + mk(ans)],
+      explain: ['{1/cos^2A} = 1 + tan^2A = 1 + ' + sqv(t), '{1/cos^2A} = 1 + ' + mk(t2) + ' = ' + mk(ans)],
       mistakes: U.mistakes([ans], [{ answers: [S(t2)], tag: 'one-plus', msg: 'tan^2A に 1 を 足したか 見直そう' }, t.r === 1 ? { answers: [S(addQ(V(1), t))], tag: 'sq-skip', msg: 'tan A を 2乗してから 足したか 見直そう' } : null,
         { answers: [S(inv(v))], tag: 'recip-asked', msg: 'きかれているのが {1/cos^2A} か cos^2A か、問題文を 見直そう' }])
     };
@@ -456,10 +466,10 @@ types['ob-value'] = {
     const d = R.pick([120, 135, 150]), pr = pickUntil(function () { return R.pick([['sin', 'cos'], ['cos', 'tan'], ['sin', 'tan']]); }, function (p) { return !(d === 150 && p[0] === 'cos'); }, ['sin', 'tan']);
     const ans = pr.map(function (f) { return S(tri(f, d)); }), p = PT[d];
     return {
-      text: 'つぎの 値を 求めよ。', expr: pr[0] + ' ' + d + '°、' + pr[1] + ' ' + d + '°', form: pr[0] + ' ' + d + '° = □, ' + pr[1] + ' ' + d + '° = □', answers: ans, keys: ['√', '分数'],
+      text: 'つぎの 値を 求めよ。', expr: pr[0] + ' ' + d + '°、' + pr[1] + ' ' + d + '°', form: pr[0] + ' ' + d + '° = □, ' + pr[1] + ' ' + d + '° = □', answers: ans, answerShow: shows(ans, pr), keys: ['√', '分数'],
       num: pr.map(function (f) { return Math[f](d * RAD); }),
       hint: '半径 ' + p[0] + ' の 半円上で ' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')',
-      explain: ['半径 ' + p[0] + ' の 半円上で ' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')', pr[0] + ' ' + d + '° = ' + mk(ans[0]) + '、' + pr[1] + ' ' + d + '° = ' + mk(ans[1])],
+      explain: ['半径 ' + p[0] + ' の 半円上で ' + d + '° の 点は (' + p[1] + ', ' + p[2] + ')', pr[0] + ' ' + d + '° = ' + show(ans[0], pr[0]) + '、' + pr[1] + ' ' + d + '° = ' + show(ans[1], pr[1])],
       mistakes: U.mistakes(ans, [{ answers: ans.map(function (a, i) { return pr[i] === 'sin' ? a : S(neg(P(a))); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' },
         pr[0] === 'sin' ? { answers: [S(neg(P(ans[0]))), '*'], tag: 'sin-neg', msg: 'sin は 半円の 点の y 座標から 決まるので、その 符号を 見直そう' }
           : { answers: ['*', S(neg(P(ans[1])))], tag: 'tan-sign-div', msg: 'tan は y ÷ x なので、x 座標の 符号も 入れたか 見直そう' }])
@@ -492,11 +502,11 @@ types['ob-eq'] = {
     if (f === 'cos' && vv > 0 && sol[0] > 0) mis.push({ answers: [N(90 - sol[0])], tag: 'eq-sincos', msg: 'cos θ は x 座標なので、y 座標を 見て いないか 見直そう' });
     if (f === 'tan' && vv) mis.push({ answers: [N(sol[0] < 90 ? 90 - sol[0] : 270 - sol[0])], tag: 'tan-recip', msg: 'tan θ は y ÷ x なので、半円の 点で 割る 順を 見直そう' });
     return {
-      text: '0° ≦ θ ≦ 180° のとき、つぎの 等式を 満たす θ を 求めよ。', expr: f + ' θ = ' + mk(v), form: two ? 'θ = □°, □°' : 'θ = □°', answers: ans, unordered: two ? [[0, 1]] : [],
+      text: '0° ≦ θ ≦ 180° のとき、つぎの 等式を 満たす θ を 求めよ。', expr: f + ' θ = ' + show(v, f), form: two ? 'θ = □°, □°' : 'θ = □°', answers: ans, unordered: two ? [[0, 1]] : [],
       partialMsg: two ? 'もう1つ あるよ' : undefined,
       verify: function (x) { return x.every(function (d) { return d >= 0 && d <= 180 && close(Math[f](d * RAD), vv); }) && new Set(x).size === x.length; },
       hint: '半円上で ' + (f === 'sin' ? 'y 座標' : f === 'cos' ? 'x 座標' : 'y ÷ x') + ' を 考える',
-      explain: [f === 'tan' ? 'tan θ = {y/x} が ' + mk(v) + ' になる 半円上の 点を 考える' : '半円上で ' + (f === 'sin' ? 'y' : 'x') + ' 座標を 半径で 割ると ' + mk(v) + ' になる 点を 考える', 'θ = ' + sol.map(function (d) { return d + '°'; }).join('、')],
+      explain: [f === 'tan' ? 'tan θ = {y/x} が ' + show(v, f) + ' になる 半円上の 点を 考える' : '半円上で ' + (f === 'sin' ? 'y' : 'x') + ' 座標を 半径で 割ると ' + show(v, f) + ' になる 点を 考える', 'θ = ' + sol.map(function (d) { return d + '°'; }).join('、')],
       mistakes: U.mistakes(ans, mis, two ? [[0, 1]] : undefined)
     };
   }
@@ -512,10 +522,10 @@ types['ob-rel'] = {
     else { ic = addQ(V(1), sq(g)); h2 = inv(ic); co = neg(sqrtQ(h2)); si = mul(g, co); }
     const ta = div(si, co), ask = f === 'sin' ? ['cos', 'tan'] : f === 'cos' ? ['sin', 'tan'] : ['cos', 'sin'], vals = { sin: si, cos: co, tan: ta }, ans = ask.map(function (k) { return S(vals[k]); });
     const th = f === 'sin' ? Math.PI - Math.asin(num(g)) : f === 'cos' ? Math.acos(num(g)) : Math.PI + Math.atan(num(g));
-    const ex = f === 'tan' ? ['{1/cos^2θ} = 1 + ' + sqm(S(g)) + ' = ' + mk(ic) + '、cos θ < 0 だから cos θ = ' + mk(co), 'sin θ = tan θ × cos θ = ' + mk(si)]
-      : [(f === 'sin' ? 'cos' : 'sin') + '^2θ = 1 - ' + sqm(S(g)) + ' = ' + mk(h2) + (f === 'sin' ? '、cos θ < 0 だから cos θ = ' + mk(co) : '、sin θ > 0 だから sin θ = ' + mk(si)), 'tan θ = {sin θ/cos θ} = ' + mk(ta)];
+    const ex = f === 'tan' ? ['{1/cos^2θ} = 1 + ' + sqv(g) + ' = ' + mk(ic) + '、cos θ < 0 だから cos θ = ' + show(co), 'sin θ = tan θ × cos θ = ' + show(si)]
+      : [(f === 'sin' ? 'cos' : 'sin') + '^2θ = 1 - ' + sqm(S(g)) + ' = ' + mk(h2) + (f === 'sin' ? '、cos θ < 0 だから cos θ = ' + show(co) : '、sin θ > 0 だから sin θ = ' + show(si)), 'tan θ = {sin θ/cos θ} = ' + show(ta, 'tan')];
     return {
-      text: OBTUSE + f + ' θ = ' + mk(g) + ' のとき、' + ask[0] + ' θ と ' + ask[1] + ' θ の 値を 求めよ。', form: ask[0] + ' θ = □, ' + ask[1] + ' θ = □', answers: ans, keys: ['√', '分数'],
+      text: OBTUSE + f + ' θ = ' + show(g, f) + ' のとき、' + ask[0] + ' θ と ' + ask[1] + ' θ の 値を 求めよ。', form: ask[0] + ' θ = □, ' + ask[1] + ' θ = □', answers: ans, answerShow: shows(ans, ask), keys: ['√', '分数'],
       num: ask.map(function (k) { return Math[k](th); }),
       hint: f === 'tan' ? '1 + tan^2θ = {1/cos^2θ}。鈍角では cos θ < 0' : 'sin^2θ + cos^2θ = 1。鈍角では cos θ < 0、sin θ > 0',
       explain: ex,
@@ -534,7 +544,7 @@ types['ob-sq'] = {
 };
 types['ob-root'] = {
   name: '鈍角 θ で、cos^2θ(sin^2θ)から cos θ(sin θ)。符号に 注意', level: 1,
-  gen: function (R) { const v = pickMix(R, OBSQ_RA, SQ_RT, 0.65); return rootQ('θ', OBTUSE, v[0], obVal(v), true); }
+  gen: function (R) { const v = pickMix(R, OBSQ_RA, ROOT_RT, 0.65); return rootQ('θ', OBTUSE, v[0], obVal(v), true); }
 };
 types['ob-tan'] = {
   name: '鈍角 θ で、tan θ = {sin θ/cos θ} を 使う', level: 1,
@@ -553,7 +563,7 @@ types['tr-R'] = {
     return {
       text: '△ABC において ' + k + ' = ' + mk(side) + '、' + K + ' = ' + d + '° のとき、外接円の 半径 R を 求めよ。', fig: triFig(ang, lab, null, true), form: 'R = □', answers: [N(Rr)], keys: ['√'],
       num: [num(side) / (2 * Math.sin(d * RAD))], hint: '正弦定理 {' + k + '/sin ' + K + '} = 2R',
-      explain: ['正弦定理より 2R = {' + k + '/sin ' + K + '} = ' + mk(side) + ' ÷ ' + mk(tri('sin', d)) + ' = ' + (2 * Rr), 'R = ' + Rr],
+      explain: ['正弦定理より 2R = {' + k + '/sin ' + K + '} = ' + mk(side) + ' ÷ ' + one(tri('sin', d)) + ' = ' + (2 * Rr), 'R = ' + Rr],
       mistakes: U.mistakes([N(Rr)], [{ answers: [N(2 * Rr)], tag: 'sine-2R', msg: 'それは 2R。2 で 割ろう' }])
     };
   }
@@ -576,7 +586,7 @@ types['tr-sine'] = {
     const angs = {}; angs[up(kn)] = X; angs[up(an)] = Y; angs[up(tn)] = Z;
     const lab = {}; lab[kn] = k; if (v[4]) { lab[up(an)] = Y + '°'; lab[up(tn)] = Z + '°'; } else { lab[up(kn)] = X + '°'; lab[up(an)] = Y + '°'; }
     const given = v[4] ? up(an) + ' = ' + Y + '°、' + up(tn) + ' = ' + Z + '°' : up(kn) + ' = ' + X + '°、' + up(an) + ' = ' + Y + '°';
-    const ex = ['正弦定理より {' + an + '/sin ' + Y + '°} = {' + kn + '/sin ' + X + '°}', an + ' = ' + mk(k) + ' × {sin ' + Y + '°/sin ' + X + '°} = ' + mk(k) + ' × ' + mk(tri('sin', Y)) + ' ÷ ' + mk(tri('sin', X)) + ' = ' + mk(ans)];
+    const ex = ['正弦定理より {' + an + '/sin ' + Y + '°} = {' + kn + '/sin ' + X + '°}', an + ' = ' + mk(k) + ' × {sin ' + Y + '°/sin ' + X + '°} = ' + mk(k) + ' × ' + one(tri('sin', Y)) + ' ÷ ' + one(tri('sin', X)) + ' = ' + mk(ans)];
     if (v[4]) ex.unshift(up(kn) + ' = 180° - (' + Y + '° + ' + Z + '°) = ' + X + '°');
     return {
       text: '△ABC において ' + kn + ' = ' + mk(k) + '、' + given + ' のとき、' + an + ' を 求めよ。', fig: triFig({ A: angs.A, B: angs.B }, lab, an), form: an + ' = □', answers: [ans], keys: ['√', '分数'],
@@ -612,8 +622,8 @@ types['tr-cside'] = {
       text: '△ABC において ' + xn + ' = ' + mk(x) + '、' + yn + ' = ' + y + '、' + Z + ' = ' + d + '° のとき、' + zn + ' を 求めよ。', fig: triFig(sh, lab, zn), form: zn + ' = □', answers: [ans], keys: ['√'],
       num: [Math.sqrt(lens[xn] * lens[xn] + lens[yn] * lens[yn] - 2 * lens[xn] * lens[yn] * Math.cos(d * RAD))],
       hint: '余弦定理 ' + zn + '^2 = ' + xn + '^2 + ' + yn + '^2 - 2' + xn + yn + ' cos ' + Z,
-      explain: [zn + '^2 = ' + sqm(x) + ' + ' + sqm(y) + ' - 2 × ' + mk(x) + ' × ' + y + ' × ' + (cs.p < 0 ? '(' + mk(cs) + ')' : mk(cs)) + ' = ' + num(sq(P(x))) + ' + ' + num(sq(P(y))) + (mid.p > 0 ? ' - ' : ' + ') + S(V(Math.abs(mid.p), mid.q, mid.r)) + ' = ' + S(o.t2), zn + ' > 0 だから ' + zn + ' = ' + mk(ans)],
-      mistakes: U.mistakes([ans], [wrong.p > 0 && wrong.r === 1 ? { answers: [S(sqrtQ(wrong))], tag: 'cos-sign', msg: '- 2' + xn + yn + ' cos ' + Z + ' の 符号に 注意(cos ' + d + '° = ' + mk(cs) + ')' } : null, { answers: [S(o.t2)], tag: 'sq-forget', msg: 'それは ' + zn + '^2。√ を とろう' }])
+      explain: [zn + '^2 = ' + sqm(x) + ' + ' + sqm(y) + ' - 2 × ' + mk(x) + ' × ' + y + ' × ' + (cs.p < 0 ? '(' + one(cs) + ')' : one(cs)) + ' = ' + num(sq(P(x))) + ' + ' + num(sq(P(y))) + (mid.p > 0 ? ' - ' : ' + ') + S(V(Math.abs(mid.p), mid.q, mid.r)) + ' = ' + S(o.t2), zn + ' > 0 だから ' + zn + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [wrong.p > 0 && wrong.r === 1 ? { answers: [S(sqrtQ(wrong))], tag: 'cos-sign', msg: '- 2' + xn + yn + ' cos ' + Z + ' の 符号に 注意(cos ' + d + '° = ' + show(cs) + ')' } : null, { answers: [S(o.t2)], tag: 'sq-forget', msg: 'それは ' + zn + '^2。√ を とろう' }])
     };
   }
 };
@@ -627,9 +637,9 @@ types['tr-cang'] = {
     const top = addQ(addQ(sq(P(x)), sq(P(y))), neg(o.t2)), bot = mul(V(2), mul(P(x), P(y)));
     return {
       text: '△ABC において a = ' + mk(sides.a) + '、b = ' + mk(sides.b) + '、c = ' + mk(sides.c) + ' のとき、cos ' + Z + ' と ' + Z + ' を 求めよ。', fig: triFig(shape3(lens.a, lens.b, lens.c), { a: sides.a, b: sides.b, c: sides.c }, Z),
-      form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
+      form: 'cos ' + Z + ' = □, ' + Z + ' = □°', answers: ans, answerShow: [show(cs)], keys: ['√', '分数'], num: [cv, Math.round(Math.acos(cv) / RAD * 1e6) / 1e6],
       hint: '余弦定理 cos ' + Z + ' = {' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2/2' + xn + yn + '}',
-      explain: ['cos ' + Z + ' = {' + sqm(x) + ' + ' + sqm(y) + ' - ' + sqm(z) + '/2 × ' + mk(x) + ' × ' + y + '} = ' + mk(div(top, bot)), Z + ' = ' + d + '°'],
+      explain: ['cos ' + Z + ' = {' + sqm(x) + ' + ' + sqm(y) + ' - ' + sqm(z) + '/2 × ' + mk(x) + ' × ' + y + '} = ' + show(div(top, bot)), Z + ' = ' + d + '°'],
       mistakes: U.mistakes(ans, [{ answers: [S(neg(cs)), N(180 - d)], tag: 'cos-sign', msg: '分子は ' + xn + '^2 + ' + yn + '^2 - ' + zn + '^2(求める角の 向かいの辺を 引く)' },
         { answers: [S(cs), N(180 - d)], tag: 'eq-sign', msg: 'cos が 正なら 鋭角、負なら 鈍角に なって いるか、角の ほうを 見直そう' }])
     };
@@ -647,9 +657,9 @@ types['tr-area'] = {
     const lens = {}; lens[xn] = num(P(x)); lens[yn] = Number(y); lens[o[3][2]] = Math.sqrt(lens[xn] * lens[xn] + lens[yn] * lens[yn] - 2 * lens[xn] * lens[yn] * Math.cos(d * RAD));
     return {
       text: '△ABC において ' + xn + ' = ' + mk(x) + '、' + yn + ' = ' + y + '、' + K + ' = ' + d + '° のとき、面積 S を 求めよ。', fig: triFig(shape3(lens.a, lens.b, lens.c), lab),
-      form: 'S = □', answers: [ans], keys: ['√', '分数'], num: [lens[xn] * lens[yn] * Math.sin(d * RAD) / 2],
+      form: 'S = □', answers: [ans], answerShow: [show(ans)], keys: ['√', '分数'], num: [lens[xn] * lens[yn] * Math.sin(d * RAD) / 2],
       hint: 'S = {1/2}' + xn + yn + ' sin ' + K,
-      explain: ['S = {1/2}' + xn + yn + ' sin ' + K, 'S = {1/2} × ' + mk(x) + ' × ' + y + ' × ' + mk(s) + ' = ' + mk(ans)],
+      explain: ['S = {1/2}' + xn + yn + ' sin ' + K, 'S = {1/2} × ' + mk(x) + ' × ' + y + ' × ' + one(s) + ' = ' + show(ans)],
       mistakes: U.mistakes([ans], [{ answers: [S(mul(mul(P(x), P(y)), s))], tag: 'area-half', msg: '{1/2} を かけ忘れて いないかな' }, { answers: [S(mul(mul(V(1, 2), mul(P(x), P(y))), mul(tri('cos', d), V(Math.sign(tri('cos', d).p))))) ], tag: 'area-cos', msg: '面積は sin を 使う' }])
     };
   }
@@ -740,7 +750,7 @@ types['quad'] = {
       return {
         text: base + 'AC = ' + mk(q.AC) + ' を 使って、∠ABC の 大きさを 求めよ。', fig: quadFig(q, 'B'), form: '∠ABC = □°', answers: [N(q.B)], num: [Math.round(Math.acos(cosB) / RAD * 1e6) / 1e6],
         hint: '△ABC に 余弦定理で cos ∠ABC',
-        explain: ['cos ∠ABC = {' + sqm(S(P(q.AB))) + ' + ' + sqm(S(P(q.BC))) + ' - ' + sqm(q.AC) + '/2 × ' + mk(q.AB) + ' × ' + mk(q.BC) + '} = ' + mk(tri('cos', q.B)), '∠ABC = ' + q.B + '°'],
+        explain: ['cos ∠ABC = {' + sqm(S(P(q.AB))) + ' + ' + sqm(S(P(q.BC))) + ' - ' + sqm(q.AC) + '/2 × ' + mk(q.AB) + ' × ' + mk(q.BC) + '} = ' + show(tri('cos', q.B)), '∠ABC = ' + q.B + '°'],
         mistakes: U.mistakes([N(q.B)], [{ answers: [N(180 - q.B)], tag: 'cos-sign', msg: 'cos の 符号を 確かめよう' }])
       };
     }
@@ -763,11 +773,11 @@ types['survey'] = {
     const L = v[0], Bd = v[1][0], Cd = v[1][1], side = v[1][2], A = 180 - Bd - Cd, opp = side === 'AB' ? Cd : Bd, at = side === 'AB' ? 'B' : 'C';
     const dist = mul(div(V(L), tri('sin', A)), tri('sin', opp)), h = mul(dist, tri('sin', v[3])), ask = v[2];
     const dn = L * Math.sin(opp * RAD) / Math.sin(A * RAD), lab = { a: L + ' m', B: Bd + '°', C: Cd + '°' };
-    const ex = ['∠BAC = 180° - (' + Bd + '° + ' + Cd + '°) = ' + A + '°', '正弦定理より ' + side + ' = ' + L + ' × {sin ' + opp + '°/sin ' + A + '°} = ' + mk(dist) + ' (m)'];
-    if (ask) ex.push('高さ AH = ' + side + ' × sin ' + v[3] + '° = ' + mk(h) + ' (m)');
+    const ex = ['∠BAC = 180° - (' + Bd + '° + ' + Cd + '°) = ' + A + '°', '正弦定理より ' + side + ' = ' + L + ' × {sin ' + opp + '°/sin ' + A + '°} = ' + show(dist) + ' (m)'];
+    if (ask) ex.push('高さ AH = ' + side + ' × sin ' + v[3] + '° = ' + show(h) + ' (m)');
     return {
       text: L + ' m 離れた 2地点 B、C から 山頂 A を 見ると、∠ABC = ' + Bd + '°、∠ACB = ' + Cd + '° であった。' + (ask ? 'また、' + at + ' から A を 見上げた角は ' + v[3] + '° であった。山の高さ AH を 求めよ。' : side[0] + '、' + side[1] + ' 間の 距離を 求めよ。'),
-      fig: triFig({ A: A, B: Bd }, lab, side === 'AB' ? 'c' : 'b'), form: (ask ? 'AH' : side) + ' = □ m', answers: [S(ask ? h : dist)], keys: ['√', '分数'],
+      fig: triFig({ A: A, B: Bd }, lab, side === 'AB' ? 'c' : 'b'), form: (ask ? 'AH' : side) + ' = □ m', answers: [S(ask ? h : dist)], answerShow: [show(ask ? h : dist)], keys: ['√', '分数'],
       num: [ask ? dn * Math.sin(v[3] * RAD) : dn], hint: ask ? 'まず 正弦定理で ' + side + '、つぎに 高さ = ' + side + ' × sin(見上げた角)' : 'まず 残りの角 ∠BAC を 求めて、正弦定理',
       explain: ex,
       mistakes: U.mistakes([S(ask ? h : dist)], [ask ? { answers: [S(dist)], tag: 'survey-height', msg: 'それは ' + side + ' の 長さ。見上げた角の sin を かけて 高さに しよう' } : { answers: [S(mul(div(V(L), tri('sin', opp)), tri('sin', A)))], tag: 'sine-inv', msg: '分母と 分子が 逆。向かい合う 辺と角を 組にしよう' }])
@@ -896,23 +906,23 @@ types['hx-ineq'] = {
     if (k === 0) {
       const e = R.pick([['1/2', 30], ['√2/2', 45], ['√3/2', 60]]), eq = R.chance(0.5), op = eq ? '≧' : '>', o2 = eq ? '≦' : '<';
       return {
-        text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 sin θ ' + op + ' ' + mk(e[0]) + ' を 解け。', form: '□° ' + o2 + ' θ ' + o2 + ' □°', answers: [N(e[1]), N(180 - e[1])],
+        text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 sin θ ' + op + ' ' + show(e[0]) + ' を 解け。', form: '□° ' + o2 + ' θ ' + o2 + ' □°', answers: [N(e[1]), N(180 - e[1])],
         verify: function (x) { return close(Math.sin(x[0] * RAD), num(P(e[0]))) && close(Math.sin(x[1] * RAD), num(P(e[0]))) && x[0] < x[1]; },
-        hint: '半円上で y 座標が ' + mk(e[0]) + ' より 大きい 部分', explain: ['sin θ = ' + mk(e[0]) + ' となる θ は ' + e[1] + '°、' + (180 - e[1]) + '°', 'その 間が 解:' + e[1] + '° ' + o2 + ' θ ' + o2 + ' ' + (180 - e[1]) + '°'],
+        hint: '半円上で y 座標が ' + show(e[0]) + ' より 大きい 部分', explain: ['sin θ = ' + show(e[0]) + ' となる θ は ' + e[1] + '°、' + (180 - e[1]) + '°', 'その 間が 解:' + e[1] + '° ' + o2 + ' θ ' + o2 + ' ' + (180 - e[1]) + '°'],
         mistakes: U.mistakes([N(e[1]), N(180 - e[1])], [{ answers: [N(90 - e[1]), N(90 + e[1])], tag: 'eq-sincos', msg: 'sin θ は y 座標。cos と 取りちがえて いないかな' }])
       };
     }
     const e = R.pick([['1/2', 60], ['-1/2', 120], ['√2/2', 45], ['-√2/2', 135], ['√3/2', 30], ['-√3/2', 150]]);
     if (k === 1) {
       return {
-        text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 cos θ > ' + mk(e[0]) + ' を 解け。', form: '0° ≦ θ < □°', answers: [N(e[1])], verify: function (x) { return close(Math.cos(x[0] * RAD), num(P(e[0]))); },
-        hint: '半円上で x 座標が ' + mk(e[0]) + ' より 大きい 部分', explain: ['cos θ = ' + mk(e[0]) + ' となる θ は ' + e[1] + '°', 'それより 小さい角:0° ≦ θ < ' + e[1] + '°'],
+        text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 cos θ > ' + show(e[0]) + ' を 解け。', form: '0° ≦ θ < □°', answers: [N(e[1])], verify: function (x) { return close(Math.cos(x[0] * RAD), num(P(e[0]))); },
+        hint: '半円上で x 座標が ' + show(e[0]) + ' より 大きい 部分', explain: ['cos θ = ' + show(e[0]) + ' となる θ は ' + e[1] + '°', 'それより 小さい角:0° ≦ θ < ' + e[1] + '°'],
         mistakes: U.mistakes([N(e[1])], [{ answers: [N(180 - e[1])], tag: 'eq-sign', msg: 'cos の 符号に 注意' }])
       };
     }
     return {
-      text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 cos θ ≦ ' + mk(e[0]) + ' を 解け。', form: '□° ≦ θ ≦ 180°', answers: [N(e[1])], verify: function (x) { return close(Math.cos(x[0] * RAD), num(P(e[0]))); },
-      hint: '半円上で x 座標が ' + mk(e[0]) + ' 以下の 部分', explain: ['cos θ = ' + mk(e[0]) + ' となる θ は ' + e[1] + '°', 'それ以上の角:' + e[1] + '° ≦ θ ≦ 180°'],
+      text: '[発展] 0° ≦ θ ≦ 180° のとき、不等式 cos θ ≦ ' + show(e[0]) + ' を 解け。', form: '□° ≦ θ ≦ 180°', answers: [N(e[1])], verify: function (x) { return close(Math.cos(x[0] * RAD), num(P(e[0]))); },
+      hint: '半円上で x 座標が ' + show(e[0]) + ' 以下の 部分', explain: ['cos θ = ' + show(e[0]) + ' となる θ は ' + e[1] + '°', 'それ以上の角:' + e[1] + '° ≦ θ ≦ 180°'],
       mistakes: U.mistakes([N(e[1])], [{ answers: [N(180 - e[1])], tag: 'eq-sign', msg: 'cos の 符号に 注意' }])
     };
   }
@@ -937,7 +947,7 @@ types['hx-sym'] = {
   gen: function (R) {
     const t = P(R.pick(['1/2', '1/3', '2/3', '1/4', '3/4', '1/5', '√2/2', '√3/3'])), ans = S(mul(addQ(sq(t), V(-1)), V(1, 2)));
     return {
-      text: '[発展] sin θ + cos θ = ' + mk(t) + ' のとき、sin θ cos θ の 値を 求めよ。', form: 'sin θ cos θ = □', answers: [ans], keys: ['分数'], num: [(num(t) * num(t) - 1) / 2],
+      text: '[発展] sin θ + cos θ = ' + show(t) + ' のとき、sin θ cos θ の 値を 求めよ。', form: 'sin θ cos θ = □', answers: [ans], keys: ['分数'], num: [(num(t) * num(t) - 1) / 2],
       hint: '両辺を 2乗して sin^2θ + cos^2θ = 1 を 使う',
       explain: ['両辺を 2乗して 1 + 2 sin θ cos θ = ' + mk(sq(t)), 'sin θ cos θ = ' + mk(ans)],
       mistakes: U.mistakes([ans], [{ answers: [S(addQ(sq(t), V(-1)))], tag: 'sym-half', msg: '2 sin θ cos θ の 2 で 割ろう' }])
@@ -1000,9 +1010,9 @@ types['hx-box-area'] = {
   gen: function (R) {
     const d = boxData(R.pick(BOXES)), ans = [d.cos, d.S];
     return {
-      text: boxText(d) + 'AF = ' + mk(d.AF) + '、AM = ' + mk(d.AM) + '、MF = ' + mk(d.MF) + ' である。cos ∠AFM と △AFM の 面積 S を 求めよ。', fig: boxFig(d), form: 'cos ∠AFM = □, S = □', answers: ans, keys: ['√', '分数'],
+      text: boxText(d) + 'AF = ' + mk(d.AF) + '、AM = ' + mk(d.AM) + '、MF = ' + mk(d.MF) + ' である。cos ∠AFM と △AFM の 面積 S を 求めよ。', fig: boxFig(d), form: 'cos ∠AFM = □, S = □', answers: ans, answerShow: [show(d.cos)], keys: ['√', '分数'],
       num: [num(P(d.cos)), num(P(d.AF)) * num(P(d.MF)) * Math.sin(d.ang * RAD) / 2], hint: '△AFM に 余弦定理、sin を 求めて S = {1/2} × AF × MF × sin ∠AFM',
-      explain: ['cos ∠AFM = {' + sqm(d.AF) + ' + ' + sqm(d.MF) + ' - ' + sqm(d.AM) + '/2 × ' + mk(d.AF) + ' × ' + mk(d.MF) + '} = ' + mk(d.cos), 'sin ∠AFM = ' + mk(d.sin) + '、S = ' + mk(d.S)],
+      explain: ['cos ∠AFM = {' + sqm(d.AF) + ' + ' + sqm(d.MF) + ' - ' + sqm(d.AM) + '/2 × ' + mk(d.AF) + ' × ' + mk(d.MF) + '} = ' + show(d.cos), 'sin ∠AFM = ' + show(d.sin) + '、S = ' + mk(d.S)],
       mistakes: U.mistakes(ans, [{ answers: ['*', S(mul(mul(V(1, 2), mul(P(d.AF), P(d.MF))), P(d.cos)))], tag: 'area-cos', msg: '面積は sin を 使う' }])
     };
   }
@@ -1023,11 +1033,11 @@ types['hx-box-order'] = {
 types['hx-box-bk'] = {
   name: '[発展・昨年度の大問17] 体積を 2通りに 表して 垂線 BK', level: 5,
   gen: function (R) {
-    const d = boxData(R.pick(BOXES)), ans = [d.V, d.BK];
+    const d = boxData(R.pick(BOXES)), ans = [d.V, d.BK], bk = P(d.S).r > 1 ? show(d.BK) : mk(d.BK);      // 面積が √ を ふくむ ときだけ 有理化が いる
     return {
-      text: boxText(d) + '△AFM の 面積は ' + mk(d.S) + ' である。四面体 MABF の 体積 V と、B から △AFM に 下ろした 垂線 BK の 長さを 求めよ。', fig: boxFig(d), form: 'V = □, BK = □', answers: ans, keys: ['√', '分数'],
+      text: boxText(d) + '△AFM の 面積は ' + mk(d.S) + ' である。四面体 MABF の 体積 V と、B から △AFM に 下ろした 垂線 BK の 長さを 求めよ。', fig: boxFig(d), form: 'V = □, BK = □', answers: ans, answerShow: [null, bk], keys: ['√', '分数'],
       num: [d.ln * d.hn / 2 * d.mn / 3, 3 * (d.ln * d.hn / 2 * d.mn / 3) / num(P(d.S))], hint: 'V = {1/3} × △ABF × MB、また V = {1/3} × S × BK',
-      explain: ['V = {1/3} × {1/2} × ' + mk(d.l) + ' × ' + mk(d.h) + ' × ' + mk(div(P(d.ad), V(2))) + ' = ' + mk(d.V), 'BK = 3V ÷ S = ' + mk(d.BK)],
+      explain: ['V = {1/3} × {1/2} × ' + mk(d.l) + ' × ' + mk(d.h) + ' × ' + mk(div(P(d.ad), V(2))) + ' = ' + mk(d.V), 'BK = 3V ÷ S = ' + bk],
       mistakes: U.mistakes(ans, [{ answers: ['*', S(div(P(d.V), P(d.S)))], tag: 'vol-third', msg: 'V = {1/3} × S × BK だから BK = {3V/S}' }])
     };
   }
@@ -1186,8 +1196,8 @@ M.registerCourse({
         TX`$\sin(90^\circ - A) = \cos A$、$\cos(90^\circ - A) = \sin A$、$\tan(90^\circ - A) = \dfrac{1}{\tan A}$`,
         TX`三角比の表:角の 行と sin・cos・tan の 列が 交わる ところを 読む`],
       ex: [TX`斜辺 5、対辺(高さ) 3、隣辺(底辺) 4 → $\sin A = \dfrac{3}{5}$、$\cos A = \dfrac{4}{5}$、$\tan A = \dfrac{3}{4}$`,
-        TX`$\sin 30^\circ = \dfrac{1}{2}$、$\cos 30^\circ = \dfrac{\sqrt{3}}{2}$、$\tan 30^\circ = \dfrac{1}{\sqrt{3}} = \dfrac{\sqrt{3}}{3}$`,
-        TX`$\sin 45^\circ = \cos 45^\circ = \dfrac{\sqrt{2}}{2} = \dfrac{1}{\sqrt{2}}$、$\tan 45^\circ = 1$`,
+        TX`$\sin 30^\circ = \dfrac{1}{2}$、$\cos 30^\circ = \dfrac{\sqrt{3}}{2}$、$\tan 30^\circ = \dfrac{1}{\sqrt{3}}$`,
+        TX`$\sin 45^\circ = \cos 45^\circ = \dfrac{1}{\sqrt{2}}\left(= \dfrac{\sqrt{2}}{2}\right)$、$\tan 45^\circ = 1$`,
         TX`$\cos 70^\circ = \sin 20^\circ$`] },
     cave: { name: '三角比の相互関係',
       lines: [TX`$\tan A = \dfrac{\sin A}{\cos A}$`,

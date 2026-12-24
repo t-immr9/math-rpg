@@ -89,7 +89,7 @@ async function inChrome(exe, job, ok) {
     const send = function (method, params) { return new Promise(function (res, rej) { const id = ++seq; wait[id] = function (m) { m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result); }; ws.send(JSON.stringify({ id: id, method: method, params: params || {} })); }); };
     const ev = async function (expr) { const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true }); return r.result && r.result.value; };
     const until = async function (expr, ms) { const t0 = Date.now(); while (Date.now() - t0 < (ms || 15000)) { let v = null; try { v = await ev(expr); } catch (e) { /* 読みこみ中 */ } if (v) return v; await sleep(40); } return null; };
-    const go = async function (q) { await send('Page.navigate', { url: 'about:blank' }); await until('location.href === "about:blank"'); await send('Page.navigate', { url: pathToFileURL(path.join(ROOT, 'index.html')).href + q }); await until('location.search === ' + JSON.stringify(q) + ' && document.readyState === "complete"'); };
+    const go = async function (q, page) { await send('Page.navigate', { url: 'about:blank' }); await until('location.href === "about:blank"'); await send('Page.navigate', { url: pathToFileURL(path.join(ROOT, page || 'index.html')).href + q }); await until('location.search === ' + JSON.stringify(q) + ' && document.readyState === "complete"'); };
     const size = function (w, h, d) { return send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: d || 1, mobile: true }); };
     await send('Page.enable'); await size(390, 844);
     await job({ send: send, ev: ev, until: until, go: go, size: size });
@@ -234,4 +234,4 @@ async function main() {
 }
 
 if (require.main === module) main().then(function (f) { process.exit(f ? 1 : 0); });
-module.exports = main;
+module.exports = main; main.inChrome = inChrome; main.findChrome = findChrome;      // tests/unrat.js も 使う
