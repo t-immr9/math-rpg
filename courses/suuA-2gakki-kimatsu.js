@@ -1314,6 +1314,13 @@ const enemies = {
 };
 
 /* ==================== マップ ==================== */
+/* おとも(勝つと 仲間に なる 敵)の 助け: hiso = ひそひそ、tate = たて、teate = てあて。並び順は 記録のことばに 入る。公開したあとは 変えない(敵を 足すときは 末尾に)*/
+const otomo = {
+  koro: 'teate', mogura: 'hiso', hari: 'tate', saikoro: 'teate', pira: 'tate', kessho: 'tate', fukurou: 'hiso', komori: 'hiso',
+  kani: 'tate', kyodai: 'teate', robo: 'teate', jougi: 'tate', karakuri: 'hiso', golem: 'tate', ring: 'teate', kumo: 'hiso',
+  ghost: 'hiso', gargoyle: 'tate', kishi: 'teate', g_komori: 'hiso', g_ring: 'teate', g_robo: 'hiso', g_gargoyle: 'tate', kage: 'hiso',
+  bourei: 'teate', kataribe: 'tate'
+};
 const maps = {
   town: { bgm: 'town',
     rows: ['TTTTTTTTTTTTTTT', 'T,hhh.,.hhh.,.T', 'T.hih...hch...T', 'T..=.....=....T', 'T..=======....T', 'T.,....=...hhhT', 'T......=...hphT', 'T.k....=....=.T', 'T......======.T', 'T..v...=...,..T', 'T.,....=......T', 'TTTTTTTxTTTTTTT', 'TTTTTTTTTTTTTTT'],
@@ -1378,7 +1385,7 @@ M.registerCourse({
     koubou: { id: 'koubou', floor: 'wood', wall: 'wall_cave', swap: { y: 'E' }, bg: ['#3a2410', '#a85c10', '#503000'] },
     rittai: { id: 'rittai', floor: 'floor_tower', wall: 'wall_castle', swap: { b: 't', v: 'K', V: 'T' }, bg: ['#001c24', '#008888', '#00e8d8'] } },
   zones: { east: { enemies: ['koro', 'mogura', 'hari'] }, west: { enemies: ['saikoro', 'pira', 'kessho', 'fukurou'] } },
-  maps: maps, dungeons: dungeons, enemies: enemies, sprites: sprites, types: types,
+  maps: maps, dungeons: dungeons, enemies: enemies, otomo: otomo, sprites: sprites, types: types,
   /* 称号。name は いつでも変えられる(id と 並び順は 公開後に 変えない) */
   titles: {
     level: [{ lv: 1, name: '見習い製図工' }, { lv: 5, name: '円の旅人' }, { lv: 10, name: '接弦の使い手' }, { lv: 15, name: '方べきの職人' }, { lv: 20, name: '作図の匠' },

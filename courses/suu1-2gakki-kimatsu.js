@@ -1521,6 +1521,13 @@ const enemies = {
 };
 
 /* ==================== マップ ==================== */
+/* おとも(勝つと 仲間に なる 敵)の 助け: hiso = ひそひそ、tate = たて、teate = てあて。並び順は 記録のことばに 入る。公開したあとは 変えない(敵を 足すときは 末尾に)*/
+const otomo = {
+  bunkai: 'hiso', jukai: 'tate', usagi: 'teate', dosu: 'teate', heikin: 'tate', suzume: 'hiso', rootbat: 'hiso', tasuki: 'teate',
+  sasori: 'tate', kaikyu: 'teate', ruiseki: 'tate', karasu: 'hiso', futogo: 'tate', jissu: 'hiso', miira: 'teate', dwarf: 'tate',
+  blob: 'teate', soukan: 'hiso', g_bat: 'hiso', g_garg: 'tate', g_kinoko: 'teate', g_ghost: 'hiso', houbutsu: 'teate', haichi: 'hiso',
+  banken: 'tate', shiori: 'teate'
+};
 const maps = {
   town: { bgm: 'town',
     rows: ['TTTTTTTTTTTTTTT', 'T,hhh.,.hhh.,.T', 'T.hih...hch...T', 'T..=.....=....T', 'T..=======....T', 'T.,....=...hhhT', 'T......=...hphT', 'T.k....=....=.T', 'T......======.T', 'T..v...=...,..T', 'T.,....=......T', 'TTTTTTTxTTTTTTT', 'TTTTTTTTTTTTTTT'],
@@ -1585,7 +1592,7 @@ M.registerCourse({
   levelCap: { base: 30, extended: 40, extendFlag: 'boss:maou' },
   themes: { shoko: { id: 'shoko', floor: 'wood', wall: 'wall_tower', swap: { G: 'N', g: 'n' }, bg: ['#2a1a08', '#503000', '#a85c10'] } },
   zones: { east: { enemies: ['bunkai', 'jukai', 'usagi'] }, west: { enemies: ['dosu', 'heikin', 'suzume'] } },
-  maps: maps, dungeons: dungeons, enemies: enemies, sprites: sprites, types: types,
+  maps: maps, dungeons: dungeons, enemies: enemies, otomo: otomo, sprites: sprites, types: types,
   /* 称号。name は いつでも変えられる(id と 並び順は 公開後に 変えない) */
   titles: {
     level: [{ lv: 1, name: '見習い測量士' }, { lv: 5, name: '放物線の旅人' }, { lv: 10, name: '解の公式の使い手' }, { lv: 15, name: '不等式の職人' }, { lv: 20, name: 'データの探究者' },

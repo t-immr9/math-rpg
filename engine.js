@@ -1222,6 +1222,130 @@ const REVENGE = {
      1問ぶん = 経験値 ÷ 敵の hp(1 より 小さい 敵は 1)の 半分。わざと まちがえても 1問あたりで 得にならないよう、実際に 正解した 数で 割った 1問ぶんを こえない(レベルが 低くて 何問も かかるときだけ 効く) */
   xp: function (base, E, n, rights) { return n > 0 ? Math.min(Math.round(n * base / Math.max(1, E.hp || 1) / 2), Math.floor(n * base / Math.max(1, rights))) : 0; }
 };
+/* おとも(2026-12 先生の承認ずみ): 勝った ザコが ついてきて、1体が 主人公の 後ろを 歩き、1回の 戦闘で 1度だけ 自動で 助ける(にがて特訓では 働かない)。
+   コースの otomo: { 敵ID: 'hiso' | 'tate' | 'teate' }。並び順は 記録のことばに 入るので、公開したあとは 変えない(足すときは 末尾。31 体まで)。
+   セーブの S.otomo = { cur: 連れている 敵ID, dex: { 敵ID: 1 }(おとも図鑑), wins: { 敵ID: 勝った数 }(まだ 仲間でない 敵だけ), first: 1体目に 出会うまでに 勝った数 } */
+const OTOMO = {
+  EFFECTS: {
+    hiso: { name: 'ひそひそ', desc: 'リベンジ問題で、解説の 1行目か ヒントを 教えてくれる' },
+    tate: { name: 'たて', desc: 'まちがえたとき、反撃を 半分にする' },
+    teate: { name: 'てあて', desc: 'リベンジに 成功すると、HPが 少し 回復する' }
+  },
+  /* ★なりやすさ [1回 勝つごとの 割合, 同じ敵に この回数 勝つと かならず]。1体目は 敵が 何でも FIRST 勝目までに かならず */
+  RATE: { field: [0.4, 3], dungeon: [0.25, 5], castle: [0.2, 5] }, FIRST: 3, HEAL: 0.1, MAX: 31,
+  own: function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); },
+  /* おともに なれる 敵(図鑑の 並び順 = 記録のことばの 番号) */
+  list: function (course) { const t = course.otomo || {}; return Object.keys(t).filter(function (id) { return OTOMO.own(course.enemies, id) && !course.enemies[id].boss && OTOMO.EFFECTS[t[id]]; }); },
+  is: function (course, id) { return typeof id === 'string' && OTOMO.list(course).indexOf(id) >= 0; },
+  /* 敵の いる場所: 草原 → 入る条件も extra も ない ダンジョン → 魔王の城・隠し(なりやすい ほうを 使う) */
+  place: function (course, id) {
+    if (Object.keys(course.zones || {}).some(function (z) { return course.zones[z].enemies.indexOf(id) >= 0; })) return 'field';
+    return Object.keys(course.dungeons).some(function (d) { const D = course.dungeons[d]; return !D.need && !D.extra && D.floors.some(function (f) { return f.enemies.indexOf(id) >= 0; }); }) ? 'dungeon' : 'castle';
+  },
+  /* セーブの 値を 読み直す。古い セーブ(項目が ない)・こわれた 値は 「おともなし」から */
+  clean: function (v) {
+    const o = { cur: null, dex: {}, wins: {}, first: 0 }, obj = function (x) { return x && typeof x === 'object' && !Array.isArray(x); };
+    if (!obj(v)) return o;
+    if (obj(v.dex)) Object.keys(v.dex).forEach(function (k) { if (/^\w+$/.test(k) && k !== '__proto__' && v.dex[k]) o.dex[k] = 1; });
+    if (obj(v.wins)) Object.keys(v.wins).forEach(function (k) { if (/^\w+$/.test(k) && k !== '__proto__' && Number.isInteger(v.wins[k]) && v.wins[k] > 0 && !OTOMO.own(o.dex, k)) o.wins[k] = Math.min(99, v.wins[k]); });
+    if (Number.isInteger(v.first) && v.first > 0) o.first = Math.min(99, v.first);
+    if (typeof v.cur === 'string' && OTOMO.own(o.dex, v.cur)) o.cur = v.cur;
+    return o;
+  },
+  /* 図鑑に いる おとも(コースに いない ID は 数えない) */
+  met: function (course, S) { return OTOMO.list(course).filter(function (id) { return S.otomo && OTOMO.own(S.otomo.dex, id); }); },
+  /* 連れている おともの 敵ID(いなければ null) */
+  cur: function (course, S) { const id = S.otomo && S.otomo.cur; return OTOMO.is(course, id) && OTOMO.own(S.otomo.dex, id) ? id : null; },
+  /* ザコに 勝った: 仲間に なるなら true(rnd は 0 以上 1 未満の 乱数)。図鑑に いる 敵・ボス・特訓の まとは ならない */
+  win: function (course, S, id, rnd) {
+    if (!OTOMO.is(course, id)) return false;
+    const o = S.otomo, none = !OTOMO.met(course, S).length;
+    if (OTOMO.own(o.dex, id)) return false;
+    const n = o.wins[id] = (OTOMO.own(o.wins, id) ? o.wins[id] : 0) + 1, r = OTOMO.RATE[OTOMO.place(course, id)];
+    if (none) o.first++;
+    if (!(rnd < r[0] || n >= r[1] || (none && o.first >= OTOMO.FIRST))) return false;
+    OTOMO.add(course, S, id); return true;
+  },
+  /* 記録のことばの 番号(0 = いない、1〜31 = list の 並び順) */
+  no: function (course, S) { return OTOMO.list(course).slice(0, OTOMO.MAX).indexOf(OTOMO.cur(course, S)) + 1; },
+  /* 図鑑に 入れる。だれも 連れていなければ いっしょに 歩く */
+  add: function (course, S, id) { if (!OTOMO.is(course, id)) return; S.otomo.dex[id] = 1; delete S.otomo.wins[id]; if (!OTOMO.cur(course, S)) S.otomo.cur = id; },
+  /* 戦闘の はじめ: 助けの ようす { id, kind, used }(おともが いない・特訓は null) */
+  begin: function (course, S, training) { const id = training ? null : OTOMO.cur(course, S); return id ? { id: id, kind: course.otomo[id], used: false } : null; },
+  /* 助けを 使う: 種類が 合い、まだ 使っていなければ true(1回の 戦闘で 1度だけ) */
+  use: function (h, kind) { if (!h || h.used || h.kind !== kind) return false; h.used = true; return true; },
+  /* てあての 回復量(最大HP の 10%。へっている ぶんまで) */
+  heal: function (hp, max) { return Math.max(0, Math.min(max - hp, Math.max(1, Math.round(max * OTOMO.HEAL)))); },
+  /* 文の 中に 出てくる 数(符号は 見ない)の 一覧。数・√・分数・累乗・かけた形(3√2 など)・角度(° は 弧度法も)*/
+  nums: function (text) {
+    const out = [], add = function (v) { if (isFinite(v)) out.push(Math.abs(v)); };
+    /* nodes を 左から 読み、ぜんぶで 1つの 数なら その値、そうでなければ NaN */
+    function seq(nodes) {
+      let cur = null, last = null, terms = 0, junk = false;                       // cur: いま つながっている 積、last: その 最後の 数(累乗の 底)
+      const mul = function (v) { if (!isFinite(v)) { cur = last = null; junk = true; return; } add(v); if (cur === null) { cur = v; terms++; } else { cur *= v; add(cur); } last = v; };
+      nodes.forEach(function (n) {
+        if (n.t === 'text') (n.v.match(/\d+(?:\.\d+)?|π|°|[^\dπ°]/g) || []).forEach(function (c) {
+          if (/^\d/.test(c)) mul(parseFloat(c)); else if (c === 'π') mul(Math.PI); else if (c === '°') { if (cur !== null) add(cur * Math.PI / 180); }
+          else { if (!/\s/.test(c) && !(c === '-' && terms === 0 && !junk)) junk = true; cur = last = null; }
+        });
+        else if (n.t === 'grp') mul(seq(n.c));
+        else if (n.t === 'root') { const v = seq(n.c); mul(Math.pow(v, 1 / (parseFloat(n.idx) || 2))); }
+        else if (n.t === 'frac') { const a = seq(n.n), b = seq(n.d); mul(a / b); }
+        else if (n.t === 'sup') { const p = seq(n.c); if (last !== null && isFinite(p)) { const v = Math.pow(last, p); cur = cur / last * v; last = v; add(v); add(cur); } else { cur = last = null; junk = true; } }
+        else if (n.t === 'subsup') { seq(n.b); seq(n.p); cur = last = null; junk = true; }
+        else { if (n.c) seq(n.c); cur = last = null; junk = true; }
+      });
+      return junk || terms !== 1 || cur === null ? NaN : cur;
+    }
+    seq(parseMarkup(text));
+    /* 3:4・3÷4 は 分数でも 見る */
+    let m; const re = /(\d+)\s*[:：÷]\s*(\d+)/g; while ((m = re.exec(text))) add(m[1] / m[2]);
+    const pr = /(\d+)(?:\s*[×·]\s*\1(?!\d))+/g; while ((m = pr.exec(text))) add(m[0].split(/[×·]/).length);      // 3×3×5×5 → 指数の 2
+    if (/垂直|直角|⊥/.test(text)) { add(90); add(Math.PI / 2); }
+    return out;
+  },
+  /* 文 line を 読むと 答え(の どれか)が 分かってしまうか。迷うときは true(ヒントに 替える) */
+  tells: function (q, line) {
+    if ((q.input || 'form') !== 'form' && q.input !== 'table') return true;             // 選ぶ・並べ替え・不等式の 形・図をかく
+    const ns = OTOMO.nums(line), has = function (v) { return ns.some(function (x) { return Math.abs(x - Math.abs(v)) < 1e-9 * Math.max(1, x); }); };
+    const tell = q.answers.some(function (raw) {
+      const v = parseValue(raw);
+      if (!v || v.sym || v.letter) return true;                                         // 符号・文字を 答える
+      if (hasOp(String(raw))) {                                                         // 2±√7・(3±√5)/2 など: √ の 部分が 出ていれば 分かる
+        const parts = String(raw).replace(/[()]/g, ' ').split(/[ +\-±/]+/).filter(Boolean), rt = parts.filter(function (p) { return p.indexOf('√') >= 0; });
+        return (rt.length ? rt : parts).every(function (p) { const w = parseValue(p); return !w || has(w.num); });
+      }
+      if (v.num === 0) return true;
+      if (has(v.num * v.num)) return true;                                              // AH^2 = 32 など、2乗が 出ていれば あと √ だけ
+      const fr = /^-?(\d*√?\d*)π?\/(\d+)$/.exec(String(raw)), top = fr && fr[1] && parseValue(fr[1]);
+      if (top && has(top.num) && has(parseInt(fr[2], 10))) return true;                 // 分子と 分母が どちらも 出ている(2x-3 = 0 → 3/2 など)
+      const dp = (String(raw).split('.')[1] || '').length;                              // 小数を 四捨五入・切り上げると 答えに なる
+      if ((line.match(/\d+\.\d+/g) || []).some(function (d) { return Math.abs(parseFloat(d) - Math.abs(v.num)) < Math.pow(10, -dp); })) return true;
+      return has(v.num) || (Math.abs(v.num) === 1 && /[a-zA-Zα-ω]/.test(line));         // 係数の 1 は 書かれない(x の 係数など)
+    });
+    if (tell) return true;
+    /* 答えが 何通りも ある 問題: 文に 出てくる 数の 組が 正解に なるなら 分かってしまう */
+    if (typeof q.accept === 'function') {
+      const u = ns.filter(function (x, i) { return ns.indexOf(x) === i; }), all = u.concat(u.map(function (x) { return -x; }), [0]);
+      if (q.answers.length > 3 || all.length > 40) return true;
+      const go = function (a) { if (a.length === q.answers.length) { try { return q.accept(a, a.map(String)) === true; } catch (e) { return false; } } return all.some(function (x) { return go(a.concat([x])); }); };
+      if (go([])) return true;
+    }
+    return false;
+  },
+  /* ヒントの 文に、問題文に ない 数で 答えが 出ているか(例「180° = π」で 答えが π)。1・2・1/2 は 公式にも 出るので 見ない。「2, 3, 5, 7, …」の ような 例の ならびも 見ない */
+  hintTells: function (q) {
+    if (/…/.test(q.hint)) return false;
+    const h = OTOMO.nums(q.hint), pb = q.text + ' ' + (q.expr || ''), t = (pb.match(/\d+(?:\.\d+)?/g) || []).map(Number).concat(pb.indexOf('π') >= 0 ? [Math.PI] : []), has = function (a, v) { return a.some(function (x) { return Math.abs(x - v) < 1e-9 * Math.max(1, x); }); };
+    return (q.answers || []).some(function (raw) { const w = typeof raw === 'string' ? parseValue(raw) : null; if (!w || !isFinite(w.num)) return false; const v = Math.abs(w.num); return [0, 1, 2, 0.5].indexOf(v) < 0 && has(h, v) && !has(t, v); });
+  },
+  /* ひそひそで 見せる もの: 途中式の 1行目(line)か ヒント(hint)。ヒントからも 答えが 分かる ときは 何も 言わない(none。助けは 次の リベンジ問題まで とっておく) */
+  whisper: function (q) {
+    const l = (q.explain || [])[0];
+    try { if (typeof l === 'string' && l && !/[表図]|グラフ|自身/.test(l) && !OTOMO.tells(q, l)) return { kind: 'line', text: l }; } catch (e) { /* 読めない 文は ヒントに */ }
+    return q.hint && !OTOMO.hintTells(q) ? { kind: 'hint', text: q.hint } : { kind: 'none', text: '' };
+  }
+};
 function bossIds(course) { return Object.keys(course.enemies).filter(function (id) { return course.enemies[id].boss; }); }
 /* 修行(ダンジョンの 入口の「修行する」)で 戦う 敵: その ダンジョンの 階ごとの ザコ(ボスは のぞく)。もどり値は [[敵ID, …](1階), …]。
    1戦ごとに 階を 1つ えらび、その階の ザコから 1体(深い階の 敵も 同じ 割合で 出る) */
@@ -1409,6 +1533,7 @@ function pwEncode(course, st) {
   put(st.title ? sp.findIndex(function (t) { return t.id === st.title; }) + 1 : 0, 5);
   put(Math.min(st.days.streak, 7), 3); put(Math.min(st.stats.maxCombo, 127), 7);
   if (v2) { put(ex.scrolls, 5); put(ex.color, 3); put(ex.book, 2); put(ex.charm, 2); }
+  put(OTOMO.no(course, st), 5);            // 連れている おとも(1体だけ)。前は いつも 0 だった すき間なので、文字数も 前の ことばも 変わらない
   while (bits.length % 6) bits.push(0);
   const vals = [];
   for (let i = 0; i < bits.length; i += 6) vals.push(bits.slice(i, i + 6).reduce(function (a, b) { return a * 2 + b; }, 0));
@@ -1442,6 +1567,7 @@ function pwDecode(course, text) {
     const sm = get(5); o.scrolls = (course.scrolls || []).slice(0, 5).filter(function (_, i) { return sm & (1 << i); }).map(function (s) { return s.id; });
     o.color = get(3); if (!COLORS[o.color]) o.color = 0; o.book = get(2); o.charm = get(2);
   }
+  const mate = OTOMO.list(course)[get(5) - 1]; if (mate) o.otomo = mate;      // おともが いるときだけ 項目を 足す
   return o;
 }
 
@@ -1633,7 +1759,7 @@ M.judgeAny = judgeAny; M.correctInput = correctInput; M.wrongInput = wrongInput;
 M.sol = { markup: solMarkup, contains: solContains, shapes: SHAPE_ORDER };
 M.draw = { geom: DRAW, svg: drawSVG, boxX: boxX, boxHit: boxHit, histPos: histPos, histHit: histHit, scPos: scPos, scHit: scHit, plotFig: plotFig, answerFig: answerFig, asFigChoice: asFigChoice, autoAlts: autoAlts, tableHTML: tableHTML, step: plotStep, histMax: histMax };
 M.path = { find: findPath }; M.MOVE_MS = MOVE_MS;
-M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.revenge = REVENGE; M.trainFoes = trainFoes;
+M.rules = rules; M.JOBS = JOBS; M.buildQuestion = buildQuestion; M.bossIds = bossIds; M.cardMap = cardMap; M.qSig = qSig; M.revenge = REVENGE; M.otomo = OTOMO; M.trainFoes = trainFoes;
 M.ENCOUNTER = ENCOUNTER; M.FOE_REWARD = FOE_REWARD; M.EXPLAIN_MIN_MS = EXPLAIN_MIN_MS;
 M.password = { encode: pwEncode, decode: pwDecode, alphabet: PW };
 M.kyuka = { RE: KYUKA_RE, SEASONS: KYUKA_SEASONS, NOTE: KYUKA_NOTE, subject: kyukaSubject, season: kyukaSeason, name: kyukaName, parse: kyukaParse, read: kyukaRead, claims: kyukaClaims, pending: kyukaPending, rounds: kyukaRounds,
@@ -1648,7 +1774,7 @@ M.newState = function (c) {
   return { v: 1, name: c.name, gender: c.gender ? 1 : 0, job: c.job, lv: 1, xp: 0, hp: rules.maxHp(1, c.job), gold: 20, items: { herb: 3, bell: 0, book: 0, charm: 0 },
     scrolls: {}, color: 0, flags: {}, titles: [], title: null, pos: null, dun: null, combo: 0, review: [],
     stats: { battles: 0, correct: 0, wrong: 0, maxCombo: 0, mistakes: {}, types: {} }, days: { last: '', streak: 0 }, sound: false, dpad: false, figChoice: false,
-    kyuka: {}, wardrobe: {}, costume: null,
+    kyuka: {}, wardrobe: {}, costume: null, otomo: OTOMO.clean(null),
     revenge: null };            // リベンジの 持ちこし { t: 型, s: まちがえた問題の しるし, o: 型の opt }。その前の 3つは 休み課題の ごほうび: 受け取りずみの印・持っている衣装・着ている衣装
 };
 /* セーブを 読み直す(ブラウザの load と テストが 使う)。版が上がって 項目が増えても 消えないよう 初期値で 補う。読めなければ null */
@@ -1661,7 +1787,7 @@ M.restoreState = function (d) {
   st.kyuka = kyukaClaims(d.kyuka);
   st.wardrobe = {}; if (d.wardrobe && typeof d.wardrobe === 'object') Object.keys(COSTUMES).forEach(function (c) { if (d.wardrobe[c]) st.wardrobe[c] = 1; });
   st.costume = COSTUMES[d.costume] && st.wardrobe[d.costume] ? d.costume : null;
-  st.revenge = REVENGE.clean(d.revenge);
+  st.revenge = REVENGE.clean(d.revenge); st.otomo = OTOMO.clean(d.otomo);
   if (!(st.hp > 0)) st.hp = rules.maxHp(st.lv, st.job) || 1;            // HP 0 の 記録(戦闘の 途中で 残ったもの)からは 始めない
   st.v = 1; return st;
 };
@@ -1731,6 +1857,7 @@ M.start = function (courseId, mount, host) {
   const CARDS = cardMap(course);
   function randIn(r) { return r[0] + Math.floor(Math.random() * (r[1] - r[0] + 1)); }
   const P = { x: 0, y: 0, tx: 0, ty: 0, px: 0, py: 0, dir: 'down', moving: false, t: 0 };
+  const FO = { x: -1, y: -1, key: '' };           // おともの いるマス(主人公の 1つ前の マス。通れるかどうかには 関係しない)
   const input = { dir: null, lock: false };
   const wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   const job = function () { return jobOf(S.job); };
@@ -1858,8 +1985,10 @@ M.start = function (courseId, mount, host) {
   function hud() {
     if (!S) { $('hudl').textContent = course.title; return; }
     const mh = maxHp(), low = S.hp <= mh * 0.3;
-    $('hudl').innerHTML = escH(S.name) + ' Lv' + S.lv + ' <span class="' + (low ? 'low' : '') + '">HP ' + S.hp + '/' + mh + '</span> ' + S.gold + 'G' +
+    const hl = $('hudl'); hl.className = '';
+    hl.innerHTML = '<span class="h1">' + escH(S.name) + ' Lv' + S.lv + '</span> <span class="' + (low ? 'low' : '') + '">HP ' + S.hp + '/' + mh + '</span> ' + S.gold + 'G' +
       (S.combo >= 2 ? ' <span class="cmb">' + S.combo + 'コンボ</span>' : '');
+    if (hl.scrollWidth > hl.clientWidth) hl.className = 'two';           // 1行に 入らないときは 小さい文字の 2行に する(右の「メニュー」「♪」を おし出さない)
     foesShow();
   }
   /* ダンジョンの 階で 出会う敵の のこり(ENCOUNTER.floorFoes 体まで)。S.dun.met = { 階: 出会った数 } */
@@ -2100,12 +2229,24 @@ M.start = function (courseId, mount, host) {
       if (!c || c.solid) { S.pos = Object.assign({}, course.start); cur = staticMap(S.pos.map); }
       P.x = S.pos.x; P.y = S.pos.y;
     }
-    P.moving = false; P.px = P.x * 16; P.py = P.y * 16; route = null;
+    P.moving = false; P.px = P.x * 16; P.py = P.y * 16; route = null; placeFollower(false);
     /* 次の敵までの 歩数(stepsLeft)は ここでは もどさない(戦闘のあとも loadMap を 通るため。もどすのは 階に 入ったとき) */
     if (mode === 'map') playBgmFor();
     foesShow();
   }
   function playBgmFor() { const b = cur.bgm; if (bgmName !== b || !bgmTracks) playBgm(b); }
+  /* おともを 主人公の となり(できれば 後ろ)の あいている マスに 置く。となりに いて、同じ マップなら そのまま */
+  function placeFollower(force) {
+    const key = S.dun ? S.dun.id + ':' + S.dun.seed + ':' + S.dun.floor : S.pos.map;
+    if (!force && FO.key === key && Math.abs(FO.x - P.x) + Math.abs(FO.y - P.y) === 1) return;
+    FO.key = key; FO.x = P.x; FO.y = P.y;
+    const back = { up: 'down', down: 'up', left: 'right', right: 'left' }[P.dir];
+    [back, 'left', 'right', 'down', 'up'].some(function (d) {
+      const x = P.x + DV[d][0], y = P.y + DV[d][1], c = cur.cell(x, y);
+      if (!c || c.solid || c.event || c.k) return false;
+      FO.x = x; FO.y = y; return true;
+    });
+  }
   function setPos(x, y) { P.x = x; P.y = y; P.px = x * 16; P.py = y * 16; P.moving = false; if (S.dun) { S.dun.x = x; S.dun.y = y; } else { S.pos.x = x; S.pos.y = y; } }
   const DV = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   function tryMove(d) {
@@ -2125,7 +2266,7 @@ M.start = function (courseId, mount, host) {
     if (busy || modal) return;
     if (P.moving) {
       P.t += dt / MOVE_MS;
-      if (P.t >= 1) { P.moving = false; setPos(P.tx, P.ty); arrive(); }
+      if (P.t >= 1) { P.moving = false; FO.x = P.x; FO.y = P.y; setPos(P.tx, P.ty); arrive(); }
       else { P.px = (P.x + (P.tx - P.x) * P.t) * 16; P.py = (P.y + (P.ty - P.y) * P.t) * 16; }
     }
     if (P.moving || busy) return;
@@ -2190,7 +2331,7 @@ M.start = function (courseId, mount, host) {
     sfx('stairs'); await fx('fade', 180);
     S.dun.floor = n; cur = dungeonMap();
     const p = at === 'exit' ? cur.floor.exit : cur.floor.start;
-    setPos(p.x, p.y); stepsLeft = randIn(ENCOUNTER.floorStart); playBgmFor(); save();
+    setPos(p.x, p.y); placeFollower(true); stepsLeft = randIn(ENCOUNTER.floorStart); playBgmFor(); save();
     const d = cur.dun; showMsg(''); foesShow();
     toast(d.name + ' ' + floorLabel(d, n) + (cur.isBoss ? '(目安Lv ' + course.enemies[d.boss].level + ')' : ''));
   }
@@ -2262,7 +2403,11 @@ M.start = function (courseId, mount, host) {
         ctx.fillStyle = '#f8d820'; ctx.fillRect(Math.min(x, x + sx * 3), y, 4, 1); ctx.fillRect(x, Math.min(y, y + sy * 3), 1, 4);
       });
     }
-    const bob = P.moving && P.t > 0.5 ? 1 : 0;
+    const bob = P.moving && P.t > 0.5 ? 1 : 0, mate = OTOMO.cur(course, S);
+    if (mate && (P.moving || FO.x !== P.x || FO.y !== P.y)) {                    // おとも: 主人公が 出た マスへ ついて行く。主人公より 先に かく(主人公が 前)
+      const k = P.moving ? Math.min(1, P.t) : 0;
+      ctx.drawImage(enemyCanvas(course.enemies[mate]), Math.round((FO.x + (P.x - FO.x) * k) * 16) - camx, Math.round((FO.y + (P.y - FO.y) * k) * 16) - camy - 1 - (P.moving ? 1 - bob : Math.floor(t / 500) % 2), 16, 16);
+    }
     ctx.drawImage(heroCanvas(S.job, S.gender, S.color, S.costume), Math.round(P.px) - camx, Math.round(P.py) - camy - 2 - bob);
   }
 
@@ -2395,12 +2540,12 @@ M.start = function (courseId, mount, host) {
   }
   async function openMenu() {
     for (;;) {
-      const c = await choose(['つよさ・称号', 'どうぐ', '音:' + (soundOn ? 'オン' : 'オフ'), '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', '休み課題の ごほうび', 'とじる'],
+      const c = await choose(['つよさ・称号', 'どうぐ', 'おとも', '十字キー:' + (S.dpad ? 'オン' : 'オフ'), '図の問題:' + (S.figChoice ? 'えらぶ' : 'かく'), '記録のことば', '町へ もどる', '休み課題の ごほうび', 'とじる'],
         { cols: 2, prompt: 'メニュー(歩く:マップをタップ)' });
       if (c === 7) { await kyukaScreen(); continue; }
       if (c === 0) await statusScreen();
       else if (c === 1) { if (await itemMenu(false) === 'bell') break; }
-      else if (c === 2) setSound(!soundOn);
+      else if (c === 2) await otomoScreen();                                 // 音は 右上の「♪」で 切りかえる
       else if (c === 3) { setPad(!S.dpad); save(); }
       else if (c === 4) { S.figChoice = !S.figChoice; save(); }                // 図をかく問題を「かく」か「4つの図から えらぶ」か
       else if (c === 5) await passwordShow();
@@ -2449,6 +2594,7 @@ M.start = function (courseId, mount, host) {
   /* 問題の表示。上 = 問題文・図・式・ヒント(.qtop)、下 = 答えの部分(.qans)。入力画面では .qans を 下に固定する(fitAsk) */
   function qHTML(q, body) {
     return '<div class="q"><div class="qtop"><div class="qt">' + mathHTML(q.text) + '</div>' + (q.fig ? '<div class="qfig">' + figureSVG(q.fig) + '<div class="qz">🔍 図をタップで 大きく表示</div></div>' : '') + (q.expr ? '<div class="qe">' + mathHTML(q.expr) + '</div>' : '') +
+      (q.whisper ? '<div class="qh qw">ひそひそ: ' + mathHTML(q.whisper) + '</div>' : '') +
       (q.hintShown ? '<div class="qh">💡 ' + mathHTML(q.hint) + '</div>' : '') + '<div class="qmore"><span>▼ 下に つづく</span></div></div><div class="qans">' + (body || '') + '<div class="qn"></div></div></div>';
   }
   /* 問題文の部分(.qtop)に 続きが あるときだけ、下の はしに「▼ 下に つづく」を 出す(.qmore は 高さ 0 で、置き場所の計算を 変えない) */
@@ -2788,11 +2934,13 @@ M.start = function (courseId, mount, host) {
     await say(bt.name + 'の こうげき! ' + S.name + 'は ' + dmg + 'の ダメージを うけた!');
     return S.hp <= 0;
   }
+  function mateName() { return bt && bt.help ? course.enemies[bt.help.id].name : ''; }
+  function hop() { if (bt) bt.hop = performance.now() + 700; }                    // おともが 小さく はねる
   async function battle(eid, Eo, opt) {
     const E = Eo || course.enemies[eid], boss = !!E.boss;          // Eo: にがて特訓の まと など、コースにない 相手。opt.bg: 背景(修行は ダンジョンの 背景)
     bt = { E: E, name: E.name, hp: rules.enemyMaxHp(E), max: rules.enemyMaxHp(E), hints: (boss ? 2 : 1) + (job().hint || 0), turn: 0, phase: 1,
       spr: enemyCanvas(E), blink: 0, gone: false, bg: (opt && opt.bg) || cur.bg, lastType: null,
-      retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
+      help: OTOMO.begin(course, S, E.training), retry: REVENGE.begin(course, S, E.training), rights: 0, revenged: 0 };      // retry: 次に 出す リベンジ問題(はじめは 前の 戦闘からの 持ちこし)、revenged: リベンジ成功の 回数
     S.stats.battles++;
     playBgm(null); sfx('encounter'); await fx('flash', 450);
     mode = 'battle'; setStage('battle'); enameUpdate(); playBgm(boss ? 'boss' : 'battle');
@@ -2814,6 +2962,14 @@ M.start = function (courseId, mount, host) {
       if (rv) toast(rv.carried ? '前の まちがいに リベンジ!' : 'リベンジ問題!', 'rv');
       if (q.plot && S.figChoice) { const q2 = asFigChoice(q, makeRng(Math.floor(Math.random() * 4294967296))); if (q2 && !checkQuestion(q2)) q = q2; }
       bt.lastType = q.type;
+      /* おともの「ひそひそ」: リベンジ問題(持ちこしも)で、解説の 1行目か ヒント。問題の 下にも 残す */
+      if (rv && bt.help && bt.help.kind === 'hiso') {
+        const w = OTOMO.whisper(q);
+        if (w.text && OTOMO.use(bt.help, 'hiso')) {
+          if (w.kind === 'line') q.whisper = w.text; else q.hintShown = true;
+          hop(); sfx('chest'); await say(mateName() + 'が ひそひそ……\n' + (w.kind === 'line' ? '' : '💡 ') + w.text);
+        }
+      }
       if (job().jest && Math.random() < 0.18) await say(JEST[Math.floor(Math.random() * JEST.length)].replace('{n}', S.name));
       let acted = false;
       while (!acted && !result) {
@@ -2833,6 +2989,10 @@ M.start = function (courseId, mount, host) {
             const show = won ? banner('リベンジ成功!', '', 'revenge', 'rv') : null;
             await say((S.combo >= 2 ? S.combo + '問連続 正解! ' : '正解! ') + bt.name + 'に ' + dmg + 'の ダメージ!');
             await show;
+            if (won) {                                          // おともの「てあて」
+              const h = OTOMO.heal(S.hp, maxHp());
+              if (h > 0 && OTOMO.use(bt.help, 'teate')) { S.hp += h; hop(); sfx('heal'); hud(); await say(mateName() + 'の てあて! HPが ' + h + ' 回復した。'); }
+            }
             if (bt.hp <= 0) { result = 'win'; break; }
             if (E.phase2 && bt.phase === 1 && bt.hp <= bt.max / 2) {
               bt.phase = 2; await fx('flash', 450); bt.name = E.phase2.name; bt.spr = enemyCanvas(E, true); enameUpdate();
@@ -2851,7 +3011,8 @@ M.start = function (courseId, mount, host) {
             await showExplain(q, { mistake: mk });            // 誤答の ひとことは 解説の「ポイント」欄に 出す
             if (E.training) await say('まとは びくとも しない。解説を 見直して、もう一度!');      // 特訓では 反撃しない
             else {
-              const half = !!bt.charm; if (half) { bt.charm = false; await say('まもりの札が 光った! 反撃が 半分に なる。'); }
+              let half = !!bt.charm; if (half) { bt.charm = false; await say('まもりの札が 光った! 反撃が 半分に なる。'); }
+              else if (OTOMO.use(bt.help, 'tate')) { half = true; hop(); await say(mateName() + 'が 前に 出た! 反撃が 半分に なった。'); }      // 札が 光ったときは とっておく(重ねない)
               if (await enemyAttack(half ? 0.5 : 1)) { result = 'lose'; break; }
             }
           }
@@ -2896,6 +3057,11 @@ M.start = function (courseId, mount, host) {
     }
     if (S.lv >= rules.levelCap(course, S.flags)) S.xp = 0;
     if (job().regen) { const h = Math.min(maxHp() - S.hp, Math.ceil(maxHp() * job().regen)); if (h > 0) { S.hp += h; await say('僧侶の いのりで HPが ' + h + ' 回復した。'); } }
+    if (!E.training && OTOMO.win(course, S, eid, Math.random())) {
+      const f = OTOMO.EFFECTS[course.otomo[eid]], now = OTOMO.cur(course, S);
+      bt.join = enemyCanvas(E); bt.hop = performance.now() + 1400; save(); sfx('title');
+      await say(E.name + 'が ついてきた! 旅の おともに なった。\n【' + f.name + '】' + f.desc + (now === eid ? '' : '\n(いま いっしょなのは ' + course.enemies[now].name + '。メニューの「おとも」で かえられる)'));
+    }
     await checkTitles();
   }
   async function loseBattle() {
@@ -2911,6 +3077,9 @@ M.start = function (courseId, mount, host) {
     ctx.fillStyle = bg[0]; ctx.fillRect(0, 0, 240, 112);
     ctx.fillStyle = bg[1]; ctx.fillRect(0, 80, 240, 32);
     ctx.fillStyle = bg[2]; for (let i = 0; i < 5; i++) ctx.fillRect(0, 82 + i * 7, 240, 1);
+    const jump = bt.hop > t ? Math.round(Math.abs(Math.sin((bt.hop - t) / 110)) * 8) : 0;
+    if (bt.help) ctx.drawImage(enemyCanvas(course.enemies[bt.help.id]), 10, 74 - jump, 32, 32);      // おとも: 左下に 小さく(敵の 名前・HP・敵の 絵に 重ならない)
+    if (bt.join) ctx.drawImage(bt.join, 96, 50 - jump, 48, 48);                                       // ついてきた 敵
     if (bt.gone) return;
     if (bt.blink > t && Math.floor(t / 60) % 2) return;
     const sp = bt.spr, sc = 4, w = sp.width * sc, h = sp.height * sc;
@@ -2993,10 +3162,34 @@ M.start = function (courseId, mount, host) {
       };
     });
   }
+  /* メニューの「おとも」: 図鑑と 入れかえ。まだ 会っていない 敵は 影と「？？？」 */
+  function otomoScreen() {
+    return new Promise(function (res) {
+      const list = OTOMO.list(course);
+      function render() {
+        const met = OTOMO.met(course, S), now = OTOMO.cur(course, S);
+        ov('<div class="card"><h2>おとも図鑑</h2><div class="otn">' + met.length + ' / ' + list.length + '</div>' + (now ? '<div class="otn">いま いっしょ:' + escH(course.enemies[now].name) + '</div>' : '') +
+          (met.length ? '<div class="lab">いっしょに 歩く おともを えらぼう</div>' : '<p class="note">まだ おともが いない。敵に 勝つと、ついてくることが ある。</p>') +
+          '<div class="otl">' + list.map(function (id) {
+            const ok = met.indexOf(id) >= 0;
+            return '<button data-o="' + id + '" class="' + (ok ? 'got' : 'yet') + (id === now ? ' sel' : '') + '"' + (ok ? '' : ' disabled') + '><canvas data-e="' + id + '" width="32" height="32"></canvas><span>' + (ok ? escH(course.enemies[id].name) + '<small>' + OTOMO.EFFECTS[course.otomo[id]].name + '</small>' : '？？？') + '</span></button>';
+          }).join('') + '</div><div class="lab">おともの 助け(1回の 戦闘で 1度だけ)</div><p class="note">' + Object.keys(OTOMO.EFFECTS).map(function (k) { return '【' + OTOMO.EFFECTS[k].name + '】' + OTOMO.EFFECTS[k].desc; }).join('<br>') +
+          '</p><button id="clb" class="big">とじる</button></div>');
+        Array.from(ovEl.querySelectorAll('canvas[data-e]')).forEach(function (c) { drawTo(c, enemyCanvas(course.enemies[c.getAttribute('data-e')])); });
+      }
+      render();
+      ovEl.onclick = function (e) {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.id === 'clb') { ovClose(); save(); return res(); }
+        const id = b.getAttribute('data-o');
+        if (id && OTOMO.own(S.otomo.dex, id)) { S.otomo.cur = id; sfx('heal'); save(); const keep = ovEl.onclick, st = ovEl.scrollTop; render(); ovEl.onclick = keep; ovEl.scrollTop = st; }
+      };
+    });
+  }
   function passwordShow() {
     return new Promise(function (res) {
       const pw = pwEncode(course, S), g = pw.match(/.{1,5}/g).join(' ');
-      ov('<div class="crt"><h2>記録のことば</h2><p class="note">ノートに 書き写しておくと、機種変更や 別の端末でも つづきから 遊べます。(レベル・ゴールド・たおしたボス・称号・公式の巻物・服の色を 記録。場所は 町から)</p><div class="pw">' + g + '</div><button id="clb" class="big">とじる</button></div>');
+      ov('<div class="crt"><h2>記録のことば</h2><p class="note">ノートに 書き写しておくと、機種変更や 別の端末でも つづきから 遊べます。(レベル・ゴールド・たおしたボス・称号・公式の巻物・服の色を 記録。おともは いっしょに 歩いている 1体だけ。場所は 町から)</p><div class="pw">' + g + '</div><button id="clb" class="big">とじる</button></div>');
       ovEl.onclick = function (e) { if (e.target.id === 'clb') { ovClose(); res(); } };
     });
   }
@@ -3013,6 +3206,7 @@ M.start = function (courseId, mount, host) {
         o.bosses.forEach(function (id) { st.flags['boss:' + id] = 1; });
         o.scrolls.forEach(function (id) { st.scrolls[id] = 1; }); st.color = o.color; st.items.book = o.book; st.items.charm = o.charm;
         st.days.streak = o.streak; st.stats.maxCombo = o.maxCombo; st.hp = rules.maxHp(st.lv, st.job);
+        if (o.otomo) OTOMO.add(course, st, o.otomo);   // 連れていた おとも(図鑑にも 入れる)
         kyukaMarkRpg(st, kyukaRecs());                 // 休み課題の 回ごとの ごほうびは 受け取りずみに(衣装は このあと もらい直せる)
         ovClose(); res(st);
       };
@@ -3100,6 +3294,8 @@ M.start = function (courseId, mount, host) {
     S.lv = parseInt(params.get('lv') || '5', 10); S.hp = maxHp(); S.gold = 123; S.days.streak = 3; S.pos = Object.assign({}, course.start);
     mode = 'map'; setStage('map'); loadMap(); hud(); setPad(params.get('pad') === '1');
     if (params.get('rich') === '1') { S.gold = 9999; S.items.book = 2; S.items.charm = 2; S.stats.types = { [Object.keys(course.types)[0]]: [1, 3] }; hud(); }     // 買い物・道具・特訓の 確認用
+    /* &otomo=敵ID(カンマで いくつでも。1つ目を 連れている。all で 全部)*/
+    (params.get('otomo') === 'all' ? OTOMO.list(course) : (params.get('otomo') || '').split(',')).forEach(function (id) { OTOMO.add(course, S, id); });
     if (a[0] === 'tap') { tapTile(parseInt(a[1], 10), parseInt(a[2], 10)); }
     else if (a[0] === 'shop') { busy = true; await shop(); busy = false; }
     else if (a[0] === 'scroll') {             // 公式の巻物を 読んだ 画面(&debug=scroll:巻物ID。&plain=1 で 巻物の 文 = KaTeX が 読みこめない ときの 見本)
@@ -3202,6 +3398,72 @@ M.start = function (courseId, mount, host) {
       busy = false; autoAnswer = null; window.__revenge = { done: true, res: out };
       ov('<div style="font-size:11px;line-height:1.6;font-weight:normal;word-break:break-all">リベンジの 検査<br>' + out.map(function (r) { return escH(JSON.stringify(Object.assign({}, r, { asked: (r.asked || []).map(function (x) { return x.t; }) }))); }).join('<br>') + '</div>');
     }
+    else if (a[0] === 'otomo') {
+      /* おともの 検査(tests/otomo.js が window.__otomo を 読む)。本物の 戦闘で、答えを 決めた 順(o・x)に 進める。&debug=otomo:dex は 図鑑、&debug=otomo:show:敵ID:順 は 画面写真用 */
+      if (a[1] === 'dex') { busy = true; await otomoScreen(); busy = false; return; }
+      if (a[1] === 'lines') {                  // 全部の型の ひそひその 文を 出して、横に 切れないか 測る(tests/otomo.js が window.__lines を 読む)
+        const bad = []; let n = 0; const nm = OTOMO.list(course).map(function (id) { return course.enemies[id].name; }).sort(function (x, y) { return y.length - x.length; })[0];
+        Object.keys(course.types).forEach(function (tid) { for (let sd = 1; sd <= 12; sd++) {
+          const q = buildQuestion(course, tid, makeRng(sd * 211 + 3)), w = OTOMO.whisper(q); if (w.kind === 'none') continue; n++;
+          showMsg('<div class="mt">' + mathHTML(nm + 'が ひそひそ……\n' + (w.kind === 'line' ? '' : '💡 ') + w.text) + '</div>'); if (msgEl.scrollWidth > msgEl.clientWidth + 1) bad.push(tid + '#' + sd + ' せりふ');
+          if (w.kind === 'line') q.whisper = w.text; else q.hintShown = true;
+          q.fig = null; showMsg(qHTML(q, '')); const el = msgEl.querySelector('.qh'); if (!el || el.scrollWidth > el.clientWidth + 1) bad.push(tid + '#' + sd + ' 問題の 下');
+        } });
+        window.__lines = { n: n, bad: bad }; return;
+      }
+      const out = [], says = []; let plan = '', full = '', rnd = null, seen = [];
+      autoAnswer = function (q) { const c = plan[0] || 'o'; plan = plan.slice(1); seen.push({ t: q.type, line: q.whisper || null, hint: !!q.hintShown, shown: q.whisper ? qHTML(q, '').indexOf('class="qh qw"') >= 0 : null }); return { judge: judgeAny(q, c === 'x' ? wrongInput(q) : correctInput(q)) }; };
+      let last = '';
+      setInterval(function () {
+        if (!modal) return;
+        const m = msgEl.querySelector('.mt'); if (m && m.textContent !== last) { last = m.textContent; says.push(last); }
+        if (modal.A) modal.A();
+      }, a[1] === 'show' ? 2000 : 5);
+      const play = async function (name, eid, p, o) {
+        o = o || {}; const E = o.E || course.enemies[eid];
+        S.otomo = OTOMO.clean(null); if (o.mate) OTOMO.add(course, S, o.mate);
+        S.job = 'warrior'; S.lv = o.lv || Math.min(E.level + 1, rules.levelCap(course, S.flags) - 3); S.hp = o.hp || maxHp(); S.xp = 0; S.combo = 0; S.items.charm = 0; S.dun = null; S.pos = Object.assign({}, course.start);
+        S.revenge = o.revenge || null; loadMap(); plan = full = p; says.length = 0; last = ''; seen = [];
+        const real = Math.random; if (o.join !== undefined) { S.otomo.wins[eid] = o.join; if (o.first !== undefined) S.otomo.first = o.first; }
+        const pr = battle(eid, o.E); if (o.charm) bt.charm = true;
+        const result = await pr; Math.random = real;
+        const r = { name: name, eid: eid, mate: o.mate || null, result: result, says: says.slice(), seen: seen, hp: S.hp, max: maxHp(), lv: S.lv, dmg: Math.max(1, Math.round(rules.enemyDamage(E, S.lv))), half: Math.max(1, Math.round(rules.enemyDamage(E, S.lv) * 0.5)), otomo: JSON.parse(JSON.stringify(S.otomo)) };
+        out.push(r); return r;
+      };
+      busy = true;
+      try {
+        const L = OTOMO.list(course), of = function (k) { return L.filter(function (id) { return course.otomo[id] === k; }); }, boss = bossIds(course)[0], B = L.filter(function (id) { return course.enemies[id].level > 1; })[0];
+        if (a[1] === 'show') { await play('show', a[2] || B, a[3] || 'xo', { mate: params.get('otomo') || null, join: 99, first: 9 }); return; }
+        const lv = course.enemies[boss].level + 5;
+        out.push({ boss: boss, hiso: of('hiso')[0], tate: of('tate')[0], teate: of('teate')[0] });
+        await play('ひそひそ', boss, 'xoxo', { mate: of('hiso')[0], lv: lv });
+        await play('たて', boss, 'xoxo', { mate: of('tate')[0], lv: lv });
+        await play('たてと 札', boss, 'xoxo', { mate: of('tate')[0], lv: lv, charm: true });
+        await play('てあて', boss, 'xoxo', { mate: of('teate')[0], lv: lv });
+        await play('まんたん', boss, 'ooo', { mate: of('teate')[0], lv: lv });
+        await play('持ちこし', boss, 'o', { mate: of('hiso')[0], lv: lv, revenge: { t: typeId(course.enemies[boss].types[0]), s: 'x' } });
+        for (const k of ['hiso', 'tate', 'teate']) await play('特訓 ' + k, '#train', 'xoxo', { mate: of(k)[0], lv: 10, E: { name: '特訓の まと', sprite: '#train', level: 10, hp: SHOP_RULES.trainHp, atk: 1, xp: 1, training: true, types: [typeId(course.enemies[boss].types[0])] } });
+        await play('仲間になる', L[0], 'o', { join: 99, first: 9 });
+        await play('もう 図鑑に いる', L[0], 'o', { mate: L[0] });
+        await play('ボスは ならない', boss, 'o', { lv: lv, first: 9, join: 99 });
+        /* マップ: 1歩ずつ 歩いて、おともが いつも 主人公の となり(1つ前の マス)に いて、道を ふさがない */
+        const walk = { steps: 0, prev: 0, back: 0 }; S.otomo = OTOMO.clean(null); OTOMO.add(course, S, L[0]); S.pos = Object.assign({}, course.start); loadMap(); busy = false;
+        const step = async function (d) { const x = P.x, y = P.y; input.dir = d; for (let k = 0; k < 60 && !(P.moving); k++) updateMap(16); input.dir = null; for (let k = 0; k < 60 && P.moving; k++) updateMap(16); if (P.x === x && P.y === y) return false; walk.steps++; if (FO.x === x && FO.y === y) walk.prev++; return true; };
+        for (const d of ['left', 'right', 'up', 'down', 'left', 'right', 'down', 'up']) {
+          const c = cur.cell(P.x + DV[d][0], P.y + DV[d][1]); if (!c || c.solid || c.event || c.k) continue;
+          if (await step(d) && !busy) { const x = FO.x, y = FO.y, bk = { up: 'down', down: 'up', left: 'right', right: 'left' }[d]; if (await step(bk) && P.x === x && P.y === y) walk.back++; }
+        }
+        busy = true; loadMap(); walk.keep = Math.abs(FO.x - P.x) + Math.abs(FO.y - P.y); out.push({ walk: walk });
+        /* ことばで 再開 */
+        const pw = pwEncode(course, S), pr = passwordInput(); $('pwi').value = pw; $('okb').click(); const st = await pr;
+        out.push({ word: pw.length, cur: st.otomo.cur, dex: Object.keys(st.otomo.dex), want: L[0] });
+        /* メニュー → おとも図鑑 → 入れかえ */
+        autoAnswer = null; const om = openMenu(), bs = Array.from(chEl.querySelectorAll('.ch')), names = bs.map(function (b) { return b.textContent; });
+        out.push({ menu: names }); ovEl.scrollTop = 0; void om;
+      } catch (e) { out.push({ error: String(e.stack || e) }); }
+      window.__otomo = { done: true, res: out };
+      ov('<div style="font-size:11px;line-height:1.6;font-weight:normal;word-break:break-all">おともの 検査<br>' + out.map(function (r) { return escH(JSON.stringify(r)); }).join('<br>') + '</div>');
+    }
     else if (a[0] === 'sprites') {
       const list = [];
       JOBS.forEach(function (j) { list.push(heroCanvas(j.id, 0)); list.push(heroCanvas(j.id, 1)); });
@@ -3254,7 +3516,7 @@ M.start = function (courseId, mount, host) {
     } else if (a[0] === 'dun') {
       S.dun = { id: a[1], floor: parseInt(a[2] || '0', 10), seed: 12345, opened: {}, ret: course.start, x: 0, y: 0 };
       S.dun.met = { [S.dun.floor]: parseInt(params.get('met') || '0', 10) };          // &met= で この階で もう 出会った 敵の数
-      cur = dungeonMap(); setPos(cur.floor.start.x, cur.floor.start.y); foesShow();
+      cur = dungeonMap(); setPos(cur.floor.start.x, cur.floor.start.y); placeFollower(true); foesShow();
     } else if (a[0] === 'world') {            // はじめのマップの出口の先(外の世界)へ
       const lg = Object.assign({}, M.BASE_LEGEND, course.legend || {}, course.maps[course.start.map].legend || {});
       const ex = Object.keys(lg).map(function (k) { return lg[k].event; }).filter(function (e) { return e && e.type === 'map'; })[0];

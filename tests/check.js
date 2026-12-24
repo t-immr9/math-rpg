@@ -1797,6 +1797,126 @@ const PW_BEFORE = {
   console.log('  敵 ' + foes + ' 体(強さの ちがう ' + Object.keys(done).length + ' 通り)、' + cases + ' 通りの 進め方');
 })();
 
+/* ============================================================
+ * おとも(仲間モンスター)の きまりごと。画面の 動きは tests/otomo.js
+ * ============================================================ */
+/* おともの 並び順(記録のことばの 番号)。公開したあとは 変えない・消さない。敵を 足したら ここも 末尾に 足す */
+const OTOMO_ORDER = {
+  'suu1-2gakki-kimatsu': 'bunkai jukai usagi dosu heikin suzume rootbat tasuki sasori kaikyu ruiseki karasu futogo jissu miira dwarf blob soukan g_bat g_garg g_kinoko g_ghost houbutsu haichi banken shiori',
+  'suu1-3gakki-gakunenmatsu': 'henkoro yumogu sankani donhari menfuku handice m_pira m_kumo c_kani c_golem c_robo t_ring t_knight t_gar s_rei s_madou s_knight g_bat g_golem g_ring g_madou h_rei h_ring h_madou',
+  'suu2-2gakki-kimatsu': 'puchisin nezumi radbat kaeru mogura mushi kinoko hato kani kahoubat hebi ghost knight bolt risu ki fukurou heishi pierrot robo g_hebi g_knight g_fukurou g_robo lich kage banpei',
+  'suu2-3gakki-gakunenmatsu': 'dokoro kemogu shikani sehari tefuku jodice m_pira m_kumo c_kani c_golem c_robo t_ring t_knight t_gar s_rei s_madou s_knight g_bat g_golem g_ring g_madou h_rei h_ring h_madou',
+  'suuA-2gakki-kimatsu': 'koro mogura hari saikoro pira kessho fukurou komori kani kyodai robo jougi karakuri golem ring kumo ghost gargoyle kishi g_komori g_ring g_robo g_gargoyle kage bourei kataribe',
+  'suuA-3gakki-gakunenmatsu': 'yakusura koubat saimogu warigani bunhari baifuku daidice m_pira m_kumo c_kani c_golem c_robo t_ring t_knight t_gar s_rei s_madou s_knight g_bat g_golem g_ring g_madou h_rei h_ring h_madou',
+  'tameshi-suu1a': 'kame neko hotaru ari ari2 kame2'
+};
+(function otomoTests() {
+  const O = M.otomo, J = JSON.stringify, mk = () => M.newState({ name: 'ソラ', gender: 0, job: 'hero' }), KIND = ['hiso', 'tate', 'teate'], cids = Object.keys(M.courses);
+  section('おとも: 敵と 助けの 割りふり・並び順');
+  cids.forEach(function (cid) {
+    const C = M.courses[cid], L = O.list(C), zako = Object.keys(C.enemies).filter(id => !C.enemies[id].boss), cnt = KIND.map(k => L.filter(id => C.otomo[id] === k).length);
+    ok(J(L.slice().sort()) === J(zako.slice().sort()) && Object.keys(C.otomo).length === L.length, cid + ': 全部の ザコに 助けが あり、ボスは おともに ならない');
+    ok(L.length <= O.MAX, cid + ': おともは ' + O.MAX + ' 体まで(' + L.length + ')');
+    ok(Math.max(...cnt) - Math.min(...cnt) <= 1, cid + ': 3種類の 数が そろっている(' + cnt.join('・') + ')');
+    Object.keys(C.zones).forEach(z => ok(new Set(C.zones[z].enemies.map(id => C.otomo[id])).size >= 2, cid + ' ' + z + ': 草原に ちがう 助けの 敵が 2種類 以上'));
+    ok(!!OTOMO_ORDER[cid] && L.join(' ') === OTOMO_ORDER[cid], cid + ': おともの 並び順が 変わっていない');
+    console.log('  ' + cid + ': ' + L.length + ' 体(ひそひそ ' + cnt[0] + '・たて ' + cnt[1] + '・てあて ' + cnt[2] + ')');
+  });
+
+  section('おとも: 助けは 1回の 戦闘で 1度だけ・特訓では 働かない');
+  cids.forEach(function (cid) { const C = M.courses[cid]; O.list(C).forEach(function (id) {
+    const S = mk(); ok(O.begin(C, S, false) === null, cid + ': おともが いなければ 助けは ない'); O.add(C, S, id);
+    const h = O.begin(C, S, false), k = C.otomo[id];
+    ok(KIND.filter(x => x !== k).every(x => !O.use(h, x)) && O.use(h, k) === true && KIND.every(x => !O.use(h, x)) && !O.use(h, k), cid + ' ' + id + ': 自分の 助けだけを 1度だけ');
+    ok(O.use(O.begin(C, S, false), k) === true, cid + ' ' + id + ': 次の 戦闘では また 使える'); ok(O.begin(C, S, true) === null && KIND.every(x => !O.use(null, x)), cid + ' ' + id + ': にがて特訓では 働かない');
+  }); });
+  for (let max = 1; max <= 400; max++) for (const hp of [1, Math.ceil(max / 2), max - 1, max]) { const h = O.heal(hp, max); ok(h >= 0 && hp + h <= Math.max(hp, max) && h <= Math.max(1, Math.round(max * 0.1)) && (hp < max ? h >= 1 : h === 0), 'てあては 最大HPの 1割まで(' + hp + '/' + max + ')'); }
+
+  section('おとも: ひそひそから 答えが 分からない(全部の型)');
+  /* エンジンの 見分け(OTOMO.tells)を 使わずに、文字の ならびで 調べる。答えと 同じ 書き方(符号は 見ない)が 文の 中に あれば 失敗 */
+  const flat = s => String(s).replace(/−/g, '-').replace(/\s+/g, '').replace(/√\{(\d+)\}/g, '√$1'), esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const inside = function (line, ans) {
+    const a = flat(ans).replace(/^[-±]/, ''), l = flat(line), forms = [a];
+    if (a.indexOf('/') > 0) { const p = a.split('/'); forms.push('{' + p[0] + '/' + p[1] + '}'); const r = /^(\d*)√(\d+)$/.exec(p[0]); if (r) forms.push('{' + (r[1] || 1) + '/' + p[1] + '}√' + r[2]); if (/^\d+$/.test(p[0]) && /^\d+$/.test(p[1])) forms.push(String(+p[0] / +p[1])); }
+    return forms.some(f => new RegExp('(^|[^\\d.√])' + esc(f) + '(?![\\d.])').test(l));
+  };
+  cids.forEach(function (cid) {
+    const C = M.courses[cid], n = { line: 0, hint: 0, none: 0 }, types = Object.keys(C.types), n0 = fails;
+    types.forEach(function (t) { for (let sd = 1; sd <= 400; sd++) {
+      const q = M.buildQuestion(C, t, U.makeRng(sd * 6151 + 29)), w = O.whisper(q), tag = cid + ' ' + t + '#' + sd; n[w.kind]++;
+      if (w.kind === 'hint') { ok(w.text === q.hint && typeof w.text === 'string' && w.text.length > 0, tag + ': ヒントは いつもの 💡ヒントと 同じ文');
+        /* ヒントに 答えが 出ていないか。問題文に ある 数・公式に 出る 1 と 2 と 1/2・「…」の ある 例の ならびは のぞく */
+        const pb = q.text + ' ' + (q.expr || ''), hit = /…/.test(q.hint) ? [] : (q.answers || []).filter(a => typeof a === 'string' && !/^-?(0|1|2|1\/2)$/.test(a) && !/^[-+<>αβ]$/.test(a) && inside(q.hint, a) && !inside(pb, a) && !(a === 'π' && pb.indexOf('π') >= 0)); ok(!hit.length, tag + ': ヒントに 答え ' + hit.join(' と ') + ' が 出ている「' + q.hint + '」'); continue; }
+      if (w.kind === 'none') { ok(w.text === '', tag + ': ヒントからも 答えが 分かる ときは 何も 言わない'); continue; }
+      ok(w.text === q.explain[0], tag + ': 1行目は 解説の 1行目そのまま');
+      ok(['form', 'table', undefined].indexOf(q.input) >= 0, tag + ': 選ぶ・並べ替え・図を かく・不等式の 形の 問題は ヒント(' + q.input + ')');
+      ok(!q.answers.some(a => /^[-+<>αβ]$/.test(a)), tag + ': 符号を 答える 問題は ヒント');
+      const hit = q.answers.filter(a => inside(w.text, a)); ok(!hit.length, tag + ': 1行目に 答え ' + hit.join(' と ') + ' が 出ている「' + w.text + '」');
+      if (q.accept) { const ns = (flat(w.text).match(/\d+/g) || []).map(Number), two = q.answers.length === 2; ok(!two || !ns.some(x => ns.some(y => [[x, y], [-x, y], [x, -y], [-x, -y]].some(p => { try { return q.accept(p, p.map(String)) === true; } catch (e) { return false; } }))), tag + ': 1行目の 数の 組が 正解に なる「' + w.text + '」'); }
+    } });
+    if (fails === n0) console.log('  ' + cid + ': 型 ' + types.length + ' × 400 問(1行目 ' + n.line + '・ヒント ' + n.hint + '・言わない ' + n.none + ')');
+  });
+
+  section('おとも: レベル不足で 全問正解でも 勝てない ボスには、おともが いても 勝てない');
+  /* kind: 助けの 種類、wrong: まちがえる 問題の 番号。体力は 満タンから */
+  const fight = function (E, lv, job, kind, wrong) {
+    const mh = R.maxHp(lv, job), D = R.enemyDamage(E, lv), half = Math.max(1, Math.round(D * 0.5)); let hp = mh, e = R.enemyMaxHp(E), c = 0, rev = false; const h = kind ? { kind: kind, used: false } : null;
+    for (let t = 1; t < 200; t++) {
+      if (wrong.indexOf(t) >= 0) { c = 0; rev = true; hp -= O.use(h, 'tate') ? half : Math.max(1, D); if (hp <= 0) return false; }
+      else { c++; e -= R.playerDamage(lv, c, job); if (rev) { rev = false; const g = O.heal(hp, mh); if (g > 0 && O.use(h, 'teate')) hp += g; } if (e <= 0) return true; }
+      if (t % 3 === 0) { hp -= half; if (hp <= 0) return false; }
+    }
+    return false;
+  };
+  const W = [[]]; for (let a = 1; a <= 12; a++) { W.push([a]); for (let b = a + 1; b <= 12; b++) { W.push([a, b]); for (let d = b + 1; d <= 12; d++) W.push([a, b, d]); } }
+  let lost = 0, cases = 0; const seen = {};
+  cids.forEach(cid => M.bossIds(M.courses[cid]).forEach(function (bid) {
+    const E = M.courses[cid].enemies[bid], key = J([E.level, E.hp, E.atk]); if (seen[key]) return; seen[key] = 1;
+    M.JOBS.forEach(j => { for (let lv = 1; lv <= 40; lv++) { if (fight(E, lv, j.id, null, [])) continue; lost++;
+      const w = KIND.map(k => W.filter(x => { cases++; return fight(E, lv, j.id, k, x); }).map(x => k + ':' + x)).reduce((a, b) => a.concat(b), []);
+      ok(!w.length, cid + ' ' + bid + '(' + j.id + ' Lv' + lv + '): おともが いると 勝ててしまう ' + w.slice(0, 3).join(' ')); } });
+  }));
+  ok(lost > 0, '全問正解でも 勝てない 組み合わせが ある'); console.log('  勝てない 組み合わせ ' + lost + ' 通り × まちがえ方・助け = ' + cases + ' 通り');
+
+  section('おとも: なりやすさ・1体目は 3勝目までに かならず');
+  cids.forEach(function (cid) {
+    const C = M.courses[cid], L = O.list(C), RT = { field: [0.4, 3], dungeon: [0.25, 5], castle: [0.2, 5] };
+    L.forEach(function (id) {
+      const p = O.place(C, id), z = Object.keys(C.zones).some(k => C.zones[k].enemies.indexOf(id) >= 0); ok((p === 'field') === z && J(O.RATE[p]) === J(RT[p]), cid + ' ' + id + ': 場所ごとの なりやすさ(' + p + ')');
+      const S = mk(); O.add(C, S, L[(L.indexOf(id) + 1) % L.length]);                 // 2体目から: くじに はずれ続けても、同じ敵 N回目で かならず
+      let k = 1; while (!O.win(C, S, id, 0.9999)) k++; ok(k === RT[p][1] && S.otomo.cur !== id, cid + ' ' + id + ': はずれ続けても ' + RT[p][1] + '回目で かならず(' + k + ')');
+      const before = J(S.otomo); ok(!O.win(C, S, id, 0) && J(S.otomo) === before, cid + ' ' + id + ': 図鑑に いる 敵は あらためて 仲間に ならない');
+      const S2 = mk(); O.add(C, S2, L[(L.indexOf(id) + 1) % L.length]); ok(!O.win(C, S2, id, RT[p][0]), cid + ' ' + id + ': くじの はずれ'); ok(O.win(C, S2, id, RT[p][0] - 0.0001), cid + ' ' + id + ': くじの あたり');
+    });
+    for (let i = 0; i < 500; i++) { const r = U.makeRng(i + 1); let S = mk(), k = 0, got = false; while (!got && k < 9) { k++; got = O.win(C, S, r.pick(L), i % 2 ? 0.9999 : r.int(0, 9999) / 10000); if (i % 3 === 0) S = M.restoreState(JSON.parse(J(S))); } ok(got && k <= 3 && O.cur(C, S) && O.met(C, S).length === 1, cid + ': 1体目は 3勝目までに かならず(' + k + ')'); }
+    M.bossIds(C).concat(['#train', 'nai', 'constructor', '__proto__', null]).forEach(id => { const S = mk(), b = J(S); ok(!O.win(C, S, id, 0) && J(S) === b, cid + ': ' + id + ' は 仲間に ならない'); });
+  });
+
+  section('おとも: 古い セーブ・こわれた 値');
+  const old = mk(); delete old.otomo; old.gold = 77; const Lo = M.restoreState(JSON.parse(J(old))); ok(Lo && J(Lo.otomo) === J({ cur: null, dex: {}, wins: {}, first: 0 }) && Object.keys(old).every(k => J(Lo[k]) === J(old[k])), '古い セーブ(おともの 項目なし)は ほかの 項目を 変えずに 読める');
+  cids.forEach(function (cid) { const C = M.courses[cid], A = O.list(C)[0], B = M.bossIds(C)[0];
+    [null, 0, 'x', true, [], [1], {}, { cur: A }, { cur: 5, dex: 5, wins: 5, first: 'x' }, { cur: 'nai', dex: { nai: 1 } }, { cur: B, dex: { [B]: 1 } }, { cur: 'constructor', dex: { constructor: 1 } }, JSON.parse('{"cur":"__proto__","dex":{"__proto__":1}}'), { cur: {}, dex: [A], wins: { [A]: -3 }, first: -2 }, { dex: { [A]: 0 }, wins: { [A]: 1e99 }, first: NaN }].forEach(function (bad) {
+      let t = null, S = null; try { S = M.restoreState(JSON.parse(J(Object.assign(mk(), { otomo: bad })))); ok(O.cur(C, S) === null && O.met(C, S).length === 0 && O.begin(C, S, false) === null, cid + ': こわれた 値 ' + J(bad) + ' は おともなし'); const w = M.password.encode(C, S); ok(w.length === 27 && !('otomo' in M.password.decode(C, w)), cid + ': こわれた 値でも ことばは 27文字'); O.win(C, S, A, 0); ok(O.cur(C, S) === A, cid + ': そのあと 仲間に できる ' + J(bad)); } catch (e) { t = e; }
+      ok(!t, cid + ': こわれた 値 ' + J(bad) + ' で 止まる ' + t);
+    });
+    const S = mk(); O.add(C, S, A); O.win(C, S, O.list(C)[1], 0.9999); const keep = J(S.otomo); ok(J(M.restoreState(JSON.parse(J(S))).otomo) === keep, cid + ': 正しい 値は そのまま 読める');
+  });
+
+  section('おとも: 記録のことば');
+  Object.keys(PW_BEFORE).forEach(cid => PW_BEFORE[cid].forEach(w => { const o = M.password.decode(M.courses[cid], w.pw); ok(o && !('otomo' in o), cid + ': 前に 書きうつした ' + w.pw.length + '文字の ことばは「おともなし」'); }));
+  cids.forEach(function (cid) { const C = M.courses[cid]; O.list(C).forEach(function (id, i) { [0, 1].forEach(function (v2) {
+    const S = M.newState({ name: 'あいうえおか', gender: 1, job: 'mage' }); S.lv = 21; S.xp = 33; S.gold = 456; if (v2) { S.color = 3; S.items.charm = 2; }
+    const p0 = M.password.encode(C, S), o0 = M.password.decode(C, p0); O.add(C, S, id); O.list(C).slice(0, 5).forEach(x => { S.otomo.dex[x] = 1; });
+    const p = M.password.encode(C, S), o = M.password.decode(C, p), rest = Object.assign({}, o); delete rest.otomo;
+    ok(p.length === (v2 ? 29 : 27) && p0.length === p.length && !('otomo' in o0) && o.otomo === id && J(rest) === J(o0), cid + ' ' + id + ': ' + p.length + '文字の ことばから 同じ おともに もどり、ほかは 変わらない');
+    if (i === O.list(C).length - 1) { const C2 = Object.assign({}, C, { otomo: Object.fromEntries(Object.entries(C.otomo).slice(0, -1)) }), o2 = M.password.decode(C2, p); ok(o2 && !('otomo' in o2), cid + ': 知らない 番号の ことばは「おともなし」で 読める'); }
+  }); }); });
+
+  section('おとも: すうがくペットは 変わらない');
+  ok(!/otomo|おとも/.test(fs.readFileSync(path.join(__dirname, '..', 'pet.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'pet.html'), 'utf8')), 'ペットの ファイルに おともは 入っていない');
+  cids.forEach(function (cid) { const C = M.courses[cid], C2 = Object.assign({}, C); delete C2.otomo; ok(J(P.units(C)) === J(P.units(C2)) && !('otomo' in P.newState(cid)), cid + ': ペットの 単元と 記録に おともは 関係しない'); });
+})();
+
 /* 入力画面の 置き場所(画面の大きさごと)。Chrome / Edge を 画面なしで 動かす 別の検査(tests/layout.js)。
    Chrome が ない パソコンでは とばす。MATHRPG_LAYOUT=0 で とばせる(急ぐとき)。 */
 if (process.env.MATHRPG_LAYOUT !== '0') {
@@ -1828,6 +1948,14 @@ if (process.env.MATHRPG_REVENGE !== '0') {
   checks++;
   if (rr.status !== 0) { fails++; console.log('  ✗ リベンジ(ブラウザ)の 検査に 失敗(node tests/revenge.js で くりかえせる)'); }
 } else console.log('\n■ リベンジ(ブラウザ): MATHRPG_REVENGE=0 なので とばした');
+
+/* おとも: 助け・仲間に なるところ・マップ・図鑑・上の らん(ブラウザ。tests/otomo.js)。
+   Chrome が ない パソコンでは とばす。MATHRPG_OTOMO=0 で とばせる */
+if (process.env.MATHRPG_OTOMO !== '0') {
+  const or = spawnSync(process.execPath, [path.join(__dirname, 'otomo.js')], { stdio: 'inherit', timeout: 900000 });
+  checks++;
+  if (or.status !== 0) { fails++; console.log('  ✗ おとも(ブラウザ)の 検査に 失敗(node tests/otomo.js で くりかえせる)'); }
+} else console.log('\n■ おとも(ブラウザ): MATHRPG_OTOMO=0 なので とばした');
 
 console.log('\n' + (fails ? '✗ ' + fails + ' 件の 失敗(検査 ' + checks + ' 件)' : '✓ すべて合格(検査 ' + checks + ' 件)'));
 process.exit(fails ? 1 : 0);
