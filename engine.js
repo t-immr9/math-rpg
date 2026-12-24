@@ -71,7 +71,7 @@ function parseSum(raw) {
     const rest = raw.slice(1); if (rest === '' || rest[0] === '-' || hasOp(rest)) return null;
     const v = parseValue(rest); if (!v || v.sym || v.pm) return null;
     if (v.key === '0') return { key: '0', simple: false, num: 0 };
-    return { key: 'pm|0|' + v.key, simple: v.simple, num: NaN, pm: true, nums: [-v.num, v.num] };
+    return { key: 'pm|0|' + v.key, simple: v.simple, unrat: v.unrat, num: NaN, pm: true, nums: [-v.num, v.num] };
   }
   const pf = /^\((.+)\)\/(.+)$/.exec(raw), body = pf ? pf[1] : raw;
   if (!pf && (raw.indexOf('(') >= 0 || raw.indexOf(')') >= 0)) return null;
@@ -103,7 +103,7 @@ function parseSum(raw) {
   const a = ordVal(A[0], d, A[1]), b = ordVal(B[0], d, B[1]), o = A[1] <= B[1] ? [a, b] : [b, a];
   return { key: 'sum|' + o[0].key + '|' + o[1].key, simple: simple, num: a.num + b.num };
 }
-/* 文字列 → { key: 値を表す正規形, simple: 最も簡単な形か, num: 小数値 }。書き方が不正なら null */
+/* 文字列 → { key: 値を表す正規形, simple: 最も簡単な形か, unrat: 有理化だけが まだの形か, num: 小数値 }。書き方が不正なら null */
 function parseValue(raw) {
   if (typeof raw !== 'string' || raw === '') return null;
   if (SYMS[raw]) return { sym: raw, key: 'sym' + raw, simple: true, num: NaN };
@@ -119,10 +119,12 @@ function parseValue(raw) {
   if (rad === 0) n = 0;
   let simple = partSimple(a);
   if (b && (b.hasRad || b.pi || b.coef < 2 || !partSimple(b) || gcd(a.coef, b.coef) !== 1)) simple = false;
+  /* 有理化だけが まだの形(1/√3、2/√5、√2/√3 など)。2/√2・3/√3・√2/√6 のように まだ 約分できる形は ちがう */
+  const unrat = !!(b && b.hasRad && !b.pi && partSimple(a) && partSimple(b) && gcd(a.coef, b.coef) === 1 && gcd(a.coef, b.rad) === 1 && gcd(a.rad, b.rad) === 1);
   if (n === 0) return { key: '0', simple: raw === '0', num: 0 };
   for (let f = 2; f * f <= rad; f++) while (rad % (f * f) === 0) { rad /= f * f; n *= f; }
   const g = gcd(n, d); n /= g; d /= g;
-  return { key: n + '/' + d + 'r' + rad + 'p' + pi, simple: simple, num: n / d * Math.sqrt(rad) * Math.pow(Math.PI, pi) };
+  return { key: n + '/' + d + 'r' + rad + 'p' + pi, simple: simple, unrat: unrat, num: n / d * Math.sqrt(rad) * Math.pow(Math.PI, pi) };
 }
 /* 順不同グループを考えた、空欄の並べかえ一覧 */
 function indexPerms(n, groups) {
@@ -145,20 +147,22 @@ function matchKeys(keys, targetKeys, groups) {
   });
 }
 function keysOf(strs) { return strs.map(function (s) { if (s === '*') return '*'; const v = parseValue(s); return v ? v.key : null; }); }
-/* 判定: correct / unsimplified(値は合っているが約分・有理化がまだ) / wrong(+ mistake) / invalid */
+/* 正解に してよい形か:最も簡単な形か、有理化だけが まだの形(2026-12-24 先生の決定。全コースと ペット) */
+function okForm(v) { return v.simple || v.unrat === true; }
+/* 判定: correct / unsimplified(値は合っているが 約分・√ の中の整理が まだ) / wrong(+ mistake) / invalid */
 function judge(q, raws) {
   const vals = raws.map(parseValue);
   for (let i = 0; i < vals.length; i++) if (!vals[i]) return { result: 'invalid', index: i };
   const keys = vals.map(function (v) { return v.key; });
   if (matchKeys(keys, keysOf(q.answers), q.unordered)) {
-    return { result: vals.every(function (v) { return v.simple; }) ? 'correct' : 'unsimplified' };
+    return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
   }
   /* 正しい答えが 何通りもある問題(1次不定方程式の 整数解・一般解など)は、コースの accept(数値, 入力そのまま)が true なら 正解。
      accept を書かない問題は これまでどおり(answers と同じ値だけが 正解) */
   if (typeof q.accept === 'function') {
     let acc = false;
     try { acc = q.accept(vals.map(function (v) { return v.num; }), raws.slice()) === true; } catch (e) { acc = false; }
-    if (acc) return { result: vals.every(function (v) { return v.simple; }) ? 'correct' : 'unsimplified' };
+    if (acc) return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
   }
   const ms = q.mistakes || [];
   for (let i = 0; i < ms.length; i++) {
@@ -288,7 +292,8 @@ function answerMarkup(raw) {
   if (p.length === 2) { const neg = p[0][0] === '-'; return (neg ? '-' : '') + '{' + (neg ? p[0].slice(1) : p[0]) + '/' + p[1] + '}'; }
   return raw;
 }
-function fillForm(form, answers) { let k = 0; return String(form).replace(/□/g, function () { return answerMarkup(answers[k++]); }); }
+/* show: 正解の 表示(マークアップ)を 型が 決めるとき(問題の answerShow。空欄の順。なければ answers の まま) */
+function fillForm(form, answers, show) { let k = 0; return String(form).replace(/□/g, function () { const i = k++; return show && show[i] ? show[i] : answerMarkup(answers[i]); }); }
 
 /* ===== 3b. 図(SVG)=====
  * 問題の fig から SVG の文字列を作る。type: geo(円・接線・弦・三角形・グラフ)/ solid(空間図形の見取り図)/
@@ -656,7 +661,7 @@ function judgeSol(q, inp) {
   for (let i = 0; i < n; i++) if (!vals[i]) return { result: 'invalid', index: i };
   const keys = vals.map(function (x) { return x.key; }), c = q.sol;
   const ck = [c.a, c.b].map(function (x) { return x === undefined ? '' : parseValue(x).key; });
-  if (solNorm(inp.kind, !!inp.eq, keys[0], keys[1]) === solNorm(c.kind, !!c.eq, ck[0], ck[1])) return { result: vals.every(function (x) { return x.simple; }) ? 'correct' : 'unsimplified' };
+  if (solNorm(inp.kind, !!inp.eq, keys[0], keys[1]) === solNorm(c.kind, !!c.eq, ck[0], ck[1])) return { result: vals.every(okForm) ? 'correct' : 'unsimplified' };
   const ms = q.mistakes || [];
   for (let i = 0; i < ms.length; i++) {
     const sm = ms[i].sol; if (!sm || sm.kind !== inp.kind) continue;
@@ -707,7 +712,7 @@ function wrongInput(q) {
 /* 正解を 表示用のマークアップにする */
 function answerText(q) {
   const kind = q.input || 'form';
-  if (kind === 'form') return fillForm(q.form, q.answers);
+  if (kind === 'form') return fillForm(q.form, q.answers, q.answerShow);
   if (kind === 'table') return q.answers.map(answerMarkup).join(', ');
   if (kind === 'boxplot') return q.plot.v.map(function (x, i) { return BOXN[i] + ' ' + figNum(x); }).join('、');
   if (kind === 'hist') return '度数 ' + q.plot.freqs.join(', ');
@@ -2845,7 +2850,7 @@ M.start = function (courseId, mount, host) {
         }
         const raws = cells.map(raw), j = judgeAny(q, kind === 'ineq' ? { kind: shape, eq: eq, raws: raws } : raws);
         if (j.result === 'invalid') { act = Math.min(j.index, Math.max(0, cells.length - 1)); note = '書き方を たしかめよう(例:2√3、5π、0.5、− は先頭)'; return render(); }
-        if (j.result === 'unsimplified') { note = '値は 合っている! 約分・有理化して、最も簡単な形に 直そう'; sfx('cursor'); return render(); }
+        if (j.result === 'unsimplified') { note = '値は 合っている! 約分できないか、√ の中を 簡単に できないか 見直そう'; sfx('cursor'); return render(); }
         return finish({ judge: j });
       }
       function key(k) {
@@ -2884,6 +2889,7 @@ M.start = function (courseId, mount, host) {
         else if (k === 'next') { if (c.den !== null && p === 'num') c.part = 'den'; else act = (act + 1) % cells.length; }
         sfx('cursor'); render();
       }
+      const OKL = '<span style="white-space:nowrap">けってい</span>';      // 幅 320 でも 1行で 出す
       const kb = function (k, cls, label) { return '<button class="k' + (cls ? ' ' + cls : '') + '" data-k="' + escH(k) + '">' + (label || KEYLABEL[k] || k) + '</button>'; };
       let h = '';
       if (kind === 'choice' || kind === 'order') {
@@ -2899,7 +2905,7 @@ M.start = function (courseId, mount, host) {
         });
       }
       /* いちばん下の段: 公式カードの ある型は [ヒント][📖公式][もどる][けってい]、ない型は [ヒント][もどる][けってい(2つぶん)]。段の数は 変わらない */
-      h += kb('hint', 'f') + (CARDS[q.type] ? kb('card', 'f') + kb('back', 'f') + kb('ok', 'ok one', 'けってい') : kb('back', 'f') + kb('ok', 'ok', 'けってい'));
+      h += kb('hint', 'f') + (CARDS[q.type] ? kb('card', 'f') + kb('back', 'f') + kb('ok', 'ok one', OKL) : kb('back', 'f') + kb('ok', 'ok', OKL));
       keysEl.innerHTML = h; keysEl.className = 'on'; padEl.style.display = 'none';
       keysEl.onpointerdown = function (e) { const k = e.target.closest('.k'); if (k) { e.preventDefault(); ensureAudio(); key(k.getAttribute('data-k')); } };
       modal = { noTap: true, key: function (e) {

@@ -172,11 +172,25 @@ section('エンジン: 答えの判定');
   const q = { answers: ['√3/2'] };
   ok(U.judge(q, ['√3/2']).result === 'correct', '√3/2 は正解');
   ok(U.judge(q, ['2√3/4']).result === 'unsimplified', '2√3/4 は「約分しよう」');
-  ok(U.judge(q, ['3/2√3']).result === 'unsimplified', '3/2√3 は「有理化しよう」');
+  ok(U.judge(q, ['3/2√3']).result === 'unsimplified', '3/2√3 は 有理化すると まだ 約分できるので「直そう」');
   ok(U.judge(q, ['√12/4']).result === 'unsimplified', '√12/4 は「簡単にしよう」');
   ok(U.judge(q, ['1/2']).result === 'wrong', '1/2 は不正解');
   ok(U.judge(q, ['√']).result === 'invalid', '√ だけは 書き方の誤り');
-  ok(U.judge({ answers: ['-√3/3'] }, ['-1/√3']).result === 'unsimplified', '-1/√3 は 有理化を促す');
+  ok(U.judge({ answers: ['-√3/3'] }, ['-1/√3']).result === 'correct', '-1/√3 は 正解(2026-12-24 先生の決定。前は 有理化を 促していた)');
+  /* 有理化していない形も 正解(全コースと ペット)。約分・√ の中の 整理が まだの形は 入れ直し、値が ちがえば 不正解 */
+  const J1 = (a, x) => U.judge({ answers: [a] }, [x]).result;
+  [['√3/3', '1/√3'], ['√2/2', '1/√2'], ['-√2/2', '-1/√2'], ['2√5/5', '2/√5'], ['-2√5/5', '-2/√5'], ['√6/3', '√2/√3'], ['√2/4', '1/2√2'], ['3√2/2', '3/√2'], ['40√6/3', '40√2/√3'], ['±√3/3', '±1/√3']].forEach(p => {
+    ok(J1(p[0], p[1]) === 'correct', p[1] + ' は ' + p[0] + ' と 同じく 正解'); ok(J1(p[0], p[0]) === 'correct', p[0] + ' は 今までどおり 正解');
+    if (p[0][0] !== '±') ok(J1(p[0], p[1][0] === '-' ? p[1].slice(1) : '-' + p[1]) === 'wrong', p[1] + ' の 符号ちがいは 不正解');
+  });
+  [['1/2', '2/4'], ['2√2', '√8'], ['√2/4', '1/√8'], ['√2', '2/√2'], ['√3', '3/√3'], ['√3/3', '√2/√6'], ['√2', '√6/√3'], ['√3/3', '2/2√3'], ['1/2', '1/√4'], ['√3/3', '3/√27'], ['√3/3', '3√3/9']].forEach(p => ok(J1(p[0], p[1]) === 'unsimplified', p[1] + ' は 入れ直し(' + J1(p[0], p[1]) + ')'));
+  [['√3/3', '1/√2'], ['√3/3', '√3'], ['√3/3', '-1/√3'], ['√2/2', '1/2'], ['√2/2', '1/√3'], ['2√5/5', '1/√5'], ['2√5/5', '√5/2'], ['√6/3', '√3/√2']].forEach(p => ok(J1(p[0], p[1]) === 'wrong', p[1] + ' は ' + p[0] + ' の 不正解'));
+  ok(U.judge({ answers: ['√5/5', '-2√5/5'] }, ['1/√5', '-2/√5']).result === 'correct' && U.judge({ answers: ['√5/5', '-2√5/5'] }, ['1/√5', '-2√5/5']).result === 'correct', '2つ 答える: 有理化していない形・まぜた形');
+  ok(U.judge({ answers: ['√5/5', '1/2'] }, ['1/√5', '2/4']).result === 'unsimplified' && U.judge({ answers: ['√5/5', '1/2'] }, ['1/√5', '1/3']).result === 'wrong', '2つ 答える: 片方が 約分前なら 入れ直し、ちがえば 不正解');
+  ok(U.judge({ answers: ['√3/3', '√2/2'], unordered: [[0, 1]] }, ['1/√2', '1/√3']).result === 'correct', '順不同でも 有理化していない形は 正解');
+  ok(U.judge({ answers: ['√3/3'], accept: v => Math.abs(v[0] * v[0] - 1 / 3) < 1e-9 }, ['-1/√3']).result === 'correct', 'accept の 問題でも 正解');
+  ok(M.judgeAny({ input: 'ineq', sol: { kind: 'between', eq: true, a: '-√2/2', b: '√3/3' }, mistakes: [] }, { kind: 'between', eq: true, raws: ['-1/√2', '1/√3'] }).result === 'correct', '不等式の 境界でも 正解');
+  ok(U.fillForm('a = □, b = □', ['√2/2', '3'], ['{1/√2}(= {√2/2})', null]) === 'a = {1/√2}(= {√2/2}), b = 3', 'answerShow は 表示だけを 変える');
   ok(U.judge({ answers: ['5π/6'] }, ['5π/6']).result === 'correct', '5π/6');
   ok(U.judge({ answers: ['5π/6'] }, ['10π/12']).result === 'unsimplified', '10π/12');
   ok(U.judge({ answers: ['0'] }, ['0']).result === 'correct', '0');
@@ -557,6 +571,12 @@ ids.forEach(function (cid) {
       if (q.fig) { const fe = figOk(tryDo(tag + ' 図', () => M.figure.svg(q.fig))); ok(!fe, tag + ' 図: ' + fe); }
       ok(q.keys.length <= (q.input === 'ineq' ? 3 : 4) && q.keys.every(k => ['√', 'π', '分数', '+', '<', '>', '.', '±', 'α', 'β'].indexOf(k) >= 0), tag + ': 追加キーは 4つまで(不等式は 3つまで)・決まった名前');
       renderOk(tag + ' 正解の表示', M.answerText(q));
+      /* 有理化がいる 答え: 1/√3 の形でも 正解。answerShow は answers と 同じ値 */
+      if (q.input === 'form') {
+        const alt = q.answers.map(a => { const m = /^(-?)(\d*)√(\d+)\/(\d+)$/.exec(a); if (!m) return a; const h = (x, y) => y ? h(y, x % y) : x, g = h(+m[3], +m[4]), r = m[3] / g, k = m[4] / g; return g === 1 ? a : m[1] + (r > 1 ? m[2] + '√' + r : m[2] || '1') + '/' + (k > 1 ? k : '') + '√' + g; });
+        if (alt.join() !== q.answers.join()) ok(M.judgeAny(q, alt).result === 'correct', tag + ': ' + alt.join('、') + ' も 正解');
+        if (q.answerShow) { ok(q.answerShow.length === q.answers.length, tag + ': answerShow の 数'); q.answerShow.forEach((x, i) => { if (x) x.replace(/\)$/, '').split('(= ').forEach(y => { const v = U.parseValue(y.replace(/[{}]/g, '')), w = U.parseValue(q.answers[i]); ok(v && w && v.key === w.key, tag + ': 表示 ' + x + ' は 答え ' + q.answers[i] + ' と 同じ値'); }); }); }
+      }
       ok(M.judgeAny(q, M.correctInput(q)).result === 'correct', tag + ': 正解を入れると 正解になる');
       ok(M.judgeAny(q, M.wrongInput(q)).result === 'wrong', tag + ': まちがいを入れると 不正解になる');
       kinds[q.input] = 1;
@@ -1709,6 +1729,7 @@ const WEIGHT = {
     one: ['g-ratio', 'ac-side', 'ac-use', 'rel-pick', 'rel-sq', 'rel-root', 'rel-tan1', 'ob-sq', 'ob-root', 'ob-tan'],      // 1手(ザコに 出してよい)
     many: ['ac-ratio', 'ac-use{"boss":1}', 'rel-sc', 'rel-tan', 'ob-rel'],                                             // 2〜3手(ボス だけ)
     readOnly: ['g-ratio'],                                                                                          // 図を 読むだけ(分母の きまりの 外)
+    shortRoot: ['rel-pick', 'rel-sq', 'rel-root', 'rel-tan1', 'ob-sq', 'ob-root', 'ob-tan'],                          // 答えに 2√2 のように √ の中を 簡単に する形を 出さない(種類は 15 以上)
     plainHalf: ['g-ratio', 'rel-pick|rel-sq|rel-root|rel-tan1', 'ob-sq|ob-root|ob-tan'], plainFoes: ['c_kani', 'c_golem', 'c_robo', 't_gar'], field: 'east'
   }
 };
@@ -1765,6 +1786,7 @@ const WEIGHT = {
         if (W.one.indexOf(k) >= 0) ok(q.answers.length === 1, tag + ': 1手の 型は 答えが 1つ');
         // 答えを 別の 計算で
         const w = tryDo(tag + ' の 計算', () => solve(id, q)); ok(w && w.length === q.answers.length && w.every((x, j) => near(val(q.answers[j]), x)), tag + ': 答え ' + J(q.answers) + ' が 別の 計算 ' + J(w) + ' と 合わない「' + q.text + '」');
+        if (W.shortRoot.indexOf(id) >= 0) ok(!/\d√/.test(q.answers.join()), tag + ': ザコの 答えに √ の中を 簡単に する形 ' + q.answers.join());
         // 分母
         if (!read) dens(src).forEach(d => { const sqv = d[0].indexOf('√') < 0 && [4, 9, 16, 25].indexOf(d[1]) >= 0; ok(d[1] <= 5 || sqv, tag + ': 分母が 大きい ' + d[2] + '「' + q.text + '」'); });
         if (!read) dens([q.text, q.answers.join(' ')].join(' ').replace(/[{}]/g, '')).forEach(d => ok(d[1] <= 5 || (/\^2/.test(q.text) && [9, 16, 25].indexOf(d[1]) >= 0), tag + ': 問題文か 答えの 分母が 大きい ' + d[2]));
@@ -1776,6 +1798,7 @@ const WEIGHT = {
       }
       kindsOf[k] = Object.keys(set).length; plain[id] = k === id ? np / N : plain[id]; ok(kindsOf[k] >= 10, k + ': 種類が 少なすぎる(' + kindsOf[k] + ')');
     });
+    W.shortRoot.forEach(id => ok(kindsOf[id] >= 15, id + ': 種類が 15 以上(' + kindsOf[id] + ')'));
     W.plainHalf.forEach(g => { const l = g.split('|'), p = l.reduce((a, id) => a + plain[id], 0) / l.length; ok(p >= 0.5, g + ': √ の ない 問題が 半分 以上(' + p.toFixed(2) + ')'); });
     W.plainFoes.forEach(e => { const l = refsOf(C.enemies[e]).filter(r => ids.indexOf(idOf(r)) >= 0), p = l.reduce((a, r) => a + plain[idOf(r)], 0) / l.length; ok(p >= 0.5, e + ': √ の ない 問題が 半分 以上(' + p.toFixed(2) + ')'); });
     ok(C.zones[W.field].enemies.some(e => refsOf(C.enemies[e]).indexOf('g-ratio') >= 0), '草原に g-ratio');
@@ -2111,6 +2134,14 @@ if (process.env.MATHRPG_REVENGE !== '0') {
   checks++;
   if (rr.status !== 0) { fails++; console.log('  ✗ リベンジ(ブラウザ)の 検査に 失敗(node tests/revenge.js で くりかえせる)'); }
 } else console.log('\n■ リベンジ(ブラウザ): MATHRPG_REVENGE=0 なので とばした');
+
+/* 有理化していない 答え: RPG の 戦闘と ペットの ごはんで 本物の キーから 入れる(ブラウザ。tests/unrat.js)。
+   Chrome が ない パソコンでは とばす。MATHRPG_UNRAT=0 で とばせる */
+if (process.env.MATHRPG_UNRAT !== '0') {
+  const ur = spawnSync(process.execPath, [path.join(__dirname, 'unrat.js')], { stdio: 'inherit', timeout: 600000 });
+  checks++;
+  if (ur.status !== 0) { fails++; console.log('  ✗ 有理化していない 答え(ブラウザ)の 検査に 失敗(node tests/unrat.js で くりかえせる)'); }
+} else console.log('\n■ 有理化していない 答え(ブラウザ): MATHRPG_UNRAT=0 なので とばした');
 
 /* おとも: 助け・仲間に なるところ・マップ・図鑑・上の らん(ブラウザ。tests/otomo.js)。
    Chrome が ない パソコンでは とばす。MATHRPG_OTOMO=0 で とばせる */
