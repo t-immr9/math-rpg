@@ -1917,6 +1917,80 @@ const OTOMO_ORDER = {
   cids.forEach(function (cid) { const C = M.courses[cid], C2 = Object.assign({}, C); delete C2.otomo; ok(J(P.units(C)) === J(P.units(C2)) && !('otomo' in P.newState(cid)), cid + ': ペットの 単元と 記録に おともは 関係しない'); });
 })();
 
+/* ------------------------------------------------------------
+ * リベンジ・おとも・ムービーを 足す前の 版(b3c2e8f)の 本物の 画面で 作った セーブと 記録のことば(tests/old-saves.json。書きかえない)
+ * ------------------------------------------------------------ */
+(function oldSaveTests() {
+  const OLD = JSON.parse(fs.readFileSync(path.join(__dirname, 'old-saves.json'), 'utf8')), J = JSON.stringify, V = M.revenge, O = M.otomo;
+  section('古い版(b3c2e8f)の セーブと 記録のことば');
+  ok(Object.keys(OLD).length === 6 && Object.keys(OLD).every(id => M.courses[id]), '見本が 6コースぶん ある');
+  Object.keys(OLD).forEach(function (cid) {
+    const C = M.courses[cid], o = OLD[cid].save, S = M.restoreState(JSON.parse(J(o))), bosses = Object.keys(o.flags).filter(f => /^boss:/.test(f)).length;
+    ok(o.lv >= 12 && bosses >= 2 && o.titles.length >= 3 && Object.keys(o.scrolls).length === 2 && o.color > 0 && !('revenge' in o) && !('otomo' in o) && !('seen' in o) && (M.kyuka.subject(C) === null || (o.costume === 'fuyu' && o.kyuka['2026fuyu:all'] === 1)), cid + ': 見本に ボス・称号・巻物・服の色・休み課題の ごほうびが 入っている');
+    ok(Object.keys(o).every(k => J(S[k]) === J(o[k])), cid + ': 古い セーブの 全部の 項目が 同じ値で 読める ' + Object.keys(o).filter(k => J(S[k]) !== J(o[k])));
+    ok(S.revenge === null && O.cur(C, S) === null && J(S.seen) === '{}', cid + ': 新しい 項目は 何もない 状態から 始まる');
+    const w = M.password.decode(C, OLD[cid].pw);            // ひらめきの書・まもりの札は、ことばには 3つまでしか 入らない(古い版から 同じ)
+    ok(w && w.name === o.name && w.gender === o.gender && w.job === o.job && w.lv === o.lv && w.xp === o.xp && w.gold === o.gold && w.herb === o.items.herb && w.bell === o.items.bell && w.book === Math.min(3, o.items.book) && w.charm === Math.min(3, o.items.charm) && w.bosses.length === bosses && w.bosses.every(b => o.flags['boss:' + b]) && J(w.titles) === J(o.titles) && w.title === o.title && w.scrolls.length === 2 && w.scrolls.every(s => o.scrolls[s]) && w.color === o.color && !('otomo' in w), cid + ': 古い ことばから レベル・ゴールド・ボス・称号・巻物・服の色が もどる');
+    ok(M.password.encode(C, S) === OLD[cid].pw, cid + ': おともが いなければ、今の版の ことばも 古い版と 同じ');
+    /* そのまま リベンジと おともが 働く */
+    const ref = C.enemies[O.list(C)[0]].types[0], rv = V.wrong(S, null, ref, 'x', false); ok(rv && V.right(S, rv, false) === true && V.right(S, null, false) === false && S.revenge === null, cid + ': 古い セーブで リベンジが 1回だけ 成功する');
+    ok([0, 1, 2].some(() => O.win(C, S, O.list(C)[0], 0.9999)) && O.cur(C, S) === O.list(C)[0], cid + ': 古い セーブで 3勝目までに おともが できる');
+  });
+})();
+
+/* ------------------------------------------------------------
+ * オープニングムービー(M.movie)の きまりごと。画面の 動きは tests/movie.js
+ * ------------------------------------------------------------ */
+(function movieTests() {
+  const V = M.movie, J = JSON.stringify, mk = () => M.newState({ name: 'ソラ', gender: 0, job: 'hero' }), cids = Object.keys(M.courses), real = cids.filter(id => /^(suu1|suu2|suuA)-/.test(id));
+  /* 全部の 場面を 50ミリ秒ごとに 動かして、絵の 置き場所を 調べる */
+  const walk = function (cast, label) {
+    const plan = V.plan(cast); ok(plan.length >= 3 && plan[plan.length - 1].id === 'title' && plan.every((s, i) => s.at === (i ? plan[i - 1].at + plan[i - 1].ms : 0)), label + ': 場面が つながっている ' + J(plan));
+    plan.forEach(function (s) {
+      const seen = {}, key = o => o.k + (o.i === undefined ? '' : o.i), cut = o => !(o.x >= 0 && o.y >= 0 && o.x + o.w <= V.W && o.y + o.h <= V.H), hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+      let last = null;
+      for (let t = 0; t <= s.ms; t += 50) {
+        const it = V.items(s.id, t, cast, false); last = it;
+        ok(it.every(o => [o.x, o.y, o.w, o.h].every(Number.isInteger) && o.w > 0 && o.h > 0) && Object.keys(seen).every(k => it.some(o => key(o) === k)), label + ' ' + s.id + ' ' + t + 'ms: 出た 絵は 消えない(点滅しない)'); it.forEach(o => { seen[key(o)] = 1; });
+        const hero = it.find(o => o.k === 'hero'), foe = it.find(o => o.k === 'foe'); if (hero && foe) ok(foe.x + foe.w <= hero.x && !cut(hero), label + ' ' + s.id + ' ' + t + 'ms: ザコは 主人公の 後ろ');
+      }
+      [last, V.items(s.id, 0, cast, true)].forEach((it, n) => { ok(!it.some(cut), label + ' ' + s.id + (n ? '(静止画)' : '') + ': 絵が 切れない ' + J(it.filter(cut))); const ch = it.filter(o => o.k !== 'seal'), se = it.filter(o => o.k === 'seal'); ok([ch, se].every(l => !l.some((a, i) => l.some((b, j) => i < j && hit(a, b)))), label + ' ' + s.id + ': 絵が 重ならない'); });
+      if (s.id === 'seal') ok(last.filter(o => o.k === 'boss').length === cast.bosses.length && last.filter(o => o.k === 'seal').length === cast.bosses.length, label + ': ボスと 封印の 数が 同じ');
+      const tx = V.text(s.id, cast, 'あいうえおか'); ok(typeof tx === 'string' && !/undefined|null|NaN/.test(tx) && (tx || s.id === 'title'), label + ' ' + s.id + ': 文 ' + tx);
+    });
+    return plan;
+  };
+
+  section('オープニング: 顔ぶれは コースの データから');
+  real.forEach(function (cid) {
+    const C = M.courses[cid], c = V.cast(C), plan = walk(c, cid), total = V.total(plan);
+    ok(plan.length === 5 && total >= 12000 && total <= 14000, cid + ': 5場面・12〜14秒(' + total + 'ms)');
+    ok(c.maou && c.maou.id === C.dungeons.castle.boss && c.bosses.length === 4 && J(c.bosses.map(b => 'boss:' + b.id)) === J(C.dungeons.castle.need) && c.foe && !C.enemies[c.foe.id].boss && c.title === C.title, cid + ': 魔王・4体の ボス・ザコ・題名');
+    ok(V.text('night', c, 'ソラ') === 'ある夜、北の城に あかりが ともった。' && V.text('maou', c, 'ソラ') === C.enemies[c.maou.id].name && V.text('seal', c, 'ソラ').replace('\n', '') === '城の門には 4つの封印。かぎを にぎるのは、4体の ボス。' && V.text('dawn', c, 'ソラ').replace('\n', '') === 'ソラは 町を 出た。まちがえても、もう一度 いどめばいい。', cid + ': 先生の 決めた 文');
+    const last = V.intro(C, true); ok(last.length === 1 && /^町の南から 外に出よう/.test(last[0]) && /歩く/.test(last[0]) && J(V.intro(C, false)) === J(C.intro), cid + ': 流したあとは 行き先と 操作だけ、流さなかったら 今のまま');
+  });
+
+  section('オープニング: 魔王や ボスが 足りない コースでも 止まらない');
+  cids.forEach(function (cid) {
+    const C = M.courses[cid], E = C.enemies, only = f => Object.fromEntries(Object.entries(E).filter(f)), castle = C.dungeons.castle || { boss: 'nai', need: ['boss:nai'] }, D = o => Object.assign({}, C.dungeons, { castle: Object.assign({}, castle, o) });
+    const cases = { 'そのまま': {}, '魔王が いない': { enemies: only(e => e[0] !== castle.boss) }, 'ボスが 1体も いない': { enemies: only(e => !e[1].boss) }, 'ザコが いない': { enemies: only(e => e[1].boss), otomo: {} }, '敵が いない': { enemies: {}, otomo: {} }, 'ダンジョンが ない': { dungeons: {} }, '絵が ない': { sprites: {} }, 'もとの データが ない': { enemies: undefined, dungeons: undefined, sprites: undefined, otomo: undefined, title: undefined, intro: undefined }, '条件が ない': { dungeons: D({ need: undefined }) }, '知らない ボス': { dungeons: D({ need: ['boss:nai', 'x'] }) } };
+    const bs = M.bossIds(C); for (let n = 1; n <= 10; n++) cases['ボス ' + n + '体'] = { dungeons: D({ boss: bs[bs.length - 1], need: Array.from({ length: n }, (_, i) => 'boss:' + bs[i % bs.length]) }) };
+    Object.keys(cases).forEach(function (k) { let e = null; try { const C2 = Object.assign({}, C, cases[k]), c = V.cast(C2); walk(c, cid + '(' + k + ')'); V.intro(C2, true); V.intro(C2, false); } catch (x) { e = x; } ok(!e, cid + '(' + k + '): 止まる ' + (e && e.stack)); });
+  });
+
+  section('オープニング: 見た 印と お知らせ');
+  ok(J(mk().seen) === '{}', '新しい 記録は まだ 見ていない');
+  [undefined, null, 0, 'x', [], [1], {}, { movie: 0, news: '' }, { nai: 1 }, JSON.parse('{"__proto__":{"movie":1}}')].forEach(function (bad) { const S = Object.assign(mk(), { gold: 77 }); if (bad === undefined) delete S.seen; else S.seen = bad; const r = M.restoreState(JSON.parse(J(S))); ok(r && r.gold === 77 && J(r.seen) === '{}', '印が ない・こわれた セーブ ' + J(bad) + ' も 読める'); });
+  [['movie'], ['news'], ['movie', 'news']].forEach(function (ks) { const o = {}; ks.forEach(k => { o[k] = 1; }); ok(J(M.restoreState(JSON.parse(J(Object.assign(mk(), { seen: o })))).seen) === J(o) && J(V.keep(mk(), { seen: o }).seen) === J(o), '印 ' + ks + ' は 残り、やり直しても 引きつぐ'); });
+  [null, undefined, {}, { seen: 'x' }].forEach(old => ok(J(V.keep(mk(), old).seen) === '{}', '前の セーブに 印が なければ 付けない ' + J(old)));
+  ok(V.NEWS_TITLE === 'あたらしく なったよ' && J(V.NEWS) === J(['まちがえても、次の 問題に 正解すると リベンジ成功! 経験値が ふえる', '勝った敵が、旅の おともに なることが ある', 'メニューの「オープニング」で、物語が 見られる']), 'お知らせの 文(先生の 決めた 文)');
+  cids.forEach(function (cid) { const C = M.courses[cid], a = mk(), b = mk(); b.seen = { movie: 1, news: 1 }; ok(M.password.encode(C, a) === M.password.encode(C, b), cid + ': 印は 記録のことばに 入らない(ことばは 変わらない)'); });
+  Object.keys(PW_BEFORE).forEach(cid => PW_BEFORE[cid].forEach(w => ok(!!M.password.decode(M.courses[cid], w.pw), cid + ': 前に 書きうつした ことばが 読める')));
+
+  section('オープニング: すうがくペットは 変わらない');
+  ok(!/オープニング|#mv|M\.movie|リベンジ/.test(fs.readFileSync(path.join(__dirname, '..', 'pet.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'pet.html'), 'utf8')), 'ペットの ファイルに ムービーは 入っていない');
+})();
+
 /* 入力画面の 置き場所(画面の大きさごと)。Chrome / Edge を 画面なしで 動かす 別の検査(tests/layout.js)。
    Chrome が ない パソコンでは とばす。MATHRPG_LAYOUT=0 で とばせる(急ぐとき)。 */
 if (process.env.MATHRPG_LAYOUT !== '0') {
@@ -1956,6 +2030,14 @@ if (process.env.MATHRPG_OTOMO !== '0') {
   checks++;
   if (or.status !== 0) { fails++; console.log('  ✗ おとも(ブラウザ)の 検査に 失敗(node tests/otomo.js で くりかえせる)'); }
 } else console.log('\n■ おとも(ブラウザ): MATHRPG_OTOMO=0 なので とばした');
+
+/* オープニング・メニューの 10項目・お知らせ(ブラウザ。tests/movie.js)。
+   Chrome が ない パソコンでは とばす。MATHRPG_MOVIE=0 で とばせる */
+if (process.env.MATHRPG_MOVIE !== '0') {
+  const mr = spawnSync(process.execPath, [path.join(__dirname, 'movie.js')], { stdio: 'inherit', timeout: 900000 });
+  checks++;
+  if (mr.status !== 0) { fails++; console.log('  ✗ オープニング(ブラウザ)の 検査に 失敗(node tests/movie.js で くりかえせる)'); }
+} else console.log('\n■ オープニング(ブラウザ): MATHRPG_MOVIE=0 なので とばした');
 
 console.log('\n' + (fails ? '✗ ' + fails + ' 件の 失敗(検査 ' + checks + ' 件)' : '✓ すべて合格(検査 ' + checks + ' 件)'));
 process.exit(fails ? 1 : 0);

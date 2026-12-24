@@ -54,7 +54,7 @@ function checkBattles(C, res, ok) {
   const w = res.filter(function (x) { return x.walk; })[0].walk;
   ok(w.steps >= 2 && w.prev === w.steps && w.back >= 1 && w.keep === 1, L + ': マップでは いつも 1つ前の マスに いて、おともの いる マスへも 通れる ' + JSON.stringify(w));
   const p = res.filter(function (x) { return x.word; })[0]; ok(p.word === 27 && p.cur === p.want && p.dex.join() === p.want, L + ': 記録のことばで 再開すると、連れていた 1体が 図鑑にも 入る ' + JSON.stringify(p));
-  const m = res.filter(function (x) { return x.menu; })[0].menu; ok(m.length === 9 && m[2] === 'おとも' && !m.some(function (x) { return /^音/.test(x); }), L + ': メニューは「音」の かわりに「おとも」(' + m.join('/') + ')');
+  const m = res.filter(function (x) { return x.menu; })[0].menu; ok(m.length === 10 && m[2] === 'おとも' && !m.some(function (x) { return /^音/.test(x); }), L + ': メニューは「音」の かわりに「おとも」(' + m.join('/') + ')');
 }
 
 /* 自分だけの Chrome(プロフィールも 別 = セーブも 別)を 1つ 起動して job を 動かし、かならず 閉じる */
@@ -109,6 +109,7 @@ const realJob = async function (c, ok) {
   const start = async function (st) {
     await c.go('?date=2026-12-24'); await ev('localStorage.setItem(' + JSON.stringify(KEY) + ',' + JSON.stringify(JSON.stringify(st)) + ')');
     await c.go('?course=' + cid); await c.until('document.querySelector(\'#ov button[data-a="continue"]\')'); await ev('window.__err = 0; window.addEventListener("error", function () { window.__err++; }); document.querySelector(\'#ov button[data-a="continue"]\').click()'); await sleep(500);
+    await ev('(function () { const b = document.querySelector("#ov .nws #clb"); if (b) b.click(); })()');      // 前からの セーブには「あたらしく なったよ」が 出る → とじる
   };
   const saved = async function () { return JSON.parse(await ev('localStorage.getItem(' + JSON.stringify(KEY) + ')')); };
   // 上の らん: 名前 6文字・Lv40・99999G・コンボ 2けた
