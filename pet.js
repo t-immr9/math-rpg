@@ -1214,7 +1214,8 @@ P.start = function (courseId, app) {
         prev = q.type;
         qhead(mode, plan ? 'hungry' : 'fine', retry ? '同じ型の 問題で もう一度! こんどは できるよ' : mode === 'meal' ? 'あと ' + (MEAL - S.today.fed) + '問で ごはん 完了!' : mode === 'okawari' ? 'あと ' + okawariLeft() + '問で おかわり 完了!' : mode === 'legend' ? 'むずかしい 発展問題だよ。じっくり いこう' : 'おやつ、たのしみ!');
         let r;
-        if (auto) r = auto(q, api.ask(q, { hints: 1 })); else r = api.ask(q, { hints: 1 });
+        const rat = mode === 'legend' || (mode === 'snack' && tier === 'advanced');      // 応用と 伝説は 有理化した形で 答える
+        if (auto) r = auto(q, api.ask(q, { hints: 1, rat: rat })); else r = api.ask(q, { hints: 1, rat: rat });
         r = await r;
         if (!r) break;                                                             // もどる(とちゅうまでの 記録は 残る)
         const ok = r.judge.result === 'correct', mk = r.judge.mistake;
@@ -1237,7 +1238,7 @@ P.start = function (courseId, app) {
         } else {
           retry = item; snd('ng');
           qhead(mode, 'fine', 'おしい! だいじょうぶ、何も へらないよ。\n(解説を 読んだら タップ)');
-          await api.explain(q, { mistake: mk });               // 誤答の ひとことは 解説の「ポイント」欄に まとめる(engine.js の showExplain)
+          await api.explain(q, { mistake: mk, rat: rat });               // 誤答の ひとことは 解説の「ポイント」欄に まとめる(engine.js の showExplain)
         }
       }
     } catch (e) { console.error(e); }
