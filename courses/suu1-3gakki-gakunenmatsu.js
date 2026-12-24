@@ -130,22 +130,31 @@ function sameSet(x, y) { return x.slice().sort().join() === y.slice().sort().joi
 const types = {};
 
 /* ==================== 東の草原(鋭角の三角比の超基本) ==================== */
-const TRIP = [[3, 4, 5], [5, 12, 13], [8, 15, 17], [7, 24, 25], [6, 8, 10], [9, 12, 15], [20, 21, 29], [9, 40, 41]];
+/* 数の めやす(2026-12-24 先生の承認ずみ。草原・森・洞窟・塔の 型):暗算で 解ける 重さに する。ザコは 1問1手、ボスは 2〜3手。
+   sin・cos・tan の 分母は 2〜5(その 2乗の 分母は 4・9・16・25。有理化で 出る 分母は のぞく)、小数の かけ算は 10倍・100倍だけ。
+   下の 数の 表に ない 値を 足すときは、先に 先生に 確かめる(わざと 入れていない 値が ある)。検査は tests/check.js の「問題の 重さ」 */
+function pickMix(R, plain, roots, p) { return R.pick(R.chance(p) ? plain : roots); }      // plain: √ の ない 数の 組、p: それを 出す 割合
+/* 直角三角形の [対辺^2, 隣辺^2](斜辺は 2〜5)。両方の 向きを 使う */
+const TRI_INT = [[9, 16], [25, 144], [64, 225]], TRI_ROOT = [[1, 3], [1, 8], [4, 5], [1, 15], [1, 24], [4, 21]];
+function bothWays(l) { return l.concat(l.map(function (t) { return [t[1], t[0]]; })); }
+function sides3(t) { const o = sqrtQ(V(t[0])), a = sqrtQ(V(t[1])), h = sqrtQ(V(t[0] + t[1])); return { o: o, a: a, h: h, sin: div(o, h), cos: div(a, h), tan: div(o, a) }; }
+const GR_INT = bothWays(TRI_INT), GR_ROOT = bothWays(TRI_ROOT);
 types['g-ratio'] = {
   name: '直角三角形の 3辺から sin・cos・tan', level: 0,
   gen: function (R) {
-    const t = R.pick(TRIP), sw = R.chance(0.5), a = sw ? t[1] : t[0], b = sw ? t[0] : t[1], c = t[2], f = R.pick(['sin', 'cos', 'tan']), ang = Math.atan2(a, b);
-    const ans = { sin: U.fracStr(a, c), cos: U.fracStr(b, c), tan: U.fracStr(a, b) }[f];
-    const mis = f === 'sin' ? { answers: [U.fracStr(b, c)], tag: 'trig-side', msg: 'sin は 対辺 ÷ 斜辺。隣辺と 取りちがえて いないかな' }
-      : f === 'cos' ? { answers: [U.fracStr(a, c)], tag: 'trig-side', msg: 'cos は 隣辺 ÷ 斜辺。対辺と 取りちがえて いないかな' }
-        : { answers: [U.fracStr(b, a)], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺。逆に 割って いないかな' };
+    /* 図を 読むだけ(計算なし)。√ の ない 辺を 半分より 多く 出す。tan は 有理化の いらない(隣辺が 整数の)ときだけ */
+    const t = pickMix(R, GR_INT, GR_ROOT, 0.6), s = sides3(t), f = R.pick(s.a.r === 1 ? ['sin', 'cos', 'tan'] : ['sin', 'cos']), ang = Math.atan2(Math.sqrt(t[0]), Math.sqrt(t[1]));
+    const a = S(s.o), b = S(s.a), c = S(s.h), ans = S(s[f]);
+    const mis = f === 'sin' ? { answers: [S(s.cos)], tag: 'trig-side', msg: 'sin は 対辺 ÷ 斜辺なので、隣辺と 取りちがえて いないか 見直そう' }
+      : f === 'cos' ? { answers: [S(s.sin)], tag: 'trig-side', msg: 'cos は 隣辺 ÷ 斜辺なので、対辺と 取りちがえて いないか 見直そう' }
+        : { answers: [S(inv(s.tan))], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺なので、割る 順を 見直そう' };
     return {
-      text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, { a: N(a), b: N(b), c: N(c) }), form: f + ' A = □', answers: [ans], keys: ['分数'],
+      text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, { a: a, b: b, c: c }), form: f + ' A = □', answers: [ans], keys: s.o.r === 1 && s.a.r === 1 ? ['分数'] : ['√', '分数'],
       num: [Math[f](ang)],
       // ヒントは きかれている比の 1行だけ(2026-12-19 先生の承認。3つ ならべると ペットの 320×568 で 問題文の部分に 入りきらないため。3つ全部は 公式カード)
       hint: { sin: 'sin A = {対辺(高さ)/斜辺}', cos: 'cos A = {隣辺(底辺)/斜辺}', tan: 'tan A = {対辺(高さ)/隣辺(底辺)}' }[f],
-      explain: ['A の 対辺は BC = ' + a + '、隣辺は CA = ' + b + '、斜辺は AB = ' + c, f + ' A = ' + mk(ans)],
-      mistakes: U.mistakes([ans], [mis, f === 'tan' ? null : { answers: [U.fracStr(c, f === 'sin' ? a : b)], tag: 'trig-recip', msg: f + ' の 分母に どの辺を 入れるか、分母と 分子を 見直そう' }])
+      explain: ['A の 対辺は BC = ' + mk(a) + '、隣辺は CA = ' + mk(b) + '、斜辺は AB = ' + mk(c), f + ' A = ' + { sin: '{対辺/斜辺}', cos: '{隣辺/斜辺}', tan: '{対辺/隣辺}' }[f] + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [mis, f === 'tan' ? null : { answers: [S(inv(s[f]))], tag: 'trig-recip', msg: f + ' の 分母に どの辺を 入れるか、分母と 分子を 見直そう' }])
     };
   }
 };
@@ -196,23 +205,61 @@ types['g-area'] = {
 
 /* ==================== ① 鋭角の森 ==================== */
 function rootStr(n2) { return S(sqrtQ(V(n2))); }
-types['ac-ratio'] = {
-  name: '直角三角形の 2辺から sin・cos・tan(三平方の定理で 残りの辺)', level: 1,
+/* 残りの辺(1手):[対辺^2, 隣辺^2, 残りの辺]。3辺とも 整数か 短い √、きかれない 2辺の どちらかは 整数、斜辺は 5 まで */
+const AC_SIDE = (function () {
+  const out = [], short = function (n) { const s = sqrtQ(V(n)); return s.r === 1 || (s.p === 1 && s.r <= 7) || (s.p === 2 && s.r <= 3); }, whole = function (n) { return Math.sqrt(n) % 1 === 0; };
+  for (let o = 1; o <= 24; o++) for (let a = 1; o + a <= 25; a++) {
+    if (o === a || ![o, a, o + a].every(short) || sameSet([o, a], [7, 9]) || sameSet([o, a], [4, 9]) || sameSet([o, a], [2, 7])) continue;
+    [['a', a, o + a], ['b', o, o + a], ['c', o, a]].forEach(function (m) { if (whole(m[1]) || whole(m[2])) out.push([o, a, m[0]]); });
+  }
+  return out;
+})();
+const SIDE_NAME = { a: 'BC', b: 'CA', c: 'AB' };
+/* 残りの辺の 三平方の定理。s: sides3、miss: 'a'(対辺)・'b'(隣辺)・'c'(斜辺) */
+function pyth(s, miss) {
+  const v = { a: s.o, b: s.a, c: s.h }, nm = SIDE_NAME[miss], x = miss === 'c' ? 'a' : 'c', y = miss === 'b' ? 'a' : 'b', op = miss === 'c' ? ' + ' : ' - ';
+  return { nm: nm, val: v[miss], sq: sq(v[miss]).p, formula: nm + '^2 = ' + SIDE_NAME[x] + '^2' + op + SIDE_NAME[y] + '^2', calc: sqm(S(v[x])) + op + sqm(S(v[y])), x: v[x], y: v[y] };
+}
+types['ac-side'] = {
+  name: '直角三角形の 残りの辺(三平方の定理)', level: 1,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(1, 9), R.int(1, 9), R.pick(['a', 'b', 'c'])]; }, function (v) {
-      const h = v[0] + v[1], sqs = [v[0], v[1], h].filter(function (x) { return Math.sqrt(x) % 1 === 0; }).length;
-      return h <= 26 && sqs < 3 && v[0] !== v[1] && !(sameSet([v[0], v[1]], [7, 9])) && !(sameSet([v[0], v[1]], [4, 9]));
-    }, [5, 4, 'b']);
-    const o2 = v[0], a2 = v[1], h2 = o2 + a2, miss = v[2], o = sqrtQ(V(o2)), a = sqrtQ(V(a2)), h = sqrtQ(V(h2));
-    const si = div(o, h), co = div(a, h), ta = div(o, a), ans = [S(si), S(co), S(ta)], ang = Math.atan2(Math.sqrt(o2), Math.sqrt(a2));
-    const lab = { a: miss === 'a' ? '' : S(o), b: miss === 'b' ? '' : S(a), c: miss === 'c' ? '' : S(h) }, nm = { a: 'BC', b: 'CA', c: 'AB' }[miss];
-    const how = miss === 'c' ? 'AB^2 = ' + sqm(S(o)) + ' + ' + sqm(S(a)) + ' = ' + h2 : nm + '^2 = ' + sqm(S(h)) + ' - ' + sqm(miss === 'a' ? S(a) : S(o)) + ' = ' + (miss === 'a' ? o2 : a2);
+    const v = R.pick(AC_SIDE), s = sides3(v), miss = v[2], p = pyth(s, miss), ans = S(p.val), hyp = miss === 'c';
+    const lab = { a: miss === 'a' ? '' : S(s.o), b: miss === 'b' ? '' : S(s.a), c: hyp ? '' : S(s.h) }, x2 = sq(p.x).p, y2 = sq(p.y).p;
     return {
-      text: '図の 直角三角形 ABC で、sin A、cos A、tan A の 値を 求めよ。', fig: rightFig(ang / RAD, lab), form: 'sin A = □, cos A = □, tan A = □', answers: ans, keys: ['√', '分数'],
-      num: [Math.sin(ang), Math.cos(ang), Math.tan(ang)],
+      text: '図の 直角三角形 ABC で、辺 ' + p.nm + ' の 長さを 求めよ。', fig: rightFig(Math.atan2(Math.sqrt(v[0]), Math.sqrt(v[1])) / RAD, lab, miss), form: p.nm + ' = □', answers: [ans], keys: ['√'],
+      num: [hyp ? Math.hypot(num(p.x), num(p.y)) : num(p.x) * Math.sin(Math.acos(num(p.y) / num(p.x)))],
+      hint: '斜辺は AB。三平方の定理 ' + p.formula,
+      explain: ['三平方の定理より ' + p.formula + ' = ' + p.calc, p.nm + '^2 = ' + p.sq + '、' + p.nm + ' > 0 だから ' + p.nm + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [{ answers: [N(p.sq)], tag: 'sq-forget', msg: p.nm + '^2 の 値で 止まって いないか 見直そう' },
+        hyp ? { answers: [S(sqrtQ(V(Math.abs(x2 - y2))))], tag: 'pyth-minus', msg: '求める辺が 斜辺か どうか、2乗を 足すのか 引くのかを 見直そう' }
+          : { answers: [S(sqrtQ(V(x2 + y2)))], tag: 'pyth-plus', msg: '斜辺が どの辺か、2乗を 足すのか 引くのかを 見直そう' },
+        p.x.r === 1 && p.y.r === 1 ? { answers: [N(hyp ? p.x.p + p.y.p : p.x.p - p.y.p)], tag: 'pyth-nosq', msg: '辺の 長さを 2乗してから 計算したか 見直そう' } : null])
+    };
+  }
+};
+/* 残りの辺 → 三角比(2手)。残りの辺を 使う 三角比だけを 1つ きく */
+const AC_RATIO = (function () {
+  const out = [];
+  bothWays(TRI_ROOT.concat([[9, 16], [1, 4], [1, 2], [4, 12]])).concat([[1, 1], [2, 2], [4, 4]]).forEach(function (t) {
+    const s = sides3(t);
+    [['a', 'sin'], ['a', 'tan'], ['b', 'cos'], ['b', 'tan'], ['c', 'sin'], ['c', 'cos']].forEach(function (m) { if (s[m[1]].q <= 5 && (m[1] !== 'tan' || lightTan(s.tan))) out.push([t[0], t[1], m[0], m[1]]); });
+  });
+  return out;
+})();
+types['ac-ratio'] = {
+  name: '直角三角形の 2辺から 三角比(三平方の定理で 残りの辺)', level: 1,
+  gen: function (R) {
+    const v = R.pick(AC_RATIO), s = sides3(v), miss = v[2], f = v[3], p = pyth(s, miss), ans = S(s[f]), ang = Math.atan2(Math.sqrt(v[0]), Math.sqrt(v[1]));
+    const lab = { a: miss === 'a' ? '' : S(s.o), b: miss === 'b' ? '' : S(s.a), c: miss === 'c' ? '' : S(s.h) }, up2 = f === 'cos' ? s.a : s.o, dn = f === 'tan' ? s.a : s.h, raw = S(up2) + '/' + S(dn);
+    return {
+      text: '図の 直角三角形 ABC で、' + f + ' A の 値を 求めよ。', fig: rightFig(ang / RAD, lab), form: f + ' A = □', answers: [ans], keys: ['√', '分数'],
+      num: [Math[f](ang)],
       hint: 'まず 三平方の定理で 残りの辺を 求める',
-      explain: ['三平方の定理より ' + how + '、' + nm + ' = ' + mk({ a: o, b: a, c: h }[miss]), 'sin A = ' + mk(si) + '、cos A = ' + mk(co) + '、tan A = ' + mk(ta)],
-      mistakes: U.mistakes(ans, [{ answers: [S(co), S(si), '*'], tag: 'sincos-swap', msg: 'sin は 対辺 BC、cos は 隣辺 CA を 斜辺で 割る' }, { answers: ['*', '*', S(inv(ta))], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺。逆に 割って いないかな' }])
+      explain: ['三平方の定理より ' + p.nm + '^2 = ' + p.calc + ' = ' + p.sq + '、' + p.nm + ' = ' + mk(p.val),
+        f + ' A = ' + { sin: '{BC/AB}', cos: '{CA/AB}', tan: '{BC/CA}' }[f] + (S(dn) === '1' || raw === ans ? '' : ' = {' + S(up2) + '/' + S(dn) + '}') + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [f === 'tan' ? { answers: [S(inv(s.tan))], tag: 'tan-recip', msg: 'tan は 対辺 ÷ 隣辺なので、割る 順を 見直そう' }
+        : { answers: [S(f === 'sin' ? s.cos : s.sin)], tag: 'trig-side', msg: f + ' で 斜辺で 割る 辺が、対辺か 隣辺かを 見直そう' },
+        f === 'tan' ? null : { answers: [S(inv(s[f]))], tag: 'trig-recip', msg: f + ' の 分母に どの辺を 入れるか、分母と 分子を 見直そう' }])
     };
   }
 };
@@ -251,56 +298,71 @@ types['ac-90'] = {
     };
   }
 };
+/* 表の 値を 10倍・100倍するだけ。四捨五入が 表の 値でも 本当の 値でも 同じに なる 数だけを 使う */
+function useOk(L, f, d, eye) { const x = (L * Number(tab(f, d)) + eye) * 10, y = (L * Math[f](d * RAD) + eye) * 10; return Math.abs(x - Math.floor(x) - 0.5) > 0.08 && Math.round(x) === Math.round(y); }
+function dec1(x) { return (Math.round(x * 10) / 10).toFixed(1); }
+function decS(x) { return String(Math.round(x * 1e4) / 1e4); }
 types['ac-use'] = {
-  name: '三角比の利用(木の高さ・坂道。表の値で 小数第1位まで)', level: 2,
-  gen: function (R) {
-    if (R.chance(0.5)) {
-      const v = pickUntil(function () { return [R.pick([10, 12, 15, 18, 20, 25, 30]), R.int(18, 50)]; }, function (v) {
-        const x = (v[0] * Number(tab('tan', v[1])) + 1.5) * 10, y = (v[0] * Math.tan(v[1] * RAD) + 1.5) * 10;
-        return Math.abs(x - Math.floor(x) - 0.5) > 0.08 && Math.round(x) === Math.round(y);
-      }, [20, 32]);
-      const L = v[0], d = v[1], t = tab('tan', d), ans = (Math.round((L * Number(t) + 1.5) * 10) / 10).toFixed(1), no = (Math.round(L * Number(t) * 10) / 10).toFixed(1);
+  name: '三角比の利用(高さ・坂道。表の値を 10倍・100倍して 小数第1位まで)', level: 2,
+  gen: function (R, opt) {
+    if (opt && opt.boss) {                       // ボス: 10倍・100倍して、目の高さを 足す(2手)
+      const v = pickUntil(function () { return [R.pick([10, 100]), R.int(18, 50)]; }, function (v) { return useOk(v[0], 'tan', v[1], 1.5); }, [10, 32]);
+      const L = v[0], d = v[1], t = Number(tab('tan', d)), ans = dec1(L * t + 1.5), what = L === 10 ? '木' : 'ビル';
       return {
-        text: '木から ' + L + ' m 離れた 地点で、木の先を 見上げた角は ' + d + '° だった。目の高さを 1.5 m として、木の高さを 小数第1位まで 求めよ(三角比の表を 使う)。',
+        text: what + 'から ' + L + ' m 離れた 地点で、' + what + 'の いちばん上を 見上げた角は ' + d + '° だった。目の高さを 1.5 m として、' + what + 'の高さを 小数第1位まで 求めよ(三角比の表を 使う)。',
         fig: tabFig([d - 1, d, d + 1]), form: '□ m', answers: [ans], keys: ['.'], num: [Math.round((L * Math.tan(d * RAD) + 1.5) * 10) / 10],
-        hint: '(木の高さ) = (離れた距離) × tan(見上げた角) + (目の高さ)',
-        explain: [L + ' × tan ' + d + '° = ' + L + ' × ' + t + ' = ' + (L * Number(t)).toFixed(4).replace(/0+$/, '').replace(/\.$/, ''), '目の高さを 足して ' + ans + ' m'],
-        mistakes: U.mistakes([ans], [{ answers: [no], tag: 'use-eye', msg: '目の高さ 1.5 m を 足そう' }, { answers: [(Math.round((L * Number(tab('sin', d)) + 1.5) * 10) / 10).toFixed(1)], tag: 'use-sintan', msg: '高さ ÷ 水平の距離 だから tan を 使う' }])
+        hint: '(高さ) = (離れた距離) × tan(見上げた角) + (目の高さ)',
+        explain: [L + ' × tan ' + d + '° = ' + L + ' × ' + tab('tan', d) + ' = ' + decS(L * t), '目の高さを 足して ' + decS(L * t) + ' + 1.5 = ' + decS(L * t + 1.5), '小数第2位を 四捨五入して ' + ans + ' m'],
+        mistakes: U.mistakes([ans], [{ answers: [dec1(L * t)], tag: 'use-eye', msg: '目の高さを 足したか 見直そう' }, { answers: [dec1(L * Number(tab('sin', d)) + 1.5)], tag: 'use-sintan', msg: '高さと 水平の距離の 比が どの三角比か 見直そう' }])
       };
     }
-    const v = pickUntil(function () { return [R.pick([50, 80, 100, 120, 150, 200]), R.int(4, 25), R.chance(0.5)]; }, function (v) {
-      const f = v[2] ? 'sin' : 'cos', x = v[0] * Number(tab(f, v[1])) * 10, y = v[0] * Math[f](v[1] * RAD) * 10;
-      return Math.abs(x - Math.floor(x) - 0.5) > 0.08 && Math.round(x) === Math.round(y);
-    }, [100, 12, true]);
-    const L = v[0], d = v[1], up = v[2], f = up ? 'sin' : 'cos', g = up ? 'cos' : 'sin', ans = (Math.round(L * Number(tab(f, d)) * 10) / 10).toFixed(1);
+    if (R.chance(0.5)) {                         // 見上げた角 → 高さ(1手)
+      const v = pickUntil(function () { return [R.pick([10, 100]), R.int(18, 50)]; }, function (v) { return useOk(v[0], 'tan', v[1], 0); }, [10, 32]);
+      const L = v[0], d = v[1], t = Number(tab('tan', d)), ans = dec1(L * t), what = L === 10 ? '木' : 'ビル';
+      return {
+        text: what + 'の 真下から ' + L + ' m 離れた 地面の 点で、' + what + 'の いちばん上を 見上げた角は ' + d + '° だった。' + what + 'の高さを 小数第1位まで 求めよ(三角比の表を 使う)。',
+        fig: tabFig([d - 1, d, d + 1]), form: '□ m', answers: [ans], keys: ['.'], num: [Math.round(L * Math.tan(d * RAD) * 10) / 10],
+        hint: '(高さ) = (離れた距離) × tan(見上げた角)',
+        explain: ['(高さ) = ' + L + ' × tan ' + d + '° = ' + L + ' × ' + tab('tan', d), decS(L * t) + ' の 小数第2位を 四捨五入して ' + ans + ' m'],
+        mistakes: U.mistakes([ans], [{ answers: [dec1(L * Number(tab('sin', d)))], tag: 'use-sintan', msg: '高さと 水平の距離の 比が どの三角比か 見直そう' }, { answers: [dec1(L === 10 ? 100 * t : 10 * t)], tag: 'dec-shift', msg: '小数点を 動かす けたの 数を 見直そう' }])
+      };
+    }
+    const v = pickUntil(function () { return [R.pick([10, 100]), R.int(4, 25), R.chance(0.5)]; }, function (v) { const f = v[2] ? 'sin' : 'cos'; return useOk(v[0], f, v[1], 0) && dec1(v[0] * Number(tab(f, v[1]))) !== v[0] + '.0'; }, [100, 12, true]);
+    const L = v[0], d = v[1], up = v[2], f = up ? 'sin' : 'cos', g = up ? 'cos' : 'sin', t = Number(tab(f, d)), ans = dec1(L * t);
     return {
       text: '傾きの角が ' + d + '° の 坂道を ' + L + ' m 進んだ。' + (up ? '何 m 高くなったか' : '水平方向に 何 m 進んだか') + '、小数第1位まで 求めよ(三角比の表を 使う)。',
       fig: tabFig([d - 1, d, d + 1]), form: '□ m', answers: [ans], keys: ['.'], num: [Math.round(L * Math[f](d * RAD) * 10) / 10],
       hint: up ? '(高さ) = (坂道の長さ) × sin(傾きの角)' : '(水平の距離) = (坂道の長さ) × cos(傾きの角)',
-      explain: [L + ' × ' + f + ' ' + d + '° = ' + L + ' × ' + tab(f, d), '小数第2位を 四捨五入して ' + ans + ' m'],
-      mistakes: U.mistakes([ans], [{ answers: [(Math.round(L * Number(tab(g, d)) * 10) / 10).toFixed(1)], tag: 'use-sintan', msg: up ? '高さは 坂道の長さ × sin' : '水平の距離は 坂道の長さ × cos' }])
+      explain: [(up ? '(高さ)' : '(水平の距離)') + ' = ' + L + ' × ' + f + ' ' + d + '° = ' + L + ' × ' + tab(f, d), decS(L * t) + ' の 小数第2位を 四捨五入して ' + ans + ' m'],
+      mistakes: U.mistakes([ans], [{ answers: [dec1(L * Number(tab(g, d)))], tag: 'use-sintan', msg: '坂道の長さが 斜辺なので、求める 長さが 対辺か 隣辺かを 見直そう' }, { answers: [dec1(L === 10 ? 100 * t : 10 * t)], tag: 'dec-shift', msg: '小数点を 動かす けたの 数を 見直そう' }])
     };
   }
 };
 
 /* ==================== ② 相互関係の洞窟 ==================== */
-const FR = [[1, 3], [2, 3], [1, 4], [2, 5], [3, 5], [5, 13], [12, 13], [8, 17], [15, 17], [1, 5], [2, 7], [3, 7], [7, 25], [24, 25], [4, 5]];
+/* sin・cos の 値。RA_…: √ の ない 値、RT: √ の 値(その 相手は √ の ない 値)。どれも 分母は 5 まで */
+const RA_SIN = ['1/3', '2/3', '1/4', '1/5', '2/5', '3/5', '4/5'], RA_COS = ['1/3', '2/3', '1/4', '1/5', '2/5', '3/5'], RT = ['√5/3', '2√2/3', '√15/4', '√21/5', '2√6/5'];
+function other(x) { return sqrtQ(addQ(V(1), neg(sq(x)))); }                // sin → cos、cos → sin(どちらも 正と した 値)
+function lightTan(t) { return t.q <= 5 && (t.q <= 2 || t.r <= 5); }        // tan の 答えが 暗算で 書ける 形か
+function pairs(sins, coss) { return sins.map(function (v) { return ['sin', v]; }).concat(coss.map(function (v) { return ['cos', v]; })); }
+/* sin か cos の 1つから 残り2つ(tan が 重く なる 値は のぞく) */
+function scLight(l) { return l.filter(function (v) { const g = P(v[1]), o = other(g); return lightTan(v[0] === 'sin' ? div(g, o) : div(o, g)); }); }
+const REL_SC = scLight(pairs(RA_SIN.concat(RT), RA_COS.concat(RT)));
 types['rel-sc'] = {
   name: '鋭角 A で、sin(cos)から 残り2つ', level: 1,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.pick(FR), R.pick(['sin', 'cos'])]; }, function (v) { return !(v[1] === 'cos' && v[0][0] === 4 && v[0][1] === 5); }, [[1, 3], 'cos']);
-    const f = v[1], g = V(v[0][0], v[0][1]), o2 = addQ(V(1), neg(sq(g))), o = sqrtQ(o2), si = f === 'sin' ? g : o, co = f === 'sin' ? o : g, ta = div(si, co), of = f === 'sin' ? 'cos' : 'sin';
+    const v = R.pick(REL_SC), f = v[0], g = P(v[1]), o2 = addQ(V(1), neg(sq(g))), o = sqrtQ(o2), si = f === 'sin' ? g : o, co = f === 'sin' ? o : g, ta = div(si, co), of = f === 'sin' ? 'cos' : 'sin';
     const ans = [S(o), S(ta)], ang = f === 'sin' ? Math.asin(num(g)) : Math.acos(num(g));
     return {
       text: 'A は 鋭角とする。' + f + ' A = ' + mk(g) + ' のとき、' + of + ' A と tan A の 値を 求めよ。', form: of + ' A = □, tan A = □', answers: ans, keys: ['√', '分数'],
       num: [Math[of](ang), Math.tan(ang)],
       hint: 'sin^2A + cos^2A = 1 を 使う(直角三角形を かいて 三平方の定理でも よい)',
       explain: [of + '^2A = 1 - ' + f + '^2A = 1 - ' + sqm(S(g)) + ' = ' + mk(o2), of + ' A > 0 だから ' + of + ' A = ' + mk(o), 'tan A = {sin A/cos A} = ' + mk(ta)],
-      mistakes: U.mistakes(ans, [{ answers: [S(o2), '*'], tag: 'sq-forget', msg: '2乗の まま だよ。√ を とろう' }, { answers: ['*', S(inv(ta))], tag: 'tan-recip', msg: 'tan A = sin A ÷ cos A。逆に 割って いないかな' }])
+      mistakes: U.mistakes(ans, [{ answers: [S(o2), '*'], tag: 'sq-forget', msg: of + '^2A の 値で 止まって いないか 見直そう' }, { answers: ['*', S(inv(ta))], tag: 'tan-recip', msg: 'tan A で、sin A と cos A の どちらを どちらで 割るか 見直そう' }])
     };
   }
 };
-const TANL = ['2', '3', '1/2', '1/3', '2√2', '√2', '3/4', '4/3', '√5/2', '√3/3'];
+const TANL = ['2', '1/2', '2√2', '√2', '3/4', '4/3', '√5/2', '√3/3', '√15', '√21/2', '2√6'];
 types['rel-tan'] = {
   name: '鋭角 A で、tan から cos と sin(1 + tan^2A = {1/cos^2A})', level: 2,
   gen: function (R) {
@@ -310,25 +372,79 @@ types['rel-tan'] = {
       num: [Math.cos(ang), Math.sin(ang)],
       hint: '1 + tan^2A = {1/cos^2A} から cos A、sin A = tan A × cos A',
       explain: ['{1/cos^2A} = 1 + ' + sqm(S(t)) + ' = ' + mk(ic) + ' だから cos^2A = ' + mk(c2), 'cos A > 0 だから cos A = ' + mk(co), 'sin A = tan A × cos A = ' + mk(si)],
-      mistakes: U.mistakes(ans, [{ answers: [S(c2), '*'], tag: 'sq-forget', msg: 'cos^2A の まま だよ。√ を とろう' }, { answers: [S(si), S(co)], tag: 'sincos-swap', msg: 'cos と sin が 逆に なって いないかな' }])
+      mistakes: U.mistakes(ans, [{ answers: [S(c2), '*'], tag: 'sq-forget', msg: 'cos^2A の 値で 止まって いないか 見直そう' }, { answers: [S(si), S(co)], tag: 'sincos-swap', msg: 'cos A と sin A を 入れる 場所が 逆に なって いないか 見直そう' }])
     };
   }
 };
+/* 1手の型の もと(鋭角の rel-… と 鈍角の ob-… で 共通)。X: 文字(A / θ)、pre: 角の 範囲の 文 */
+const ACUTE = 'A は 鋭角とする。', OBTUSE = '90° < θ < 180° とする。';
+/* sin・cos の 一方 → もう一方の 2乗 */
+function sqQ(X, pre, f, g, ang) {
+  const of = f === 'sin' ? 'cos' : 'sin', a = sq(g), o2 = addQ(V(1), neg(a)), ans = S(o2), t = of + '^2' + X, gt = f + '^2' + X;
+  return {
+    text: pre + f + ' ' + X + ' = ' + mk(g) + ' のとき、' + t + ' の 値を 求めよ。', form: t + ' = □', answers: [ans], keys: ['√', '分数'],
+    num: [Math.pow(Math[of](ang), 2)], hint: 'sin^2' + X + ' + cos^2' + X + ' = 1 から ' + t + ' = 1 - ' + gt,
+    explain: [t + ' = 1 - ' + gt + ' = 1 - ' + sqm(S(g)), t + ' = 1 - ' + mk(a) + ' = ' + mk(o2)],
+    mistakes: U.mistakes([ans], [g.p < 0 ? { answers: [S(addQ(V(1), a))], tag: 'sq-neg', msg: '負の数を 2乗した ときの 符号を 見直そう' } : g.r === 1 ? { answers: [S(addQ(V(1), neg(g)))], tag: 'sq-skip', msg: f + ' ' + X + ' を 2乗してから 引いたか 見直そう' } : null,
+      { answers: [S(a)], tag: 'one-minus', msg: gt + ' を 1 から 引いたか 見直そう' }, { answers: [S(sqrtQ(o2))], tag: 'sq-asked', msg: 'きかれているのが ' + t + ' か ' + of + ' ' + X + ' か、問題文を 見直そう' }])
+  };
+}
+/* sin^2・cos^2 → sin・cos(符号は 角の 範囲で 決める) */
+function rootQ(X, pre, f, v, obtuse) {
+  const s = sq(v), ans = S(v), t = f + ' ' + X, t2 = f + '^2' + X, why = X + ' は ' + (obtuse ? '鈍角' : '鋭角') + 'だから ' + t + (v.p < 0 ? ' < 0' : ' > 0');
+  return {
+    text: pre + t2 + ' = ' + mk(s) + ' のとき、' + t + ' の 値を 求めよ。', form: t + ' = □', answers: [ans], keys: ['√', '分数'],
+    verify: function (x) { const d = (f === 'sin' ? Math.asin(Math.abs(x[0])) : Math.acos(x[0])) / RAD, a = f === 'sin' && obtuse ? 180 - d : d; return close(Math.pow(Math[f](a * RAD), 2), s.p / s.q) && close(Math[f](a * RAD), x[0]) && (obtuse ? a > 90 && a < 180 : a > 0 && a < 90); },
+    hint: t + ' は 2乗すると ' + t2 + ' に なる 数。' + (obtuse ? '鈍角での' : '鋭角での') + ' 符号も 考える',
+    explain: [why, t + ' = ' + (v.p < 0 ? '-' : '') + '√{' + mk(s) + '} = ' + mk(v)],
+    mistakes: U.mistakes([ans], [{ answers: [S(neg(v))], tag: f === 'sin' && obtuse ? 'sin-neg' : 'quadrant-sign', msg: (obtuse ? '鈍角' : '鋭角') + 'の ときの ' + t + ' の 符号を 見直そう' },
+      { answers: [S(s)], tag: 'sq-forget', msg: t2 + ' の 値の まま 答えて いないか 見直そう' }, { answers: [S(div(s, V(2)))], tag: 'sqrt-half', msg: '2 で 割って いないか、2乗すると もとの 数に なるかを 見直そう' }])
+  };
+}
+/* tan = sin ÷ cos。si・co から きく 三角比を 1つ */
+function pickQ(X, pre, ask, si, co, ang) {
+  const v = { sin: si, cos: co, tan: div(si, co) }, giv = ask === 'tan' ? ['sin', 'cos'] : ask === 'sin' ? ['tan', 'cos'] : ['sin', 'tan'], ans = S(v[ask]), nm = function (f) { return f + ' ' + X; }, a = v[giv[0]], b = v[giv[1]];
+  const par = function (x) { return x.p < 0 ? '(' + mk(x) + ')' : mk(x); }, rule = nm('tan') + ' = {' + nm('sin') + '/' + nm('cos') + '}';
+  const how = ask === 'sin' ? nm('sin') + ' = ' + nm('tan') + ' × ' + nm('cos') : ask === 'cos' ? nm('cos') + ' = {' + nm('sin') + '/' + nm('tan') + '}' : rule;
+  const num1 = { sin: Math.sin(ang), cos: Math.cos(ang), tan: Math.tan(ang) }, mis = [];
+  if (ask === 'tan') mis.push({ answers: [S(inv(v.tan))], tag: 'tan-recip', msg: nm('tan') + ' で、' + nm('sin') + ' と ' + nm('cos') + ' の どちらを どちらで 割るか 見直そう' });
+  else if (ask === 'sin') mis.push({ answers: [S(div(co, v.tan))], tag: 'tan-recip', msg: nm('sin') + ' を 求める ときに、かけるのか 割るのかを 見直そう' });
+  else mis.push({ answers: [S(mul(si, v.tan))], tag: 'tan-recip', msg: nm('cos') + ' を 求める ときに、かけるのか 割るのかを 見直そう' });
+  if (co.p < 0) mis.push({ answers: [S(neg(v[ask]))], tag: ask === 'sin' ? 'sin-neg' : 'tan-sign-div', msg: '負の数が いくつ あるか 数えて、答えの 符号を 見直そう' });
+  return {
+    text: pre + nm(giv[0]) + ' = ' + mk(a) + '、' + nm(giv[1]) + ' = ' + mk(b) + ' のとき、' + nm(ask) + ' の 値を 求めよ。', form: nm(ask) + ' = □', answers: [ans], keys: ['√', '分数'],
+    num: [num1[ask]], hint: ask === 'tan' ? rule : rule + ' から ' + how,
+    explain: [how, nm(ask) + ' = ' + (ask === 'sin' ? par(a) + ' × ' + par(b) : par(a) + ' ÷ ' + par(b)) + ' = ' + mk(ans)],
+    mistakes: U.mistakes([ans], mis)
+  };
+}
+/* pickQ に 出す [きく三角比, sin, cos](どちらも 正と した 値)。√ の ほうは 分母が 同じで 約分だけで すむ 組 */
+const PICK_RT = (function () { const o = []; ['1/3', '2/3', '1/4', '1/5', '2/5'].forEach(function (c) { ['tan', 'sin', 'cos'].forEach(function (k) { o.push([k, S(other(P(c))), c]); }); }); return o; })();
+const REL_PICK = [['tan', '4/5', '3/5'], ['sin', '4/5', '3/5'], ['cos', '4/5', '3/5'], ['cos', '3/5', '4/5']], OB_PICK = ['tan', 'sin', 'cos'].reduce(function (o, k) { return o.concat([[k, '4/5', '3/5'], [k, '3/5', '4/5']]); }, []);
 types['rel-pick'] = {
   name: 'tan A = {sin A/cos A} を 使う', level: 1,
+  gen: function (R) { const v = pickMix(R, REL_PICK, PICK_RT, 0.45), si = P(v[1]), co = P(v[2]); return pickQ('A', ACUTE, v[0], si, co, Math.atan2(num(si), num(co))); }
+};
+const SQ_RA = pairs(RA_SIN, RA_COS), SQ_RT = pairs(RT, RT);
+types['rel-sq'] = {
+  name: '鋭角 A で、sin(cos)から cos^2A(sin^2A)', level: 1,
+  gen: function (R) { const v = pickMix(R, SQ_RA, SQ_RT, 0.65), g = P(v[1]); return sqQ('A', ACUTE, v[0], g, v[0] === 'sin' ? Math.asin(num(g)) : Math.acos(num(g))); }
+};
+types['rel-root'] = {
+  name: '鋭角 A で、cos^2A(sin^2A)から cos A(sin A)', level: 1,
+  gen: function (R) { const v = pickMix(R, SQ_RA, SQ_RT, 0.65); return rootQ('A', ACUTE, v[0], P(v[1]), false); }
+};
+const TAN1_RA = ['2', '3', '4', '5', '1/2', '3/2', '1/3', '2/3', '4/3', '1/4', '3/4'], TAN1_RT = ['√2', '√5', '√6', '2√2', '2√3', '√5/2', '√2/2'];
+types['rel-tan1'] = {
+  name: '鋭角 A で、tan から {1/cos^2A}(1 + tan^2A = {1/cos^2A})', level: 1,
   gen: function (R) {
-    const t = R.pick(TRIP.slice(0, 5)), sw = R.chance(0.5), si = V(sw ? t[1] : t[0], t[2]), co = V(sw ? t[0] : t[1], t[2]), ta = div(si, co);
-    if (R.chance(0.5)) {
-      return {
-        text: 'sin A = ' + mk(si) + '、cos A = ' + mk(co) + ' のとき、tan A の 値を 求めよ。', form: 'tan A = □', answers: [S(ta)], keys: ['分数'], num: [num(si) / num(co)],
-        hint: 'tan A = {sin A/cos A}', explain: ['tan A = {sin A/cos A} = ' + mk(si) + ' × ' + mk(inv(co)), 'tan A = ' + mk(ta)],
-        mistakes: U.mistakes([S(ta)], [{ answers: [S(inv(ta))], tag: 'tan-recip', msg: 'tan A = sin A ÷ cos A。逆に 割って いないかな' }])
-      };
-    }
+    const t = P(pickMix(R, TAN1_RA, TAN1_RT, 0.65)), t2 = sq(t), v = addQ(V(1), t2), ans = S(v), c = Math.cos(Math.atan(num(t)));
     return {
-      text: 'tan A = ' + mk(ta) + '、cos A = ' + mk(co) + ' のとき、sin A の 値を 求めよ。', form: 'sin A = □', answers: [S(si)], keys: ['分数'], num: [num(ta) * num(co)],
-      hint: 'tan A = {sin A/cos A} から sin A = tan A × cos A', explain: ['sin A = tan A × cos A', 'sin A = ' + mk(ta) + ' × ' + mk(co) + ' = ' + mk(si)],
-      mistakes: U.mistakes([S(si)], [{ answers: [S(div(co, ta))], tag: 'tan-recip', msg: 'sin A = tan A × cos A。割り算に なって いないかな' }])
+      text: ACUTE + 'tan A = ' + mk(t) + ' のとき、{1/cos^2A} の 値を 求めよ。', form: '{1/cos^2A} = □', answers: [ans], keys: ['√', '分数'],
+      num: [1 / (c * c)], hint: '1 + tan^2A = {1/cos^2A}',
+      explain: ['{1/cos^2A} = 1 + tan^2A = 1 + ' + sqm(S(t)), '{1/cos^2A} = 1 + ' + mk(t2) + ' = ' + mk(ans)],
+      mistakes: U.mistakes([ans], [{ answers: [S(t2)], tag: 'one-plus', msg: 'tan^2A に 1 を 足したか 見直そう' }, t.r === 1 ? { answers: [S(addQ(V(1), t))], tag: 'sq-skip', msg: 'tan A を 2乗してから 足したか 見直そう' } : null,
+        { answers: [S(inv(v))], tag: 'recip-asked', msg: 'きかれているのが {1/cos^2A} か cos^2A か、問題文を 見直そう' }])
     };
   }
 };
@@ -385,11 +501,11 @@ types['ob-eq'] = {
     };
   }
 };
-const OB_SIN = ['2/3', '1/4', '2/5', '3/5', '12/13', '5/13', '8/17', '1/5'], OB_COS = ['-1/3', '-2/3', '-1/4', '-3/5', '-5/13', '-12/13', '-8/17', '-3/4'], OB_TAN = ['-2', '-1/2', '-2√2', '-3/4', '-4/3', '-√3/3', '-1/3'];
+const OB_RT = scLight(pairs([], RT).concat(pairs(RT, []))), OB_REL = scLight(pairs(RA_SIN, RA_SIN.concat(['3/4']))).concat(OB_RT, ['2', '1/2', '2√2', '3/4', '4/3', '√3/3', '√5/2', '√15'].map(function (t) { return ['tan', t]; }));
 types['ob-rel'] = {
   name: '鈍角 θ で、sin・cos・tan の1つから 残り2つ', level: 2,
   gen: function (R) {
-    const f = R.pick(['sin', 'cos', 'tan']), g = P(R.pick(f === 'sin' ? OB_SIN : f === 'cos' ? OB_COS : OB_TAN));
+    const f = R.pick(['sin', 'cos', 'tan']), v = R.pick(OB_REL.filter(function (x) { return x[0] === f; })), g = f === 'sin' ? P(v[1]) : neg(P(v[1]));
     let si, co, ic = null, h2;
     if (f === 'sin') { si = g; h2 = addQ(V(1), neg(sq(g))); co = neg(sqrtQ(h2)); }
     else if (f === 'cos') { co = g; h2 = addQ(V(1), neg(sq(g))); si = sqrtQ(h2); }
@@ -399,16 +515,30 @@ types['ob-rel'] = {
     const ex = f === 'tan' ? ['{1/cos^2θ} = 1 + ' + sqm(S(g)) + ' = ' + mk(ic) + '、cos θ < 0 だから cos θ = ' + mk(co), 'sin θ = tan θ × cos θ = ' + mk(si)]
       : [(f === 'sin' ? 'cos' : 'sin') + '^2θ = 1 - ' + sqm(S(g)) + ' = ' + mk(h2) + (f === 'sin' ? '、cos θ < 0 だから cos θ = ' + mk(co) : '、sin θ > 0 だから sin θ = ' + mk(si)), 'tan θ = {sin θ/cos θ} = ' + mk(ta)];
     return {
-      text: '90° < θ < 180° とする。' + f + ' θ = ' + mk(g) + ' のとき、' + ask[0] + ' θ と ' + ask[1] + ' θ の 値を 求めよ。', form: ask[0] + ' θ = □, ' + ask[1] + ' θ = □', answers: ans, keys: ['√', '分数'],
+      text: OBTUSE + f + ' θ = ' + mk(g) + ' のとき、' + ask[0] + ' θ と ' + ask[1] + ' θ の 値を 求めよ。', form: ask[0] + ' θ = □, ' + ask[1] + ' θ = □', answers: ans, keys: ['√', '分数'],
       num: ask.map(function (k) { return Math[k](th); }),
       hint: f === 'tan' ? '1 + tan^2θ = {1/cos^2θ}。鈍角では cos θ < 0' : 'sin^2θ + cos^2θ = 1。鈍角では cos θ < 0、sin θ > 0',
       explain: ex,
-      mistakes: U.mistakes(ans, [{ answers: ask.map(function (k) { return k === 'sin' ? S(si) : S(neg(vals[k])); }), tag: 'quadrant-sign', msg: '鈍角では cos と tan は 負' },
+      mistakes: U.mistakes(ans, [{ answers: ask.map(function (k) { return k === 'sin' ? S(si) : S(neg(vals[k])); }), tag: 'quadrant-sign', msg: '鈍角の ときの ' + { sin: 'cos θ と tan θ', cos: 'tan θ', tan: 'cos θ' }[f] + ' の 符号を 見直そう' },
         f === 'tan' ? { answers: [S(neg(co)), S(neg(si))], tag: 'quadrant-sign', msg: 'cos^2θ から √ を はずすときに、θ が 鈍角であることを 使って 符号を 見直そう' }
           : f === 'sin' ? { answers: [S(co), S(neg(ta))], tag: 'tan-sign-div', msg: 'tan θ = sin θ ÷ cos θ の 計算で、cos θ の 符号も 入れたか 見直そう' }
             : { answers: [S(neg(si)), S(neg(ta))], tag: 'sin-neg', msg: 'sin θ は 半円の 点の y 座標から 決まるので、その 符号を 見直そう' }])
     };
   }
+};
+const OBSQ_RA = pairs(RA_SIN, RA_SIN.concat(['3/4']));
+function obVal(v) { return v[0] === 'cos' ? neg(P(v[1])) : P(v[1]); }
+types['ob-sq'] = {
+  name: '鈍角 θ で、sin(cos)から cos^2θ(sin^2θ)', level: 1,
+  gen: function (R) { const v = pickMix(R, OBSQ_RA, SQ_RT, 0.65), g = obVal(v); return sqQ('θ', OBTUSE, v[0], g, v[0] === 'sin' ? Math.PI - Math.asin(num(g)) : Math.acos(num(g))); }
+};
+types['ob-root'] = {
+  name: '鈍角 θ で、cos^2θ(sin^2θ)から cos θ(sin θ)。符号に 注意', level: 1,
+  gen: function (R) { const v = pickMix(R, OBSQ_RA, SQ_RT, 0.65); return rootQ('θ', OBTUSE, v[0], obVal(v), true); }
+};
+types['ob-tan'] = {
+  name: '鈍角 θ で、tan θ = {sin θ/cos θ} を 使う', level: 1,
+  gen: function (R) { const v = pickMix(R, OB_PICK, PICK_RT, 0.55), si = P(v[1]), co = neg(P(v[2])); return pickQ('θ', OBTUSE, v[0], si, co, Math.atan2(num(si), num(co))); }
 };
 
 /* ==================== ④ 正弦・余弦の神殿 ==================== */
@@ -949,20 +1079,20 @@ const enemies = {
   menfuku: zako('めんせきフクロウ', 'mimizuku', ['g-area']),
   handice: zako('はんえんダイス', 'dice', ['g-obt', 'g-area']),
   // 鋭角の森
-  m_pira: zako('さんへいほうピラミン', 'pira', ['ac-ratio', 'ac-table'], { level: 3, hp: 1, atk: 1 }),
+  m_pira: zako('さんへいほうピラミン', 'pira', ['ac-side', 'ac-table'], { level: 3, hp: 1, atk: 1 }),
   m_kumo: zako('ひょうよみグモ', 'kumo', ['ac-90', 'ac-use', 'ac-table'], { level: 4, hp: 1.2, atk: 1, swap: { v: 'd', V: 'L' } }),
   m_boss: { name: '森の主サインジュ', sprite: 'b_ryu', boss: true, level: 6, hp: 6, atk: 1.2, line: '森の主サインジュ。対辺・隣辺・斜辺を 見分けられぬ者は、この森から 出られぬぞ!', swap: { l: 'n', L: 'N', d: 'K' },
-    types: ['ac-ratio', 'ac-table', 'ac-90', 'ac-use', 'g-ratio'] },
+    types: ['ac-ratio', 'ac-table', 'ac-90', { type: 'ac-use', opt: { boss: 1 } }] },
   // 相互関係の洞窟
-  c_kani: zako('そうごガニ', 'kani', ['rel-pick', 'rel-sc'], { level: 5, hp: 1, atk: 1, swap: { R: 'O', r: 'N' } }),
-  c_golem: zako('にじょうゴーレム', 'golem', ['rel-sc', 'rel-tan'], { level: 6, hp: 1.2, atk: 1 }),
-  c_robo: zako('タンジェントロボ', 'robo', ['rel-tan', 'rel-sc', 'rel-pick'], { level: 7, hp: 1.3, atk: 1, swap: { G: 'N', g: 'n', B: 'R' } }),
+  c_kani: zako('そうごガニ', 'kani', ['rel-pick', 'rel-sq'], { level: 5, hp: 1, atk: 1, swap: { R: 'O', r: 'N' } }),
+  c_golem: zako('にじょうゴーレム', 'golem', ['rel-sq', 'rel-root'], { level: 6, hp: 1.2, atk: 1 }),
+  c_robo: zako('タンジェントロボ', 'robo', ['rel-tan1', 'rel-root', 'rel-pick'], { level: 7, hp: 1.3, atk: 1, swap: { G: 'N', g: 'n', B: 'R' } }),
   c_boss: { name: '洞窟の親方ソウゴロウ', sprite: 'b_oyakata', boss: true, level: 8, hp: 6, atk: 1.2, line: 'わしは 洞窟の親方ソウゴロウ。sin が わかれば cos も tan も わかる。2乗して 足せば 1 じゃ!',
-    types: ['rel-sc', 'rel-tan', 'rel-pick', 'ac-ratio', 'ac-90'] },
+    types: ['rel-sc', 'rel-tan', 'ac-ratio', 'ac-90'] },
   // 拡張の塔
   t_ring: zako('かくどリング', 'ring', ['ob-value', 'ob-eq'], { level: 8, hp: 1, atk: 1, swap: { Y: 'T' } }),
   t_knight: zako('どんかくナイト', 'knight', ['ob-table', 'ob-eq', 'ob-value'], { level: 9, hp: 1.2, atk: 1 }),
-  t_gar: zako('ふごうガーゴイル', 'gargoyle', ['ob-rel', 'ob-eq'], { level: 10, hp: 1.3, atk: 1 }),
+  t_gar: zako('ふごうガーゴイル', 'gargoyle', ['ob-sq', 'ob-root', 'ob-tan', 'ob-eq'], { level: 10, hp: 1.3, atk: 1 }),
   t_boss: { name: '塔の王カクチョウ', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王カクチョウ。鈍角の世界では 符号が 命取り。見破れるか!', swap: { Y: 'T', B: 'V', b: 'v' },
     types: ['ob-value', 'ob-table', 'ob-eq', 'ob-rel', 'rel-sc'] },
   // 正弦・余弦の神殿
@@ -972,8 +1102,8 @@ const enemies = {
   s_boss: { name: '神殿の主セイゲンヨゲン', sprite: 'b_poly', boss: true, level: 14, hp: 7, atk: 1.2, line: 'われは 神殿の主セイゲンヨゲン。辺と角、どちらの 定理で 挑む?', swap: { T: 'P', t: 'p' },
     types: ['tr-R', 'tr-sine', 'tr-cside', 'tr-cang', 'tr-area', 'tr-area3'] },
   // 魔王の城
-  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['quad', 'ac-ratio', 'rel-sc'], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
-  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['survey', 'ob-rel', 'ob-table'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
+  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['quad', 'ac-side', 'rel-sq'], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
+  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['survey', 'ob-root', 'ob-table'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
   g_ring: zako('城の衛兵・ダークリング', 'ring', ['bisect', 'ob-eq', 'tr-cang'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
   g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['quad', 'survey', 'tr-area3', 'tr-sine'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '図形魔王ケイリョウガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 図形魔王ケイリョウガルド。辺も 角も 面積も……すべて 測りつくしてやろう!', swap: { v: 'n', V: 'N' },
@@ -1087,6 +1217,7 @@ M.registerCourse({
         TX`$S = \dfrac{1}{2} \times 4 \times 3 \times \sin 60^\circ = 3\sqrt{3}$`] }
   },
   cardOf: { quad: 'shinden', survey: ['shinden', 'mori'], bisect: 'shinden', 'tt-order': 'shinden', 'tt-bh': 'shinden', 'tt-ah': 'shinden', 'tt-vol': 'shinden' },
+  noRepeat: true,                                    // 戦闘で 同じ問題(数字まで 同じ)を 2回 続けて 出さない(engine.js の freshQuestion)
   title: '数学I 学年末クエスト',
   subtitle: '図形と計量(三角比・正弦定理・余弦定理・面積・図形の計量)',
   start: { map: 'town', x: 7, y: 9 },
