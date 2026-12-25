@@ -148,12 +148,13 @@ function pickMix(R, plain, roots, p) { return R.pick(R.chance(p) ? plain : roots
 const TRI_INT = [[9, 16], [25, 144], [64, 225]], TRI_ROOT = [[1, 3], [1, 8], [4, 5], [1, 15], [1, 24], [4, 21]];
 function bothWays(l) { return l.concat(l.map(function (t) { return [t[1], t[0]]; })); }
 function sides3(t) { const o = sqrtQ(V(t[0])), a = sqrtQ(V(t[1])), h = sqrtQ(V(t[0] + t[1])); return { o: o, a: a, h: h, sin: div(o, h), cos: div(a, h), tan: div(o, a) }; }
-const GR_INT = bothWays(TRI_INT), GR_ROOT = bothWays(TRI_ROOT);
+/* 草原の g-ratio だけの 表(2026-12-25 先生の承認ずみ)。√ の ある 三角形は 辺が 1、√3、2 の ものだけ(TRI_ROOT は 森の 型が 使うので 変えない) */
+const GR_INT = bothWays(TRI_INT), GR_ROOT = bothWays([[1, 3]]);
 types['g-ratio'] = {
   name: '直角三角形の 3辺から sin・cos・tan', level: 0,
   gen: function (R) {
-    /* 図を 読むだけ(計算なし)。√ の ない 辺を 半分より 多く 出す。tan は 有理化の いらない(隣辺が 整数の)ときだけ */
-    const t = pickMix(R, GR_INT, GR_ROOT, 0.6), s = sides3(t), f = R.pick(s.a.r === 1 ? ['sin', 'cos', 'tan'] : ['sin', 'cos']), ang = Math.atan2(Math.sqrt(t[0]), Math.sqrt(t[1]));
+    /* 図を 読むだけ(計算なし)。8割は 3辺が 整数の 三角形。tan は 有理化の いらない(隣辺が 整数の)ときだけ */
+    const t = pickMix(R, GR_INT, GR_ROOT, 0.8), s = sides3(t), f = R.pick(s.a.r === 1 ? ['sin', 'cos', 'tan'] : ['sin', 'cos']), ang = Math.atan2(Math.sqrt(t[0]), Math.sqrt(t[1]));
     const a = S(s.o), b = S(s.a), c = S(s.h), ans = S(s[f]);
     const mis = f === 'sin' ? { answers: [S(s.cos)], tag: 'trig-side', msg: 'sin は 対辺 ÷ 斜辺なので、隣辺と 取りちがえて いないか 見直そう' }
       : f === 'cos' ? { answers: [S(s.sin)], tag: 'trig-side', msg: 'cos は 隣辺 ÷ 斜辺なので、対辺と 取りちがえて いないか 見直そう' }
@@ -201,8 +202,9 @@ types['g-obt'] = {
 types['g-area'] = {
   name: '三角形の面積 {1/2}ab sin C(C は 30°・90°・150°)', level: 0,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(2, 9), R.int(2, 9), R.pick([30, 90, 150])]; }, function (v) { return !(v[2] === 30 && v[0] * v[1] === 12); }, [6, 5, 150]);
-    const a = v[0], b = v[1], C = v[2], ans = U.fracStr(a * b, C === 90 ? 2 : 4), s = C === 90 ? '1' : '1/2';
+    /* 答えが いつも 整数に なる a と b だけ(2026-12-25 先生の承認ずみ)。C を 先に 決めて、3つの 角を 同じ くらい 出す */
+    const C = R.pick([30, 90, 150]), v = pickUntil(function () { return [R.int(2, 9), R.int(2, 9)]; }, function (v) { return v[0] * v[1] % (C === 90 ? 2 : 4) === 0 && !(C === 30 && v[0] * v[1] === 12); }, [6, 4]);
+    const a = v[0], b = v[1], ans = U.fracStr(a * b, C === 90 ? 2 : 4), s = C === 90 ? '1' : '1/2';
     return {
       text: '△ABC で a = ' + a + '、b = ' + b + '、C = ' + C + '° のとき、面積 S を 求めよ。', fig: triFig({ A: C === 90 ? 50 : 40, B: C === 90 ? 40 : (C === 30 ? 110 : 15) }, { a: N(a), b: N(b), C: C + '°' }),
       form: 'S = □', answers: [ans], keys: ['分数'], num: [a * b * Math.sin(C * RAD) / 2],
