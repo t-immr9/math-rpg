@@ -41,6 +41,13 @@ function sgOf(r) { return r === '+' ? 1 : r === '-' ? -1 : 0; }
 /* 昨年度の考査の数(組)。この組は 出さない */
 const NG_PAIRS = ['24,40', '48,180', '68,187', '12,30', '299,368', '795,1219', '8,9', '5,30', '18,19', '119,572', '5,2', '7,2', '37,32', '49,34'];
 function ngPair(a, b) { return NG_PAIRS.indexOf(Math.min(a, b) + ',' + Math.max(a, b)) >= 0; }
+/* 昨年度の 組を 互除法で 解いた ときの 途中の 割り算(割られる数,割る数)。1つの 式だけを 見せる 型で 出さない */
+const NG_STEPS = {};
+NG_PAIRS.forEach(function (k) { const p = k.split(',').map(Number); steps(Math.max(p[0], p[1]), Math.min(p[0], p[1])).forEach(function (s) { NG_STEPS[s[0] + ',' + s[1]] = 1; }); });
+function ngStep(a, b) { return !!NG_STEPS[a + ',' + b]; }
+/* 重さの 分け方(2026-12-25 先生の承認ずみ。約数の森と 互除法の洞窟の 6つの型): opt なし = ザコ用の 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(魔王の城) */
+function paper(opt) { return !!(opt && opt.paper); }
+function boss(opt) { return !!(opt && opt.boss); }
 /* 互いに素な m, n(lo〜hi、m ≠ n) */
 function coprimePair(R, lo, hi) { return pickUntil(function () { return [R.int(lo, hi), R.int(lo, hi)]; }, function (v) { return v[0] !== v[1] && gcd(v[0], v[1]) === 1; }, [lo + 1 === hi ? lo : lo, lo + 1]); }
 /* x が最も小さい自然数の 整数解(ax + s·by = c)。c は 1 など */
@@ -135,18 +142,19 @@ function facNum(R, primes, lo, hi) {
   return pickUntil(function () { let n = 1; primes.forEach(function (p) { n *= Math.pow(p, R.pick([0, 0, 1, 1, 2, 3])); }); return n; },
     function (n) { const f = factor(n); return n >= lo && n <= hi && f.length >= 2 && f.some(function (x) { return x[1] >= 2; }) && n !== 48 && n !== 180; }, lo <= 72 ? 72 : 252);
 }
+function facQ(n) {
+  const F = facForm(n), mis = F.expMiss ? [{ answers: F.expMiss, tag: 'fac-exp', msg: '同じ素数が いくつ かけられているか、数え直そう' }] : [];
+  const fl = factor(n), le = fl[fl.length - 1][1];
+  if (le >= 2) mis.push({ answers: F.answers.map(function (a, i) { return i === fl.length - 1 ? N(le - 1) : a; }), tag: 'fac-last', msg: '素数で 割っていって 最後に 残った 商も かけたか 見直そう' });
+  return {
+    text: n + ' を 素因数分解せよ。', form: F.form, answers: F.answers, unordered: F.unordered, verify: F.verify,
+    hint: '小さい素数(2, 3, 5, 7, …)で 割れるだけ 割っていく',
+    explain: [n + ' = ' + facFlat(n), '同じ素数を 指数で まとめて ' + n + ' = ' + facMk(n)],
+    mistakes: U.mistakes(F.answers, mis, F.unordered)
+  };
+}
 function facType(name, level, primes, lo, hi) {
-  return { name: name, level: level, gen: function (R) {
-    const n = facNum(R, primes, lo, hi), F = facForm(n), mis = F.expMiss ? [{ answers: F.expMiss, tag: 'fac-exp', msg: '同じ素数が いくつ かけられているか、数え直そう' }] : [];
-    const fl = factor(n), le = fl[fl.length - 1][1];
-    if (le >= 2) mis.push({ answers: F.answers.map(function (a, i) { return i === fl.length - 1 ? N(le - 1) : a; }), tag: 'fac-last', msg: '素数で 割っていって 最後に 残った 商も かけたか 見直そう' });
-    return {
-      text: n + ' を 素因数分解せよ。', form: F.form, answers: F.answers, unordered: F.unordered, verify: F.verify,
-      hint: '小さい素数(2, 3, 5, 7, …)で 割れるだけ 割っていく',
-      explain: [n + ' = ' + facFlat(n), '同じ素数を 指数で まとめて ' + n + ' = ' + facMk(n)],
-      mistakes: U.mistakes(F.answers, mis, F.unordered)
-    };
-  } };
+  return { name: name, level: level, gen: function (R) { return facQ(facNum(R, primes, lo, hi)); } };
 }
 types['soinsuu'] = facType('素因数分解(3けたまで・小さい素数)', 0, [2, 3, 5, 7], 20, 200);
 types['lcm-small'] = {
@@ -179,52 +187,88 @@ types['fx-sub'] = {
 
 /* ==================== 約数の森(約数・素因数分解・最大公約数) ==================== */
 types['kouyaku-big'] = {
-  name: '公約数を すべて選ぶ(2〜3けた)', level: 1,
-  gen: function (R) {
-    const v = pickUntil(function () { const g = R.pick([6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30, 36]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
-      function (v) { return v[0] <= 300 && v[1] <= 300 && Math.max(v[0], v[1]) >= 60 && !ngPair(v[0], v[1]); }, [72, 96, 24]);
-    const a = v[0], b = v[1], g = v[2], com = divisors(g);
-    const only = R.shuffle(divisors(a).concat(divisors(b)).filter(function (k, i, arr) { return g % k !== 0 && arr.indexOf(k) === i; })).slice(0, Math.max(2, 12 - com.length)).slice(0, 12 - com.length);
+  name: '公約数は 最大公約数の 約数', level: 1,
+  gen: function (R, opt) {
+    if (paper(opt)) return kouyakuAll(R, pickUntil(function () { const g = R.pick([6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30, 36]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
+      function (v) { return v[0] <= 300 && v[1] <= 300 && Math.max(v[0], v[1]) >= 60 && !ngPair(v[0], v[1]); }, [72, 96, 24]), false);
+    if (boss(opt)) return kouyakuAll(R, pickUntil(function () { const g = R.pick([6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 24, 28, 30]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
+      function (v) { return v[0] <= 99 && v[1] <= 99 && !ngPair(v[0], v[1]); }, [36, 54, 18]), true);
+    /* 1手: 最大公約数を 見て、その 約数を 数える */
+    const v = pickUntil(function () { const g = R.pick([4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 24, 25, 27, 28, 30]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
+      function (v) { return v[0] <= 100 && v[1] <= 100 && !ngPair(v[0], v[1]); }, [36, 60, 12]);
+    const a = v[0], b = v[1], g = v[2], com = divisors(g), k = com.length;
     return {
-      text: a + ' と ' + b + ' の 正の公約数を すべて選べ。', cols: 4,
-      choices: com.map(function (k) { return chOk(N(k)); }).concat(only.map(function (k) { const x = a % k === 0 ? a : b, y = x === a ? b : a; return chNg(N(k), 'kou-one', k + ' は ' + x + ' の約数だけど、' + y + ' の約数ではないよ'); })),
-      verify: function () { return divByPairs(gcdSub(a, b)).join(',') === com.join(','); },
-      missingMsg: 'えらんだものは 合っている。まだ ほかにも あるよ(公約数は 最大公約数 ' + g + ' の 約数)',
-      hint: '公約数は、最大公約数の 約数になる',
-      explain: [a + ' = ' + facMk(a) + '、' + b + ' = ' + facMk(b), '最大公約数は ' + facMk(g) + (facMk(g) === N(g) ? '' : ' = ' + g), '公約数は ' + g + ' の約数で ' + com.join(', ')]
+      text: a + ' と ' + b + ' の 最大公約数は ' + g + ' である。' + a + ' と ' + b + ' の 正の 公約数は 何個 あるか。', form: '□ 個', answers: [N(k)], num: [divByPairs(gcdSub(a, b)).length],
+      hint: '公約数は、最大公約数の 約数に なる',
+      explain: ['公約数は 最大公約数 ' + g + ' の 約数で ' + com.join(', '), 'よって ' + k + ' 個'],
+      mistakes: U.mistakes([N(k)], [m1(k - 1, 'kou-end1', '1 や いちばん 大きい 約数も 数えたか 見直そう'), m1(k - 2, 'kou-end2', '約数を 小さい順に ならべて、両はしの 数も 数えたか 見直そう'), m1(g, 'kou-gcd', 'きかれているのが 公約数の 個数か、公約数の 大きさか 見直そう')])
     };
   }
 };
-types['soinsuu-big'] = facType('素因数分解(3けた)', 1, [2, 3, 5, 7, 11, 13], 100, 999);
+/* 公約数を すべて選ぶ(boss と 計算用紙)。v = [a, b, 最大公約数] */
+function kouyakuAll(R, v, light) {
+  const a = v[0], b = v[1], g = v[2], com = divisors(g);
+  const only = R.shuffle(divisors(a).concat(divisors(b)).filter(function (k, i, arr) { return g % k !== 0 && arr.indexOf(k) === i; })).slice(0, Math.max(2, 12 - com.length)).slice(0, 12 - com.length);
+  return {
+    text: a + ' と ' + b + ' の 正の公約数を すべて選べ。', cols: 4,
+    choices: com.map(function (k) { return chOk(N(k)); }).concat(only.map(function (k) { const x = a % k === 0 ? a : b, y = x === a ? b : a; return chNg(N(k), 'kou-one', light ? k + ' で ' + a + ' と ' + b + ' の 両方が 割り切れるか 見直そう' : k + ' は ' + x + ' の約数だけど、' + y + ' の約数ではないよ'); })),
+    verify: function () { return divByPairs(gcdSub(a, b)).join(',') === com.join(','); },
+    missingMsg: light ? 'えらんだものは 合っている。最大公約数の 約数を ぜんぶ えらんだか 見直そう' : 'えらんだものは 合っている。まだ ほかにも あるよ(公約数は 最大公約数 ' + g + ' の 約数)',
+    hint: '公約数は、最大公約数の 約数になる',
+    explain: [a + ' = ' + facMk(a) + '、' + b + ' = ' + facMk(b), '最大公約数は ' + facMk(g) + (facMk(g) === N(g) ? '' : ' = ' + g), '公約数は ' + g + ' の約数で ' + com.join(', ')]
+  };
+}
+/* 100 以下で、2乗以上の 素因数が ある 数(昨年度の 考査の 数は のぞく)。1手 = 20 から、ボス = 40 から */
+const FAC100 = Array.from({ length: 81 }, function (_, i) { return i + 20; }).filter(function (n) { const f = factor(n); return n !== 48 && f.length >= 2 && f.every(function (x) { return x[0] <= 13; }) && f.some(function (x) { return x[1] >= 2; }); });
+types['soinsuu-big'] = {
+  name: '素因数分解(指数に 注目)', level: 1,
+  gen: function (R, opt) {
+    if (paper(opt)) return facQ(facNum(R, [2, 3, 5, 7, 11, 13], 100, 999));
+    if (boss(opt)) return facQ(R.pick(FAC100.filter(function (n) { return n >= 40; })));
+    /* 1手: 指数を 1つだけ 答える */
+    const n = R.pick(FAC100), f = factor(n), i = R.pick(f.map(function (x, k) { return k; }).filter(function (k) { return f[k][1] >= 2; })), p = f[i][0], e = f[i][1];
+    const rest = f.filter(function (x, k) { return k !== i; }).reduce(function (s, x) { return s * Math.pow(x[0], x[1]); }, 1);
+    return {
+      text: n + ' を 素因数分解する。空欄に 入る 指数を 答えよ。', form: n + ' = ' + f.map(function (x, k) { return k === i ? p + '^{□}' : x[1] > 1 ? x[0] + supE(x[1]) : N(x[0]); }).join(' × '), answers: [N(e)],
+      verify: function (vals) { return isInt(vals[0]) && Math.pow(p, vals[0]) * rest === n; },
+      hint: n + ' を ' + p + ' で 割れるだけ 割って、割った 回数を 数える',
+      explain: [n + ' = ' + facFlat(n), p + ' を ' + e + ' 回 かけているので ' + n + ' = ' + facMk(n)],
+      mistakes: U.mistakes([N(e)], [m1(e + 1, 'fac-more', '同じ素数で 何回 割り切れるか 数え直そう'), m1(e - 1, 'fac-less', '割り算を とちゅうで やめて いないか、最後の 商を 見直そう'), m1(Math.pow(p, e), 'fac-value', '何乗かと、かけた 結果の 数の どちらを 答えたか 見直そう')])
+    };
+  }
+};
 types['fac-gcd'] = {
   name: '素因数分解を 利用して 最大公約数', level: 2,
-  gen: function (R) {
-    const v = pickUntil(function () { const g = R.pick([12, 18, 20, 24, 28, 36, 40, 45, 50, 54, 60, 72]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
-      function (v) { const fa = factor(v[0]), fb = factor(v[1]); return v[0] <= 999 && v[1] <= 999 && !ngPair(v[0], v[1]) && fa.some(function (x) { return fb.some(function (y) { return y[0] === x[0] && y[1] !== x[1]; }); }); }, [72, 120, 24]);
+  gen: function (R, opt) {
+    const pp = paper(opt), top = pp ? 999 : 100;
+    const v = pickUntil(function () { const g = R.pick(pp ? [12, 18, 20, 24, 28, 36, 40, 45, 50, 54, 60, 72] : [4, 6, 8, 9, 10, 12, 14, 15, 16, 18, 20]), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1], g]; },
+      function (v) { const fa = factor(v[0]), fb = factor(v[1]); return v[0] <= top && v[1] <= top && !ngPair(v[0], v[1]) && fa.some(function (x) { return fb.some(function (y) { return y[0] === x[0] && y[1] !== x[1]; }); }); }, pp ? [72, 120, 24] : [36, 60, 12]);
     const a = v[0], b = v[1], g = v[2], l = a * b / g;
     const once = factor(g).reduce(function (s, x) { return s * x[0]; }, 1);
     return {
       text: '素因数分解を 利用して、2つの数の 最大公約数を 求めよ。', expr: a + ' = ' + facMk(a) + '\n' + b + ' = ' + facMk(b), form: '□', answers: [N(g)], num: [gcdSub(a, b)],
       hint: '共通な素因数を、それぞれ 指数の小さいほうで 取り出して かける',
       explain: ['共通な素因数を 指数の小さいほうで 取り出す', '最大公約数は ' + facMk(g) + ' = ' + g],
-      mistakes: U.mistakes([N(g)], [m1(l, 'gcd-lcm', '指数の 大きいほうを とると 最小公倍数になるよ。最大公約数は 小さいほう'),
-        once !== g ? m1(once, 'gcd-exp', '共通な素因数は、指数の 小さいほうの 回数だけ かけよう') : null])
+      mistakes: U.mistakes([N(g)], [m1(l, 'gcd-lcm', pp ? '指数の 大きいほうを とると 最小公倍数になるよ。最大公約数は 小さいほう' : '共通な素因数の 指数を、どちらの 数から とったか 見直そう'),
+        once !== g ? m1(once, 'gcd-exp', pp ? '共通な素因数は、指数の 小さいほうの 回数だけ かけよう' : '共通な素因数を 何回ずつ かけたか、指数を 見直そう') : null])
     };
   }
 };
 
 /* ==================== 互除法の洞窟 ==================== */
 types['div-eq'] = {
-  name: '割り算の式 a = b × q + r(3けた ÷ 2けた)', level: 1,
-  gen: function (R) {
-    const v = pickUntil(function () { const b = R.int(11, 99), q = R.int(2, 9), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] >= 100 && v[0] <= 999; }, [323, 133, 2, 57]);
+  name: '割り算の式 a = b × q + r(2けたで 割る)', level: 1,
+  gen: function (R, opt) {
+    const pp = paper(opt);
+    const v = pp ? pickUntil(function () { const b = R.int(11, 99), q = R.int(2, 9), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] >= 100 && v[0] <= 999; }, [323, 133, 2, 57])
+      : pickUntil(function () { const b = R.int(11, 30), q = R.int(2, 6), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] <= 100 && !ngPair(v[0], v[1]) && !ngStep(v[0], v[1]); }, [83, 25, 3, 8]);
     const a = v[0], b = v[1], q = v[2], r = v[3];
     return {
       text: a + ' を ' + b + ' で割った 商と 余りを 求め、空欄に 入る数を 答えよ。', form: a + ' = ' + b + ' × □ + □', answers: [N(q), N(r)], num: [Math.floor(a / b), a - b * Math.floor(a / b)],
       hint: b + ' × (商) が ' + a + ' を こえない いちばん大きい数に なるように',
       explain: [b + ' × ' + q + ' = ' + (b * q) + '、' + b + ' × ' + (q + 1) + ' = ' + (b * (q + 1)), a + ' - ' + (b * q) + ' = ' + r, a + ' = ' + b + ' × ' + q + ' + ' + r],
-      mistakes: U.mistakes([N(q), N(r)], [{ answers: [N(q - 1), N(r + b)], tag: 'rem-big', msg: '余りが 割る数 ' + b + ' 以上に なっているよ。商を 1 ふやそう' },
-        { answers: [N(q + 1), N(r - b)], tag: 'rem-neg', msg: '余りは 0 以上にする。商が 1 大きすぎるよ' }, { answers: [N(r), N(q)], tag: 'qr-swap', msg: '商と 余りが 入れかわっているよ' }])
+      mistakes: U.mistakes([N(q), N(r)], [{ answers: [N(q - 1), N(r + b)], tag: 'rem-big', msg: pp ? '余りが 割る数 ' + b + ' 以上に なっているよ。商を 1 ふやそう' : '余りが 割る数より 小さいか 見直そう' },
+        { answers: [N(q + 1), N(r - b)], tag: 'rem-neg', msg: pp ? '余りは 0 以上にする。商が 1 大きすぎるよ' : '余りが 0 以上に なっているか 見直そう' }, { answers: [N(r), N(q)], tag: 'qr-swap', msg: pp ? '商と 余りが 入れかわっているよ' : '商と 余りを どちらの 空欄に 入れたか 見直そう' }])
     };
   }
 };
@@ -233,36 +277,66 @@ function gjPair(R, lo, hi, maxA, minB) {
   return pickUntil(function () { const g = R.int(2, 40), p = coprimePair(R, 2, 40); const m = Math.max(p[0], p[1]), n = Math.min(p[0], p[1]); return [g * m, g * n, g]; },
     function (v) { const L = steps(v[0], v[1]).length; return v[0] <= maxA && v[1] >= minB && L >= lo && L <= hi && !ngPair(v[0], v[1]) && v[0] % v[1] !== 0; }, [391, 323, 17]);
 }
+/* 100 以下の 組(ザコと ボス)。最後の 式の 割る数と 商が 同じ 組は 出さない(どちらを 答えたか 分からない ため) */
+function gjLight(R, lo, hi, safe) {
+  return pickUntil(function () { const g = R.int(2, 30), p = coprimePair(R, 2, 20); return [g * Math.max(p[0], p[1]), g * Math.min(p[0], p[1]), g]; },
+    function (v) { const s = steps(v[0], v[1]), L = s.length; return v[0] <= 100 && v[1] >= 10 && L >= lo && L <= hi && s[L - 1][2] !== v[2] && !ngPair(v[0], v[1]) && !ngStep(v[0], v[1]); }, safe);
+}
 types['gj-fill'] = {
-  name: '互除法の 穴うめ(3段)', level: 2,
-  gen: function (R) {
-    const v = pickUntil(function () { return gjPair(R, 3, 3, 999, 30); }, function (v) { return steps(v[0], v[1]).length === 3 && v[0] >= 100; }, [323, 133, 19]);
-    const a = v[0], b = v[1], g = v[2], s = steps(a, b), r1 = s[0][3], r2 = s[1][3];
+  name: '互除法の つづきの 式', level: 2,
+  gen: function (R, opt) {
+    if (paper(opt)) return gjFillAll(pickUntil(function () { return gjPair(R, 3, 3, 999, 30); }, function (v) { return steps(v[0], v[1]).length === 3 && v[0] >= 100; }, [323, 133, 19]), false);
+    if (boss(opt)) return gjFillAll(gjLight(R, 3, 3, [70, 50, 10]), true);
+    /* 1手: 1段目の 式を 見て、つぎの 割り算を 答える */
+    const v = gjLight(R, 2, 4, [84, 36, 12]), a = v[0], b = v[1], s = steps(a, b)[0], q = s[2], r = s[3];
     return {
-      /* 答えの部分は 2行まで(小さい画面で 入りきらないため)。1つ目の式は 問題文の側に出す */
-      text: '互除法で ' + a + ' と ' + b + ' の 最大公約数を 求める。つづきの 空欄に 入る数を 答えよ。', expr: a + ' = ' + b + ' × ' + s[0][2] + ' + ' + r1,
-      form: b + ' = ' + r1 + ' × □ + □\n' + r1 + ' = ' + r2 + ' × □ → 最大公約数 □',
-      answers: [N(s[1][2]), N(r2), N(s[2][2]), N(g)], num: [Math.floor(b / r1), b - r1 * Math.floor(b / r1), r1 / r2, gcdSub(a, b)],
-      hint: '割る数を 余りで 割っていく。余りが 0 になったときの 割る数が 最大公約数',
-      explain: [eqMk(s[0]) + '、' + eqMk(s[1]), r1 + ' = ' + r2 + ' × ' + s[2][2] + '(余り 0)', '最大公約数は ' + g],
-      mistakes: U.mistakes([N(s[1][2]), N(r2), N(s[2][2]), N(g)], [{ answers: ['*', '*', '*', N(r1)], tag: 'gj-last', msg: '余りが 0 になったときの「割る数」が 最大公約数だよ' },
-        { answers: ['*', '*', '*', N(s[2][2])], tag: 'gj-quot', msg: '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう' }, s[1][2] > 1 ? { answers: [N(s[1][2] - 1), N(r2 + r1), '*', '*'], tag: 'rem-big', msg: '余りが 割る数 ' + r1 + ' 以上に なっているよ' } : null])
+      text: '互除法で ' + a + ' と ' + b + ' の 最大公約数を 求める。1段目の 式の つぎに する 割り算を 答えよ。', expr: eqMk(s), form: 'つぎは □ ÷ □', answers: [N(b), N(r)], num: [(a - r) / q, a - b * Math.floor(a / b)],
+      hint: '1段目の 式で、どの数が 割る数で、どの数が 余りかを 見る',
+      explain: ['互除法では、割る数を 余りで 割っていく', '割る数は ' + b + '、余りは ' + r + ' なので、つぎは ' + b + ' ÷ ' + r],
+      mistakes: U.mistakes([N(b), N(r)], [{ answers: [N(r), N(b)], tag: 'gj-swap', msg: 'どちらの 数を どちらの 数で 割るのか、順番を 見直そう' }, { answers: [N(a), N(r)], tag: 'gj-first-a', msg: '1段目の 式の「割られる数」と「割る数」の どちらを つぎに 使うか 見直そう' },
+        { answers: [N(b), N(q)], tag: 'gj-useq', msg: '1段目の 式の「商」と「余り」の どちらを つぎに 使うか 見直そう' }])
     };
   }
 };
+/* 2段目からの 穴うめ(boss と 計算用紙)。v = [a, b, 最大公約数]。互除法の 式は 3行 */
+function gjFillAll(v, light) {
+  const a = v[0], b = v[1], g = v[2], s = steps(a, b), r1 = s[0][3], r2 = s[1][3];
+  return {
+    /* 答えの部分は 2行まで(小さい画面で 入りきらないため)。1つ目の式は 問題文の側に出す */
+    text: '互除法で ' + a + ' と ' + b + ' の 最大公約数を 求める。つづきの 空欄に 入る数を 答えよ。', expr: a + ' = ' + b + ' × ' + s[0][2] + ' + ' + r1,
+    form: b + ' = ' + r1 + ' × □ + □\n' + r1 + ' = ' + r2 + ' × □ → 最大公約数 □',
+    answers: [N(s[1][2]), N(r2), N(s[2][2]), N(g)], num: [Math.floor(b / r1), b - r1 * Math.floor(b / r1), r1 / r2, gcdSub(a, b)],
+    hint: '割る数を 余りで 割っていく。余りが 0 になったときの 割る数が 最大公約数',
+    explain: [eqMk(s[0]) + '、' + eqMk(s[1]), r1 + ' = ' + r2 + ' × ' + s[2][2] + '(余り 0)', '最大公約数は ' + g],
+    mistakes: U.mistakes([N(s[1][2]), N(r2), N(s[2][2]), N(g)], [{ answers: ['*', '*', '*', N(r1)], tag: 'gj-last', msg: light ? '余りが 0 に なった 式の、どの数を 答えたか 見直そう' : '余りが 0 になったときの「割る数」が 最大公約数だよ' },
+      { answers: ['*', '*', '*', N(s[2][2])], tag: 'gj-quot', msg: '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう' }, s[1][2] > 1 ? { answers: [N(s[1][2] - 1), N(r2 + r1), '*', '*'], tag: 'rem-big', msg: light ? '余りが 割る数より 小さいか 見直そう' : '余りが 割る数 ' + r1 + ' 以上に なっているよ' } : null])
+  };
+}
 types['gj-gcd'] = {
-  name: '互除法で 最大公約数(2けた・3けた、2〜4段)', level: 2,
-  gen: function (R) {
-    const big = R.chance(0.6), v = gjPair(R, 2, 4, big ? 999 : 99, big ? 100 : 10);
-    const a = v[0], b = v[1], g = v[2], s = steps(a, b), L = s.map(eqMk), prev = s.length >= 3 ? s[s.length - 3][3] : null;
+  name: '互除法で 最大公約数', level: 2,
+  gen: function (R, opt) {
+    if (paper(opt)) { const big = R.chance(0.6); return gjGcdAll(gjPair(R, 2, 4, big ? 999 : 99, big ? 100 : 10), false); }
+    if (boss(opt)) return gjGcdAll(gjLight(R, 2, 3, [70, 50, 10]), true);
+    /* 1手: 最後の 式を 見て 答える */
+    const v = pickUntil(function () { return [R.int(4, 30), R.int(2, 9)]; }, function (v) { return v[0] * v[1] <= 100 && v[0] !== v[1] && !ngPair(v[0] * v[1], v[0]) && !ngStep(v[0] * v[1], v[0]); }, [8, 3]), g = v[0], q = v[1], a = g * q;
     return {
-      text: '互除法を用いて、' + a + ' と ' + b + ' の 最大公約数を 求めよ。', form: '□', answers: [N(g)], num: [gcdSub(a, b)],
-      hint: a + ' を ' + b + ' で割った 余りで ' + b + ' を割る……を くり返す',
-      explain: L.length <= 2 ? [L.join('、'), '最大公約数は ' + g] : [L.slice(0, 2).join('、'), L.slice(2).join('、'), '最大公約数は ' + g],
-      mistakes: U.mistakes([N(g)], [prev ? m1(prev, 'gj-prev', '余りが 0 になったときの「割る数」が 最大公約数。1つ前の 余りに なっているよ') : null, m1(s[0][3], 'gj-first', '1回目の 余りで 終わらずに、余りが 0 になるまで 続けよう'), m1(s[s.length - 1][2], 'gj-quot', '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう')])
+      text: '互除法で 2つの数の 最大公約数を 求めたら、最後の 式が 次のように なった。2つの数の 最大公約数を 答えよ。', expr: a + ' = ' + g + ' × ' + q + ' + 0', form: '□', answers: [N(g)], num: [gcdSub(a, g)],
+      hint: '余りが 0 に なった 式で、どの数が 最大公約数に なるかを 思い出そう',
+      explain: ['余りが 0 に なったときの 割る数が 最大公約数', a + ' = ' + g + ' × ' + q + ' + 0 の 割る数は ' + g + ' なので、最大公約数は ' + g],
+      mistakes: U.mistakes([N(g)], [m1(q, 'gj-quot', '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう'), m1(a, 'gj-dividend', '最後の 割り算の 式で、「割られる数」と「割る数」の どちらを 答えたか 見直そう'), m1(0, 'gj-zero', '最後の 割り算の 式で、「余り」と「割る数」の どちらを 答えたか 見直そう')])
     };
   }
 };
+/* 互除法で はじめから 求める(boss と 計算用紙)。v = [a, b, 最大公約数] */
+function gjGcdAll(v, light) {
+  const a = v[0], b = v[1], g = v[2], s = steps(a, b), L = s.map(eqMk), prev = s.length >= 3 ? s[s.length - 3][3] : null;
+  return {
+    text: '互除法を用いて、' + a + ' と ' + b + ' の 最大公約数を 求めよ。', form: '□', answers: [N(g)], num: [gcdSub(a, b)],
+    hint: a + ' を ' + b + ' で割った 余りで ' + b + ' を割る……を くり返す',
+    explain: L.length <= 2 ? [L.join('、'), '最大公約数は ' + g] : [L.slice(0, 2).join('、'), L.slice(2).join('、'), '最大公約数は ' + g],
+    mistakes: U.mistakes([N(g)], [prev ? m1(prev, 'gj-prev', light ? '割り算を、余りが 0 に なるまで 続けたか 見直そう' : '余りが 0 になったときの「割る数」が 最大公約数。1つ前の 余りに なっているよ') : null, light ? null : m1(s[0][3], 'gj-first', '1回目の 余りで 終わらずに、余りが 0 になるまで 続けよう'), m1(s[s.length - 1][2], 'gj-quot', '最後の 割り算の 式で、「商」と「割る数」の どちらを 答えたか 見直そう')])
+  };
+}
 
 /* ==================== 互いに素の塔 ==================== */
 types['coprime-list'] = {
@@ -626,19 +700,19 @@ const enemies = {
   m_pira: zako('そいんすうピラミン', 'pira', ['soinsuu-big', 'kouyaku-big'], { level: 3, hp: 1, atk: 1 }),
   m_kumo: zako('しすうグモ', 'kumo', ['fac-gcd', 'soinsuu-big'], { level: 4, hp: 1.2, atk: 1, swap: { v: 'd', V: 'L' } }),
   m_boss: { name: '森の主ヤクスウジュ', sprite: 'b_ryu', boss: true, level: 6, hp: 6, atk: 1.2, line: '森の主ヤクスウジュ。約数の ひとつも 見落とさぬ者だけが、この森を ぬけられる!', swap: { l: 'n', L: 'N', d: 'K' },
-    types: ['kouyaku-big', 'soinsuu-big', 'fac-gcd', 'yaku-list', 'gcd-small'] },
+    types: [{ type: 'kouyaku-big', opt: { boss: 1 } }, { type: 'soinsuu-big', opt: { boss: 1 } }, 'fac-gcd', 'yaku-list', 'gcd-small'] },
   // 互除法の洞窟
   c_kani: zako('あまりガニ', 'kani', ['div-eq'], { level: 5, hp: 1, atk: 1, swap: { R: 'O', r: 'N' } }),
   c_golem: zako('ごじょゴーレム', 'golem', ['gj-gcd', 'gj-fill'], { level: 6, hp: 1.2, atk: 1 }),
   c_robo: zako('くりかえしロボ', 'robo', ['gj-fill', 'gj-gcd', 'div-eq'], { level: 7, hp: 1.3, atk: 1, swap: { G: 'N', g: 'n', B: 'R' } }),
   c_boss: { name: '洞窟の親方アマリノフ', sprite: 'b_oyakata', boss: true, level: 8, hp: 6, atk: 1.2, line: 'わしは 洞窟の親方アマリノフ。割って 割って 割りつくせ。余りが 0 になるまでな!',
-    types: ['div-eq', 'gj-fill', 'gj-gcd', 'fac-gcd'] },
+    types: ['div-eq', { type: 'gj-fill', opt: { boss: 1 } }, { type: 'gj-gcd', opt: { boss: 1 } }, 'fac-gcd'] },
   // 互いに素の塔
   t_ring: zako('ソナリング', 'ring', ['coprime-list'], { level: 8, hp: 1, atk: 1, swap: { Y: 'T' } }),
   t_knight: zako('たがいにソナイト', 'knight', ['coprime-select', 'coprime-list'], { level: 9, hp: 1.2, atk: 1 }),
   t_gar: zako('かぞえガーゴイル', 'gargoyle', ['coprime-count', 'coprime-select'], { level: 10, hp: 1.3, atk: 1 }),
   t_boss: { name: '塔の王ソナキング', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王ソナキング。最大公約数 1 の 真の意味、見せてもらおう!', swap: { Y: 'T', B: 'V', b: 'v' },
-    types: ['coprime-list', 'coprime-select', 'coprime-count', 'gj-gcd'] },
+    types: ['coprime-list', 'coprime-select', 'coprime-count', { type: 'gj-gcd', opt: { boss: 1 } }] },
   // 不定方程式の神殿
   s_rei: zako('ふていレイス', 'rei', ['fx-one', 'fx-three'], { level: 10, hp: 1, atk: 1 }),
   s_madou: zako('いっぱんかい魔道士', 'madoushi', ['fx-general', 'fx-one'], { level: 11, hp: 1.2, atk: 1 }),
@@ -646,12 +720,12 @@ const enemies = {
   s_boss: { name: '神殿の主フテイホウテイ', sprite: 'b_poly', boss: true, level: 14, hp: 7, atk: 1.2, line: 'われは 神殿の主フテイホウテイ。解は 無数に ある。そのすべてを 言い表せるか。', swap: { T: 'P', t: 'p' },
     types: ['fx-three', 'fx-general', 'fx-euclid', 'fx-general-big'] },
   // 魔王の城(各エリアの上位種)
-  g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['fac-gcd', 'kouyaku-big', 'soinsuu-big'], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
-  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['gj-fill', 'gj-gcd', 'div-eq'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
+  g_bat: zako('城の衛兵・ブラッドバット', 'komori', [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'kouyaku-big', opt: { paper: 1 } }, { type: 'soinsuu-big', opt: { paper: 1 } }], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
+  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', [{ type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'div-eq', opt: { paper: 1 } }], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
   g_ring: zako('城の衛兵・ダークリング', 'ring', ['coprime-select', 'coprime-count'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
   g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['fx-general', 'fx-euclid', 'fx-general-big'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '整数魔王セイスウガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 整数魔王セイスウガルド。割り切れるか、割り切れぬか……すべては わが手の中!', swap: { v: 'n', V: 'N' },
-    types: ['fac-gcd', 'gj-fill', 'gj-gcd', 'coprime-select', 'coprime-count', 'fx-three', 'fx-general', 'fx-general-big'],
+    types: [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, 'coprime-select', 'coprime-count', 'fx-three', 'fx-general', 'fx-general-big'],
     phase2: { name: '真・整数魔王セイスウガルド', line: '互除法を 逆にたどれる者は 少ない……ここからが 本当の 学年末考査だ!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['gyaku-order', 'gyaku-fill', 'gyaku-c'] } },
   // 隠し
   h_rei: zako('三つ子の約数霊', 'rei', ['hx-gcd3', 'hx-lcm-gj'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
@@ -753,6 +827,7 @@ M.registerCourse({
         TX`すべての整数解は $x = 5k + 2$、$y = -3k - 1$($k$ は整数)`] }
   },
   cardOf: { 'gyaku-order': ['cave', 'shinden'], 'gyaku-fill': ['cave', 'shinden'], 'gyaku-c': 'shinden', 'gcd-small': 'mori' },
+  noRepeat: true,                                    // 戦闘で 同じ問題(数字まで 同じ)を 2回 続けて 出さない(engine.js の freshQuestion)
   title: '数学A 学年末クエスト',
   subtitle: '整数の性質(約数・最大公約数・互除法・互いに素・1次不定方程式)',
   start: { map: 'town', x: 7, y: 9 },

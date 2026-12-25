@@ -1748,6 +1748,14 @@ const WEIGHT = {
     readOnly: ['g-ratio'],                                                                                          // 図を 読むだけ(分母の きまりの 外)
     shortRoot: ['rel-pick', 'rel-sq', 'rel-root', 'rel-tan1', 'ob-sq', 'ob-root', 'ob-tan'],                          // 答えに 2√2 のように √ の中を 簡単に する形を 出さない(種類は 15 以上)
     plainHalf: ['g-ratio', 'rel-pick|rel-sq|rel-root|rel-tan1', 'ob-sq|ob-root|ob-tan'], plainFoes: ['c_kani', 'c_golem', 'c_robo', 't_gar'], field: 'east'
+  },
+  /* 数学A(整数)は 数の きまりが ちがうので、下の weightTestsA で 調べる(own)。paper = 魔王の城だけに 出す 計算用紙の 問題 */
+  'suuA-3gakki-gakunenmatsu': {
+    own: true,
+    one: ['soinsuu-big', 'kouyaku-big', 'fac-gcd', 'div-eq', 'gj-fill', 'gj-gcd'],
+    many: ['soinsuu-big{"boss":1}', 'kouyaku-big{"boss":1}', 'gj-fill{"boss":1}', 'gj-gcd{"boss":1}'], bossOne: ['fac-gcd', 'div-eq'],      // bossOne: ボスも 同じ 問題で よい 型
+    paper: ['soinsuu-big{"paper":1}', 'kouyaku-big{"paper":1}', 'fac-gcd{"paper":1}', 'div-eq{"paper":1}', 'gj-fill{"paper":1}', 'gj-gcd{"paper":1}'],
+    light: ['mori', 'cave', 'tower'], last: 'castle'
   }
 };
 (function weightTests() {
@@ -1783,7 +1791,7 @@ const WEIGHT = {
   };
   /* 分数の 分母。sin^2 など 2乗の 値は 4・9・16・25(2〜5 の 2乗)まで。有理化で 出る 分母は きまりの 外だが、今は 5 を こえる ものが ない ので 例外を 書いていない */
   const dens = s => { const o = []; String(s).replace(/(\d*√\d+|\d+)\/(\d+)/g, (m, a, b) => { o.push([a, +b, m]); return m; }); return o; };
-  Object.keys(WEIGHT).forEach(function (cid) {
+  Object.keys(WEIGHT).filter(cid => !WEIGHT[cid].own).forEach(function (cid) {
     const C = M.courses[cid], W = WEIGHT[cid], all = W.one.concat(W.many), ids = [...new Set(all.map(k => k.replace(/\{.*/, '')))], n0 = fails, refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []);
     section('問題の 重さ: ' + cid + '(直した型・足した型だけ)');
     const sheet = {}; Object.keys(C.dungeons).filter(d => C.dungeons[d].paper).forEach(d => C.dungeons[d].floors.forEach(f => f.enemies.concat(C.dungeons[d].boss).forEach(e => { sheet[e] = 1; })));      // 計算用紙の ダンジョンの 敵は paperTests で 調べる
@@ -1828,6 +1836,70 @@ const WEIGHT = {
     if (fails === n0) console.log('  種類の 数: ' + all.map(k => k + ' ' + kindsOf[k]).join('、') + '\n  √ の ない 割合: ' + ids.map(id => id + ' ' + (plain[id] || 0).toFixed(2)).join('、'));
   });
   ok(Object.keys(M.courses).every(id => !!M.courses[id].noRepeat === !!WEIGHT[id]), 'noRepeat は 重さを 直した コースだけ');
+})();
+
+/* 数学A 学年末の 約数の森と 互除法の洞窟(2026-12-25 先生の承認ずみ)。
+ * 出る 場所・数の 範囲・昨年度の 考査の数・答えを、画面に 出る 文字だけから 調べる(答えは 約数を 1から 順に ためす・引き算を くり返す などで 出し直す) */
+(function weightTestsA() {
+  const cid = 'suuA-3gakki-gakunenmatsu', C = M.courses[cid], W = WEIGHT[cid], n0 = fails, J = JSON.stringify;
+  const keyOf = r => typeof r === 'string' ? r : r.type + J(r.opt), idOf = r => typeof r === 'string' ? r : r.type, refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []);
+  section('問題の 重さ: ' + cid + '(約数の森・互除法の洞窟の 6つの型)');
+  // 出る 場所
+  const used = {}, see = (e, list, where) => refsOf(C.enemies[e]).filter(r => W.one.indexOf(idOf(r)) >= 0).forEach(r => { used[keyOf(r)] = r; ok(list.indexOf(keyOf(r)) >= 0, e + '(' + where + ')に 出さない 重さの 型 ' + keyOf(r)); });
+  W.light.forEach(d => { C.dungeons[d].floors.forEach(f => f.enemies.forEach(e => see(e, W.one, 'ザコ'))); see(C.dungeons[d].boss, W.many.concat(W.bossOne), 'ボス'); });
+  C.dungeons[W.last].floors.forEach(f => f.enemies.forEach(e => see(e, W.paper, '城の ザコ'))); see(C.dungeons[W.last].boss, W.paper, '魔王');
+  const seen = {}; W.light.concat(W.last).forEach(d => C.dungeons[d].floors.forEach(f => f.enemies.concat(C.dungeons[d].boss).forEach(e => { seen[e] = 1; })));
+  Object.keys(C.enemies).filter(e => !seen[e]).forEach(e => ok(!refsOf(C.enemies[e]).some(r => W.one.indexOf(idOf(r)) >= 0), e + ': 6つの型は 森・洞窟・塔・城だけに 出す'));
+  W.one.concat(W.many, W.paper).forEach(k => ok(!!used[k], k + ': どこかの 敵が 出す'));
+  // 昨年度の 考査の数は ここには 書かない(コースの 表を 読む)。STEP は それを 引き算の くり返しで 互除法に した ときの 途中の 式
+  const srcA = require('fs').readFileSync(require('path').join(__dirname, '..', 'courses', cid + '.js'), 'utf8'), LAST = ((/const NG_PAIRS = \[([^\]]*)\]/.exec(srcA) || [])[1] || '').split("', '").map(x => (x.match(/\d+/g) || []).map(Number).sort((a, b) => a - b)), LAST1 = (/n !== (\d+) && n !== (\d+)/.exec(srcA) || []).slice(1).map(Number);
+  ok(LAST.length >= 14 && LAST.every(p => p.length === 2) && LAST1.length === 2, '昨年度の 数の 表が 読める');
+  const isLast = (a, b) => LAST.some(p => p[0] === Math.min(a, b) && p[1] === Math.max(a, b));
+  const divide = (a, b) => { let q = 0; while (a >= b) { a -= b; q++; } return [q, a]; }, chain = (a, b) => { const o = []; while (b > 0) { const d = divide(a, b); o.push([a, b, d[0], d[1]]); a = b; b = d[1]; } return o; };
+  const STEP = {}; LAST.forEach(p => chain(p[1], p[0]).forEach(x => { STEP[x[0] + ',' + x[1]] = 1; }));
+  const commons = (a, b) => { const o = []; for (let k = 1; k <= Math.min(a, b); k++) if (a % k === 0 && b % k === 0) o.push(k); return o; }, nums = t => (String(t).match(/\d+/g) || []).map(Number);
+  const prod = t => t.split(' × ').reduce((v, x) => { const p = x.replace(/[{}]/g, '').split('^').map(Number); for (let i = 0; i < (p.length > 1 ? p[1] : 1); i++) v *= p[0]; return v; }, 1), prime = p => { if (p < 2) return false; for (let d = 2; d < p; d++) if (p % d === 0) return false; return true; };
+  const fill = (f, a) => { let i = 0; return f.replace(/□/g, () => a[i++]); };
+  /* もどり値: true か まちがいの 説明。m = 'one' | 'boss' | 'paper' */
+  const check = function (id, m, q) {
+    const top = m === 'paper' ? 999 : 100, a = q.answers, bad = [], need = (c, t) => { if (!c) bad.push(t); };
+    if (id === 'soinsuu-big') {
+      const n = nums(q.text)[0], body = fill(q.form, a).split(' = ')[1]; need(prod(body) === n, '積が もとの 数に ならない'); need(body.split(' × ').every(x => prime(nums(x)[0])), '素数で ない'); need(n <= top && (m !== 'paper' || n >= 100), '範囲 ' + n); need(LAST1.indexOf(n) < 0, '昨年度の 数');
+      if (m === 'one') need(a.length === 1 && /\^\{□\}/.test(q.form), '指数 1つだけ');
+    } else if (id === 'kouyaku-big') {
+      const t = nums(q.text), com = commons(t[0], t[1]); need(!isLast(t[0], t[1]), '昨年度の 組'); need(Math.max(t[0], t[1]) <= (m === 'paper' ? 300 : m === 'boss' ? 99 : 100) && Math.min(t[0], t[1]) >= (m === 'paper' ? 1 : 8), '範囲');
+      if (m === 'one') { need(a.length === 1 && +a[0] === com.length, '個数'); need(t[2] === com[com.length - 1] && t[2] <= 30, '最大公約数'); } else { if (m === 'boss') need(Math.min(t[0], t[1]) >= 10, '2けた'); need(q.choice.filter(c => c.ok).map(c => +c.text).sort((x, y) => x - y).join() === com.join(), '公約数'); }
+    } else if (id === 'fac-gcd') {
+      const l = q.expr.split('\n').map(x => x.split(' = ')), x = +l[0][0], y = +l[1][0], com = commons(x, y), g = com[com.length - 1]; need(l.every(p => prod(p[1]) === +p[0]), '素因数分解'); need(a.length === 1 && +a[0] === g, '最大公約数'); need(x <= top && y <= top && (m === 'paper' || g <= 20), '範囲'); need(!isLast(x, y), '昨年度の 組');
+    } else if (id === 'div-eq') {
+      const t = nums(q.text), d = divide(t[0], t[1]); need(+a[0] === d[0] && +a[1] === d[1], '商と 余り'); need(t[0] <= top, '範囲');
+      if (m === 'one') { need(t[1] >= 11 && t[1] <= 30 && d[0] >= 2 && d[0] <= 6 && d[1] > 0, '割る数か 商の 範囲'); need(!isLast(t[0], t[1]) && !STEP[t[0] + ',' + t[1]], '昨年度の 数'); }
+    } else if (id === 'gj-fill') {
+      const t = nums(q.text), c = chain(t[0], t[1]); need(q.expr === c[0][0] + ' = ' + c[0][1] + ' × ' + c[0][2] + ' + ' + c[0][3], '1段目の 式'); need(t[0] <= top, '範囲'); need(!isLast(t[0], t[1]), '昨年度の 組');
+      if (m === 'one') { need(a.length === 2 && +a[0] === c[1][0] && +a[1] === c[1][1], 'つぎの 割り算'); need(!STEP[t[0] + ',' + t[1]], '昨年度の 途中の 式'); } else { need(c.length === 3 && a.map(Number).join() === [c[1][2], c[1][3], c[2][2], c[2][1]].join(), '空欄'); }
+    } else {
+      const t = nums(m === 'one' ? q.expr : q.text), com = commons(t[0], t[1]), c = chain(t[0], t[1]); need(a.length === 1 && +a[0] === com[com.length - 1], '最大公約数'); need(t[0] <= top, '範囲'); need(!isLast(t[0], t[1]), '昨年度の 組');
+      if (m === 'one') { need(c.length === 1 && t[2] === c[0][2] && t[3] === 0, '余り 0 の 式'); need(t[1] !== t[2], '割る数と 商が 同じ'); need(!STEP[t[0] + ',' + t[1]], '昨年度の 途中の 式'); } if (m === 'boss') need(c.length >= 2 && c.length <= 3, '2〜3段');
+    }
+    return bad.length ? bad.join('・') : true;
+  };
+  const kinds = {};
+  Object.keys(used).forEach(function (k) {
+    const id = idOf(used[k]), m = /paper/.test(k) ? 'paper' : /boss/.test(k) ? 'boss' : 'one', set = {}, stop = fails;
+    for (let i = 0; i < 3000 && fails - stop < 5; i++) {
+      const q = M.buildQuestion(C, used[k], U.makeRng(i * 6271 + 17)), tag = k + ' #' + i + '「' + q.text + '」', r = tryDo(tag, () => check(id, m, q)); set[M.qSig(q)] = 1;
+      ok(r === true, tag + ': ' + r + ' 答え ' + J(q.answers || ''));
+      if (m === 'paper') continue;
+      const says = q.input === 'choice' ? q.choice.filter(c => !c.ok).map(c => c.msg).concat(q.missingMsg) : q.mistakes.map(x => x.msg);
+      if (q.input !== 'choice') { ok(q.mistakes.length >= 1 && q.mistakes.length <= 3, tag + ': 誤答は 1〜3つ'); q.mistakes.forEach(x => ok(!x.msg.includes('。') && !(q.answers.length === 1 && nums(x.msg).indexOf(+q.answers[0]) >= 0), tag + ': ひとことは 1文で、答えを 書かない「' + x.msg + '」')); }
+      ok(says.every(t => /直そう$/.test(t)), tag + ': ひとことは「どこを 見直すか」' + J(says));
+    }
+    kinds[k] = Object.keys(set).length; ok(kinds[k] >= 15, k + ': 種類が 15 以上(' + kinds[k] + ')');
+  });
+  // 同じ 問題を 2回 続けて 出さない
+  let again = 0; Object.keys(C.enemies).forEach(function (e) { const refs = refsOf(C.enemies[e]), R1 = U.makeRng(e.length * 977 + 5); let last = ''; for (let i = 0; i < 500; i++) { const q = M.freshQuestion(C, refs, () => R1.pick(refs), () => Math.floor(R1.next() * 4294967296), last), s = M.revenge.sig(q); if (s === last) again++; last = s; } });
+  ok(again === 0, '同じ 問題が 2回 続いた(' + again + ' 回)');
+  if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
 })();
 
 /* ============================================================
