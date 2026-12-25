@@ -1761,15 +1761,16 @@ const WEIGHT = {
     same: {'coprime-select':'8s3u5u','coprime-count':'ddr4s1'},      // 前の 版(2026-12-25 の 直す 前)の opt なしと 同じ 問題か(500 問の 指紋)
     light: ['mori', 'cave', 'tower'], last: 'castle'
   },
-  /* 数学II(微分法と積分法)は 式の 問題なので、下の weightTestsB で 調べる(own)。神殿の 型は まだ 入れていない */
+  /* 数学II(微分法と積分法)は 式の 問題なので、下の weightTestsB で 調べる(own)。積分の神殿の 型と 城は PAPER と paperTestsB */
   'suu2-3gakki-gakunenmatsu': {
     own: true,
     one: ['d-rate', 'd-lim', 'd-diff', 'd-t', 'd-fa', 'd-def', 't-on', 't-from-a', 't-from', 'z-table', 'z-ext', 'z-graph', 'z-max', 'z-root', 'z-coef'], bossOne: ['d-lim', 'd-t'], train: ['d-def', 'z-coef'],      // train: opt なしは にがて特訓だけに 出る 型
     many: ['d-rate{"boss":1}', 'd-diff{"boss":1}', 'd-fa{"boss":1}', 'd-def{"boss":1}', 't-on{"boss":1}', 't-from-a{"boss":1}', 't-from{"boss":1}', 'z-table{"boss":1}', 'z-ext{"boss":1}', 'z-graph{"boss":1}', 'z-max{"boss":1}', 'z-root{"boss":1}', 'z-coef{"boss":1}'],
     paper: ['d-rate{"paper":1}', 'd-diff{"paper":1}', 'd-fa{"paper":1}', 't-on{"paper":1}', 't-from{"paper":1}', 'z-ext{"paper":1}', 'z-max{"paper":1}', 'z-root{"paper":1}', 'z-coef{"paper":1}'], spare: ['d-def{"paper":1}', 't-from-a{"paper":1}', 'z-table{"paper":1}', 'z-graph{"paper":1}'],      // spare: 作って あるが、今は どの 敵も 出さない
-    same: {'d-rate':'ubi13a','d-diff':'1loyc5z','d-fa':'mldzh7','d-def':'4vx1vs','t-on':'5s20rb','t-from-a':'9sf2ad','t-from':'12deiw5'}, sameFrom: 2500,      // 前の 版(2026-12-25 の 直す 前)の opt なしと 同じ 問題か(2500 番から 500 問の 指紋。昨年度の 数を 引き直すように した 種を ふくまない 所)
-    /* 塔も 同じ。解説の 書き方((x - (-3)) → (x + 3))だけは 変えたので、解説の ほかを くらべる。[指紋, 何番から] */
-    sameZ: { 'z-table': ['pov4yj', 500], 'z-ext': ['gwn9gg', 500], 'z-graph': ['1qx0qcl', 500], 'z-coef': ['1iyxhxk', 0], 'z-max': ['vrl1th', 1500], 'z-root': ['9sp0mx', 300] },
+    same: {'d-rate':'ubi13a','d-diff':'1loyc5z','d-fa':'mldzh7','d-def':'4vx1vs','t-from-a':'9sf2ad','t-from':'12deiw5'}, sameFrom: 2500,      // 前の 版(2026-12-25 の 直す 前)の opt なしと 同じ 問題か(2500 番から 500 問の 指紋。昨年度の 数を 引き直すように した 種を ふくまない 所)
+    /* 塔と t-on も 同じ。解説の 書き方((x - (-3)) → (x + 3))だけは 変えたので、解説の ほかを くらべる。[指紋, 何番から] */
+    sameZ: { 't-on': ['1vimchi', 2500], 'z-table': ['pov4yj', 500], 'z-ext': ['gwn9gg', 500], 'z-graph': ['1qx0qcl', 500], 'z-max': ['vrl1th', 1500], 'z-root': ['9sp0mx', 300] },
+    maouOne: ['d-fa', 't-on', 'z-ext', 'z-root'],      // 魔王の 第1形態には 1手の 問題も 出す
     light: ['mori', 'cave', 'tower'], last: 'castle'
   }
 };
@@ -2008,7 +2009,7 @@ function mkPoly(src) {
   // 出る 場所
   const used = {}, see = (e, list, where) => refsOf(C.enemies[e]).filter(r => W.one.indexOf(idOf(r)) >= 0).forEach(r => { used[keyOf(r)] = 1; ok(list.indexOf(keyOf(r)) >= 0, e + '(' + where + ')に 出さない 重さの 型 ' + keyOf(r)); }), seen = {};
   W.light.forEach(d => { C.dungeons[d].floors.forEach(f => f.enemies.forEach(e => see(e, W.one, 'ザコ'))); see(C.dungeons[d].boss, W.many.concat(W.bossOne), 'ボス'); });
-  C.dungeons[W.last].floors.forEach(f => f.enemies.forEach(e => see(e, W.paper, '城の ザコ'))); see(C.dungeons[W.last].boss, W.paper, '魔王');
+  C.dungeons[W.last].floors.forEach(f => f.enemies.forEach(e => see(e, W.paper, '城の ザコ'))); see(C.dungeons[W.last].boss, W.paper.concat(W.maouOne), '魔王');
   W.light.concat(W.last).forEach(d => C.dungeons[d].floors.forEach(f => f.enemies.concat(C.dungeons[d].boss).forEach(e => { seen[e] = 1; })));
   Object.keys(C.enemies).filter(e => !seen[e]).forEach(e => ok(!refsOf(C.enemies[e]).some(r => W.one.indexOf(idOf(r)) >= 0), e + ': 15 の型は 森・洞窟・塔・城だけに 出す'));
   W.one.concat(W.many, W.paper).filter(k => W.train.indexOf(k) < 0).forEach(k => ok(!!used[k], k + ': どこかの 敵が 出す'));
@@ -2069,13 +2070,14 @@ function mkPoly(src) {
       if (one) { r = []; for (let x = -30; x <= 30; x++) if (nearB(at(G, x), 0)) r.push(x); need(a.join() === r.join() && r.length === 2, "y' = 0 と なる x"); need(/^-?\d+(x|\(x [+-] \d\))\(x [+-] \d\)$/.test(gm[1]), '因数分解した 形'); need(r.every(x => Math.abs(x) <= 5), '範囲'); need(!oldD.some(p => alike(p, G)), '昨年度の 導関数'); }
       else { r = zeros(F); need(a.join() === [r[0], r[1], at(F, r[0]), at(F, r[1])].join(), '増減表'); }
     } else if (id === 'z-ext') {
-      if (one) { r = []; T.replace(/x = (-?\d+) のとき y = (-?\d+)/g, (w, x, y) => { r.push([+x, +y]); return w; }); need(r.length === 2 && r.every(P => nearB(at(G, P[0]), 0)), "y' = 0 と なる x"); const H = r.find(P => turnOf(G, P[0]) > 0), L = r.find(P => turnOf(G, P[0]) < 0); need(H && L && a[0] === H[1] && a[1] === L[1], '極値'); need(small(a) && r.every(P => Math.abs(P[0]) <= 3), '範囲'); need(!oldPts(r), '昨年度の 関数の 値'); set2[G[1] > 0 ? 'up' : 'down'] = (set2[G[1] > 0 ? 'up' : 'down'] || 0) + 1; const I = x => G[1] * x * x * x / 3 + G[2] * x * x / 2 + G[3] * x; need(nearB(I(r[1][0]) - I(r[0][0]), r[1][1] - r[0][1]), "y' と y の 値が 合う"); }
+      if (one) { r = []; for (let x = -30; x <= 30; x++) if (nearB(at(G, x), 0)) r.push(x); const H = r.find(x => turnOf(G, x) > 0), L = r.find(x => turnOf(G, x) < 0); need(r.length === 2 && a.length === 2 && a[0] === H && a[1] === L, '極大・極小の x'); need(!/y = -?\d|極大値|極小値/.test(T + q.form), 'y の 値は 見せない'); need(/^-?\d+(x|\(x [+-] \d\))\(x [+-] \d\)$/.test(gm[1]), '因数分解した 形'); need(r.every(x => Math.abs(x) <= 5) && !oldD.some(p => alike(p, G)), '範囲か 昨年度の 導関数'); set2[G[1] > 0 ? 'up' : 'down'] = (set2[G[1] > 0 ? 'up' : 'down'] || 0) + 1; }
       else { const e = extOf(F); need(a.join() === e.max.concat(e.min).join(), '極値'); }
     } else if (id === 'z-graph') {
       const L = q.choice.map(c => Object.assign({ ok: !!c.ok }, readFig(c.fig))); need(L.length === 4 && L.every(c => c.max && c.min && !c.bad), '図が 読める'); if (bad.length) return bad.join('・');
       let e; if (one) { const P = /点 \((-?\d+), (-?\d+)\) で 極大、点 \((-?\d+), (-?\d+)\) で 極小/.exec(T).slice(1).map(Number); e = { max: P.slice(0, 2), min: P.slice(2) }; need(P.every(x => Math.abs(x) <= 8) && !oldPts([e.max, e.min]), '範囲か 昨年度の 点'); } else e = extOf(F);
       const s0 = c => ['max', 'min'].map(k => Math.sign(Math.round(c[k][0] * 1e6)) + ':' + c[k][1]).join() + (c.max[0] < c.min[0]), fit = c => ['max', 'min'].every(k => nearB(c[k][0], e[k][0]) && c[k][1] === Math.sign(e[k][1]) && (one ? c[k][2] === '' : c[k][2] === '(' + e[k].join(', ') + ')'));
       need(L.filter(fit).length === 1 && L.find(fit).ok && L.filter(c => c.ok).length === 1, '正しい グラフは 1つ'); if (one) need(new Set(L.map(s0)).size === 4, '4つの 図が、点の 位置だけで 見分けられる'); else need(new Set(L.map(c => c.max[2] + c.min[2] + (c.max[0] < c.min[0]))).size === 4, '4つの 図が ちがう');
+      if (m === 'boss') { const same = L.filter(c => !c.ok && (c.max[0] < c.min[0]) === (F[0] > 0)).length; need(same >= 1 && same <= 2, '右はしの 向きが 正解と 同じ まちがいが 1つか 2つ(' + same + ')'); }
     } else if (id === 'z-max') {
       const z = /\((-?\d+) ≦ x ≦ (-?\d+)\)/.exec(T).slice(1).map(Number); let xs, ys;
       if (one) { xs = q.fig.head.slice(1).map(Number); ys = q.fig.rows[1].slice(1).map(Number); need(xs[0] === z[0] && xs[xs.length - 1] === z[1] && xs.every((x, i) => !i || x > xs[i - 1]) && q.fig.rows[0].slice(1).every((s, i) => s === (i && i < xs.length - 1 ? '0' : '')), '表'); need(a[0] === Math.max(...ys) && a[1] === Math.min(...ys) && small(ys), '最大・最小'); need(!oldPts(xs.map((x, i) => [x, ys[i]])), '昨年度の 関数の 値'); const end = [ys[0], ys[ys.length - 1]]; r = a.filter(y => end.indexOf(y) >= 0).length; towerKind[0][r] = (towerKind[0][r] || 0) + 1; }
@@ -2092,7 +2094,7 @@ function mkPoly(src) {
       need(nearB(at(g, x0), 0) && turnOf(g, x0) !== 0 && a[0] !== 0, "f'(x) = 0 で、極値に なる");
       if (one) need(Math.abs(g[1]) === 3 && Math.abs(x0) <= 3 && Math.abs(g[2]) <= 18 && Math.abs(a[0]) <= 24, '範囲');
       if (one || m === 'boss') { need(a.length === 1, 'a だけを 答える'); need(!oldD.some(p => alike(p, g)), '昨年度の 導関数'); }
-      if (f) { need(!oldF.some(p => alike(p, f)), '昨年度の 関数'); const e = extOf(f); if (m === 'boss') need(lead(f) && Math.abs(e.max[0]) <= 3 && Math.abs(e.min[0]) <= 3 && small([e.max[1], e.min[1]]), '簡単な 3次関数'); else need(a[1] === e.max[1] && a[2] === e.min[1], '極値'); }
+      if (f) { need(!oldF.some(p => alike(p, f)), '昨年度の 関数'); const e = extOf(f); if (m === 'boss') need(lead(f) && Math.abs(e.max[0]) <= 3 && Math.abs(e.min[0]) <= 3 && small([e.max[1], e.min[1]]), '簡単な 3次関数'); else need(a[1] === e.max[1] && a[2] === e.min[1] && Math.abs(a[1]) <= 60 && Math.abs(a[2]) <= 60, '極値(-60〜60)'); }
     }
     const p = past(q); need(!p, '昨年度の 数 ' + p); return bad.length ? bad.join('・') : true;
   }, set2 = {};
@@ -2149,7 +2151,7 @@ function mkPoly(src) {
   Object.keys(W.sameZ).forEach(function (id) { let h = 2166136261; const from = W.sameZ[id][1]; for (let i = from; i < from + 500; i++) { const q = M.buildQuestion(C, { type: id, opt: { paper: 1 } }, U.makeRng(i * 6271 + 17)), t = J([q.text, q.expr, q.form, q.answers, q.keys, q.hint, q.mistakes, q.choice, q.choices, q.table, q.fig, q.exTable]); for (let j = 0; j < t.length; j++) h = Math.imul(h ^ t.charCodeAt(j), 16777619); } ok((h >>> 0).toString(36) === W.sameZ[id][0], id + ': paper が 前の 版の 問題と ちがう(解説の ほか)'); });
   // 計算用紙の 問題は、直す 前の 問題と 1字も ちがわない(文・答え・ひとこと・解説まで)
   Object.keys(W.same).forEach(function (id) { let h = 2166136261; for (let i = W.sameFrom; i < W.sameFrom + 500; i++) { const t = J(M.buildQuestion(C, { type: id, opt: { paper: 1 } }, U.makeRng(i * 6271 + 17))); for (let j = 0; j < t.length; j++) h = Math.imul(h ^ t.charCodeAt(j), 16777619); } ok((h >>> 0).toString(36) === W.same[id], id + ': paper が 前の 版の 問題と ちがう'); });
-  ok(Object.keys(W.same).length + Object.keys(W.sameZ).length === W.many.length, '指紋が 13 の 型に ある');
+  ok(Object.keys(W.same).length + Object.keys(W.sameZ).length + 1 === W.many.length, '指紋が 13 の 型に ある(z-coef は PAPER の same)');
   // 同じ 問題を 2回 続けて 出さない
   let again = 0; Object.keys(C.enemies).forEach(function (e) { const refs = refsOf(C.enemies[e]), R1 = U.makeRng(e.length * 977 + 5); let last = ''; for (let i = 0; i < 300; i++) { const q = M.freshQuestion(C, refs, () => R1.pick(refs), () => Math.floor(R1.next() * 4294967296), last), s = M.revenge.sig(q); if (s === last) again++; last = s; } });
   ok(again === 0, '同じ 問題が 2回 続いた(' + again + ' 回)');
@@ -2174,6 +2176,18 @@ const PAPER = {
     steps: { 'fx-one': 1, 'fx-three': 1, 'fx-general': 1, 'fx-euclid': 1, 'fac-gcd': 1, 'gj-fill': 1, 'gj-gcd': 1, 'coprime-count': 1,
       'fx-three{"paper":1}': 2, 'fac-gcd{"paper":1}': 2, 'kouyaku-big{"paper":1}': 2, 'soinsuu-big{"paper":1}': 2, 'div-eq{"paper":1}': 2, 'coprime-select{"paper":1}': 2, 'gyaku-c': 2,
       'gj-gcd{"paper":1}': 3, 'gj-fill{"paper":1}': 3, 'coprime-count{"paper":1}': 3, 'fx-general{"paper":1}': 3, 'fx-euclid{"paper":1}': 3, 'fx-general-big': 3, 'gyaku-order': 3, 'gyaku-fill': 3 }
+  },
+  /* 数学II(微分法と積分法)は 下の paperTestsB で 調べる(own)。foes: 先生の 承認ずみの 割り当て(p = 計算用紙)。few: 図形や 証明の 型で、数字の ちがう 問題が もともと 少ない(今の 数) */
+  'suu2-3gakki-gakunenmatsu': {
+    own: true, half: 'shinden', last: 'castle', phase2: ['w9-order', 'w9-set', 'w9-calc'],
+    foes: { s_rei: 's-indef s-ddx s-def', s_madou: 's-F s-prop s-def:p s-F:p', s_knight: 's-area s-area2 s-prop:p s-area:p', s_boss: 's-F:p s-def:p s-prop:p s-area:p s-area2:p', g_bat: 'c-curves d-rate:p d-diff:p d-fa:p t-from:p', g_golem: 'c-box z-max:p s-area2:p s-def:p', g_ring: 'c-ineq z-coef:p z-root:p s-F:p', g_madou: 'c-dint c-cubic c-rect c-curves', maou: 'd-fa t-on z-ext z-root s-def s-prop t-on:p t-from:p z-ext:p z-max:p z-coef:p s-area:p' },
+    steps: { 's-indef': 1, 's-ddx': 1, 's-def': 1, 's-F': 1, 's-prop': 1, 's-area': 1, 's-area2': 1, 'd-fa': 1, 't-on': 1, 'z-ext': 1, 'z-root': 1,
+      's-def{"paper":1}': 2, 's-F{"paper":1}': 2, 's-prop{"paper":1}': 2, 'd-rate{"paper":1}': 2, 'd-diff{"paper":1}': 2, 'd-fa{"paper":1}': 2, 't-on{"paper":1}': 2, 'z-root{"paper":1}': 2, 'c-ineq': 2, 'c-dint': 2, 'w9-order': 2, 'w9-set': 2,
+      's-area{"paper":1}': 3, 's-area2{"paper":1}': 3, 't-from{"paper":1}': 3, 'z-ext{"paper":1}': 3, 'z-max{"paper":1}': 3, 'z-coef{"paper":1}': 3, 'c-curves': 3, 'c-box': 3, 'c-cubic': 3, 'c-rect': 3, 'w9-calc': 3 },
+    few: { 'c-box': 5, 'c-rect': 5, 'c-ineq': 4 },
+    /* 前の 版(2026-12-25 の 直す 前)と 同じ 問題か。[指紋, 何問, とばす 番号(昨年度の 数を 引き直すように した もの)]。z-coef は 極値が -60〜60 だった 番号だけ(only)。s-area2 は 解説の ほか */
+    same: { 's-def': ['98orpo', 500, []], 's-F': ['tchayw', 500, []], 's-prop': ['1o256mq', 500, [15]], 's-area': ['1o7nsq7', 300, [0, 12, 34, 47, 75, 77, 158, 183, 259]], 's-area2': ['1az1oro', 200, [6, 13, 34, 49, 51, 61, 78, 83, 85, 90, 105, 116, 117, 129, 130, 140, 143, 144, 152, 161, 171, 180, 184, 190]] },
+    only: { 'z-coef': ['13jxcl3', [0, 2, 5, 10, 11, 14, 16, 18, 23, 24, 25, 30, 35, 36, 39, 48, 53, 55, 56, 57, 58, 64, 65, 67, 70, 71, 73, 74, 80, 83, 84, 85, 87, 90, 94, 100, 101, 102, 103, 109, 111, 113, 114, 117, 126, 130, 131, 133, 140, 143, 145, 147, 150, 151, 153, 158, 159, 160, 161, 162, 170, 173, 179, 183, 184, 185, 187, 191, 192, 193, 194, 195, 197, 198, 203, 206, 209, 210, 212, 219, 222, 223, 225, 227, 229, 230, 235, 236, 238, 239, 240, 242, 246, 248, 250, 253, 255, 257, 259, 264]] }
   }
 };
 /* 戦闘の まね(出る 型だけ)。p: 正解の 割合。もどり値: 出た 型の 列。seen には 重い問題が 何問 続いたかを わたす */
@@ -2352,6 +2366,109 @@ const paperFight = (C, R) => function (e, p, seen) {
   };
   const read = {}; M.allRefs(C).forEach(function (r) { let hit = 0; for (let i = 0; i < 6000; i++) { const l = pairs(M.buildQuestion(C, r, U.makeRng(i * 4177 + 3))); if (l.length) read[M.heavy.key(r)] = 1; if (l.some(p => LAST[p])) hit++; } ok(hit === 0, key(r) + ': 昨年度の 組が 出た(6000 問の うち ' + hit + ' 問)'); });
   Object.keys(C.types).filter(t => !/^(yaku-list|soinsuu|soinsuu-big|coprime-count|hx-word)$/.test(t)).forEach(t => ok(read[t], t + ': 問題の 2つの 数を 読めて いない'));
+  if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
+})();
+
+/* 数学II 学年末の 積分の神殿と 魔王の城(2026-12-25 先生の承認ずみ)。
+ * 出る 場所・軽い 問題と 重い 問題の 割合・答え・昨年度の 数・前の 版との ちがいを 調べる。答えは、画面に 出る 式だけから 出し直す(3次までの 式は シンプソンの 公式で 正確に 積分できる) */
+(function paperTestsB() {
+  const cid = 'suu2-3gakki-gakunenmatsu', C = M.courses[cid], W = PAPER[cid], n0 = fails, J = JSON.stringify, key = M.heavy.key, half = C.dungeons[W.half], last = C.dungeons[W.last], step = r => W.steps[key(r)], P1 = id => ({ type: id, opt: { paper: 1 } });
+  section('計算用紙の ダンジョン: ' + cid);
+  const foes = d => [...new Set([].concat(...d.floors.map(f => f.enemies)))], z1 = foes(half), z2 = foes(last), all = z1.concat(half.boss, z2, last.boss), refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []), used = {};
+  ok(Object.keys(C.dungeons).filter(d => C.dungeons[d].paper).join() === [W.half, W.last].join(), '計算用紙の 知らせ(paper)は 神殿と 城だけ');
+  ok(all.slice().sort().join() === Object.keys(W.foes).sort().join(), '神殿と 城の 敵が 表に ある');
+  all.forEach(e => { ok(C.enemies[e].types.map(key).join(' ') === W.foes[e].replace(/:p/g, '{"paper":1}'), e + ': 承認ずみの 型 ' + J(C.enemies[e].types)); refsOf(C.enemies[e]).forEach(r => { used[key(r)] = r; ok(!!step(r), e + ': ' + key(r) + ' の 手の 数が 表に ある'); }); });
+  Object.keys(W.steps).forEach(k => ok(!!used[k], k + ': 表に ある 型は どこかの 敵が 出す'));
+  ok(J(C.heavy.slice().sort()) === J(Object.keys(W.steps).filter(k => W.steps[k] >= 3).sort()), 'heavy は 3手 以上の 型と 同じ ' + J(C.heavy));
+  Object.keys(C.enemies).forEach(e => { const E = C.enemies[e]; [E.types, E.phase2 ? E.phase2.types : null].forEach(l => { if (l) ok(l.some(r => !M.heavy.is(C, r)), e + ': 重くない 型が ある'); }); });
+  [half.boss].concat(z2).forEach(e => C.enemies[e].types.forEach(r => ok(step(r) >= 2, e + '(神殿の ボス・城の ザコ): 1手の 型は 出さない ' + key(r))));
+  const B = C.enemies[last.boss]; ok(B.types.filter(r => step(r) === 1).length * 2 === B.types.length, '魔王: 1手の 型と 考査の 流れの 型が 半分ずつ'); ok(J(B.phase2.types) === J(W.phase2), '魔王の 第2形態は 昨年度の 大問9型');
+  // 戦闘の まね
+  const R = U.makeRng(20261226), battle = paperFight(C, R);
+  [1, 0.7].forEach(function (p) {
+    let one = 0, sum = 0, run = 0, m1 = 0, mn = 0; for (let k = 0; k < 1500; k++) half.floors.forEach(f => { for (let i = 0; i < 3; i++) battle(R.pick(f.enemies), p).forEach(r => { sum++; if (step(r) === 1) one++; }); });
+    ok(one / sum >= 0.4 && one / sum <= 0.7, '神殿の ザコ(正解 ' + p * 100 + '%): 1手の 問題が だいたい 半分から 6割 ' + (one / sum).toFixed(2));
+    for (let k = 0; k < 1500; k++) all.forEach(e => { const o = battle(e, p, x => { run = Math.max(run, x); }); if (e === last.boss) o.filter(r => W.phase2.indexOf(key(r)) < 0).forEach(r => { mn++; if (step(r) === 1) m1++; }); });
+    ok(run === 2, '重い問題は 2問までしか 続かない(正解 ' + p * 100 + '%。いちばん 長くて ' + run + ' 問)'); ok(m1 / mn >= 0.4 && m1 / mn <= 0.62, '魔王(第1形態): 1手の 問題が 半分くらい ' + (m1 / mn).toFixed(2));
+    if (fails === n0) console.log('  正解 ' + p * 100 + '% の とき: 神殿の ザコの 1手 ' + (one / sum).toFixed(2) + '、魔王(第1形態)の 1手 ' + (m1 / mn).toFixed(2));
+  });
+  // 昨年度の 数(コースの NG_ の 表から 読む。ここには 書かない)
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'courses', cid + '.js'), 'utf8'), NG = {}; src.replace(/\bNG_(\w+) = (\[[^\]]*\])/g, (m, n, a) => { NG[n] = JSON.parse(a.replace(/'/g, '"')).map(x => x.split('|')); return m; });
+  ok(['INDEF', 'DEF', 'PRIM', 'AREA', 'LINE'].every(n => NG[n] && NG[n].length), '昨年度の 積分の 数の 表が 読める');
+  const co = s => { const c = s.split(',').map(Number); while (c.length < 4) c.unshift(0); return c; }, eq = (p, s) => !!p && co(s).every((x, i) => nearB(x, p[i])), fnOf = e => x => mkVal(e, { x: x, t: x }), at = (p, x) => ((p[0] * x + p[1]) * x + p[2]) * x + p[3];
+  const simp = (f, a, b) => (b - a) / 6 * (f(a) + 4 * f((a + b) / 2) + f(b)), ends = z => z[1].split(',').map(Number), INT = /∫_\{(-?\d+)\}\^\{(-?\d+)\} (\([^∫]*\)|[^∫()]+?) dx/g;
+  const ints = s => { const o = []; s.replace(INT, (m, a, b, e) => { o.push({ a: +a, b: +b, e: e, p: mkPoly(e) }); return m; }); return o; }, shown = s => { const o = []; s.replace(/∫_\{(-?\d+)\}\^\{(-?\d+)\} f\(x\) dx = (-?\d+)/g, (m, a, b, v) => { o.push({ a: +a, b: +b, v: +v }); return m; }); return o; };
+  const curve = T => { const m = /放物線 y = ([^、。;ぁ-んァ-ヶー一-龥]+) と/.exec(T); return m ? mkPoly(m[1]) : null; }, inDef = (p, a, b) => NG.DEF.some(z => eq(p, z[0]) && ends(z)[0] === Math.min(a, b) && ends(z)[1] === Math.max(a, b));
+  /* 昨年度と 同じ 問題か。もどり値: 表の 名前か ''。one: 1手の 問題は、関数が 同じだけでも 出さない */
+  const fnsPast = [].concat(NG.INDEF, NG.DEF, NG.PRIM, NG.AREA).map(z => z[0]);
+  const past = function (q, one) {
+    const T = q.text, X = q.expr || ''; let m;
+    if ((m = /^∫([^_].*?) dx$/.exec(X)) && NG.INDEF.some(z => eq(mkPoly(m[1]), z[0]))) return 'INDEF';
+    const l = ints(X); if (l.some(i => inDef(i.p, i.a, i.b))) return 'DEF';
+    if (l.length === 2) { if (l[0].b === l[1].a && l[0].e === l[1].e && inDef(l[0].p, l[0].a, l[1].b)) return 'DEF'; if (l[0].a === l[1].a && l[0].b === l[1].b && inDef(l[0].p.map((c, i) => c + l[1].p[i]), l[0].a, l[0].b)) return 'DEF'; }
+    if (shown(T).some(i => NG.DEF.some(z => ends(z)[0] === i.a && ends(z)[1] === i.b && nearB(simp(x => at(co(z[0]), x), i.a, i.b), i.v)))) return 'DEF';
+    if ((m = /F'\(x\) = (.+?)  /.exec(T)) && NG.PRIM.some(z => eq(mkPoly(m[1]), z[0]))) return 'PRIM';
+    if (/x 軸/.test(T) && curve(T) && NG.AREA.some(z => eq(curve(T), z[0]))) return 'AREA';
+    if ((m = /(?:放物線|直線) y = (.+?) と (?:放物線|直線) y = (.+?) で 囲まれた/.exec(T))) { const p = mkPoly(m[1]), r = mkPoly(m[2]), zero = c => c.every(x => x === 0); if (NG.LINE.some(z => (eq(p, z[0]) && eq(r, z[1])) || (eq(r, z[0]) && eq(p, z[1])))) return 'LINE'; if ((zero(r) && NG.AREA.some(z => eq(p, z[0]))) || (zero(p) && NG.AREA.some(z => eq(r, z[0])))) return 'AREA'; }
+    if (one) {
+      let p = null; if ((m = /^∫_\{-?\d+\}\^\{x\} \((.+)\) dt$/.exec(X))) p = mkPoly(m[1]); else if ((m = /^\[(.+)\]_/.exec(X)) || (m = /^F\(x\) = (.+) \+ C で/.exec(T))) { const F = mkPoly(m[1]); p = [0, 3 * F[0], 2 * F[1], F[2]]; } else if ((m = /^y = (.+)$/.exec(X))) p = mkPoly(m[1]);
+      if (p && fnsPast.some(z => eq(p, z))) return 'FN';
+    }
+    return '';
+  };
+  // 探し方の たしかめ: 表の 数で 作った 問題を 見つけられるか
+  const show = s => { let o = ''; s.split(',').map(Number).forEach((c, i, l) => { const k = l.length - 1 - i; if (c) o += (o ? (c < 0 ? ' - ' : ' + ') : c < 0 ? '-' : '') + (Math.abs(c) === 1 && k ? '' : Math.abs(c)) + (k ? 'x' + (k > 1 ? '^' + k : '') : ''); }); return o; }, hit = (n, q, one) => ok(past(q, one) === n, '昨年度の 表 ' + n + ' の 問題を 見つけられる(' + past(q, one) + ')「' + q.text + (q.expr || '') + '」');
+  const I2 = (a, b, s) => '∫_{' + a + '}^{' + b + '} (' + show(s) + ') dx';
+  NG.INDEF.forEach(z => hit('INDEF', { text: '', expr: '∫(' + show(z[0]) + ') dx' }));
+  NG.DEF.forEach(z => { const r = ends(z), v = simp(x => at(co(z[0]), x), r[0], r[1]); hit('DEF', { text: '', expr: I2(r[0], r[1], z[0]) }); hit('DEF', { text: '', expr: I2(r[1], r[0], z[0]) }); if (r[1] - r[0] >= 2) hit('DEF', { text: '', expr: I2(r[0], r[0] + 1, z[0]) + ' + ' + I2(r[0] + 1, r[1], z[0]) }); if (Number.isInteger(v)) hit('DEF', { text: '∫_{' + r[0] + '}^{' + r[1] + '} f(x) dx = ' + v + ' のとき' }); });
+  NG.PRIM.forEach(z => { hit('PRIM', { text: "[1] F'(x) = " + show(z[0]) + '  [2] F(1) = 1' }); const c = co(z[0]); hit('FN', { text: 'F(x) = ' + show([c[1] / 3, c[2] / 2, c[3], 0].join()) + ' + C で、F(1) = 1' }, true); });
+  NG.AREA.forEach(z => { hit('AREA', { text: '放物線 y = ' + show(z[0]) + ' と x 軸で 囲まれた 部分の 面積' }); hit('AREA', { text: '放物線 y = ' + show(z[0]) + ' と 直線 y = 0 で 囲まれた 部分の 面積' }); hit('FN', { text: '', expr: 'y = ' + show(z[0]) }, true); hit('FN', { text: '', expr: '∫_{1}^{x} (' + show(z[0]).replace(/x/g, 't') + ') dt' }, true); });
+  // 全部の 出し方(草原・隠しも)で 出ないか
+  M.allRefs(C).forEach(function (r) { const k = key(r), N = /^(c-curves|w9-|s-)/.test(k) ? 4000 : 800, bad = {}; for (let i = 0; i < N; i++) { const q = M.buildQuestion(C, r, U.makeRng(i * 4177 + 3)), p = q.text ? past(q, W.steps[k] === 1) : ''; if (p) bad[p] = q.text + (q.expr || ''); } ok(!Object.keys(bad).length, k + ': 昨年度の 数 ' + J(bad)); });
+  // 1問ずつ: 答えを 画面の 式だけから 出し直す
+  const br = s => String(s).replace(/(\d+)\/(\d+)/g, '{$1/$2}'), fill = (f, a) => { let i = 0; return f.replace(/□/g, () => br(a[i++])); }, XS = [-2, -0.5, 0.7, 1, 2.3], zeros = p => { const o = []; for (let x = -20; x <= 20; x++) if (nearB(at(p, x), 0)) o.push(x); return o; };
+  const area = (p, l) => { let s = 0; for (let i = 0; i + 1 < l.length; i++) s += Math.abs(simp(x => at(p, x), l[i], l[i + 1])); return s; };
+  const check = function (k, q) {
+    const id = k.replace(/\{.*/, ''), pp = /paper/.test(k), T = q.text, X = q.expr || '', bad = [], need = (c, t) => { if (!c) bad.push(t); }, v = (q.answers || []).map(a => { const u = U.parseValue(a); return u ? u.num : NaN; }), is = x => need(v.length === 1 && nearB(v[0], x), '答えは ' + x); let m, p;
+    if (id === 's-indef') { const e = fnOf(/^∫(.+) dx$/.exec(X)[1]), F = fnOf(fill(q.form, q.answers).replace(' + C', '')); need(XS.every(x => nearB(slopeAt(F, x), e(x))), '微分すると もとの 式'); }
+    else if (id === 's-ddx') { m = /^∫_\{(-?\d+)\}\^\{x\} \((.+)\) dt$/.exec(X); const F = fnOf(fill(q.form, q.answers)); need(XS.every(x => nearB(slopeAt(u => simp(fnOf(m[2]), +m[1], u), x), F(x))), '微分した 式'); }
+    else if (id === 's-def' && !pp) { m = /^\[(.+)\]_\{(-?\d+)\}\^\{(-?\d+)\}$/.exec(X); const F = fnOf(m[1]); is(F(+m[3]) - F(+m[2])); need([-1, 0, 1].indexOf(+m[2]) >= 0 && +m[3] >= 1 && +m[3] <= 3 && +m[2] < +m[3], '下端と 上端'); need(mkPoly(m[1]).slice(0, 3).filter(c => c).length === 2, '2つの 項'); }
+    else if (id === 's-F') {
+      const F = pp ? fnOf(fill(q.form, q.answers).replace('F(x) = ', '')) : fnOf(/^F\(x\) = (.+) \+ C で/.exec(T)[1] + ' + (' + q.answers[0] + ')'); m = /F\((-?\d+)\) = (-?\d+)/.exec(T); need(nearB(F(+m[1]), +m[2]), 'F(a) の 値');
+      if (pp) { const e = fnOf(/F'\(x\) = (.+?)  /.exec(T)[1]); need(XS.every(x => nearB(slopeAt(F, x), e(x))), "F'(x)"); } else need(v[0] !== 0 && Math.abs(v[0]) <= 9 && Math.abs(+m[1]) <= 3 && +m[1] !== 0 && Math.abs(+m[2]) <= 15, '範囲'); }
+    else if (pp && (id === 's-def' || id === 's-prop')) { const l = ints(X); need(l.length >= 1 && l.length === X.split('∫').length - 1, '式が 読める'); is(l.reduce((s, i) => s + simp(fnOf(i.e), i.a, i.b), 0)); }
+    else if (id === 's-prop') {
+      const l = shown(T); m = /^∫_\{(-?\d+)\}\^\{(-?\d+)\} f\(x\) dx$/.exec(X); const a = +m[1], b = +m[2]; kindP[l.length === 2 ? 'join' : a === b ? 'zero' : 'swap']++;
+      if (l.length === 2) { need(l[0].b === l[1].a && a === l[0].a && b === l[1].b, 'つながった 区間'); is(l[0].v + l[1].v); } else if (a === b) is(0); else { need(a === l[0].b && b === l[0].a, '入れかえた 区間'); is(-l[0].v); }
+      need(l.every(i => i.a < i.b && i.v !== 0 && Math.abs(i.v) <= 12), '範囲'); }
+    else if (id === 's-area' && !pp) { p = mkPoly(X.slice(4)); need(/^y = -?2?(x|\(x [+-] \d\))\(x [+-] \d\)$/.test(X), '因数分解した 形'); need(zeros(p).join() === v.join() && v[0] < v[1] && v.every(x => Math.abs(x) <= 5) && p[1] !== 0, '交点'); }
+    else if (id === 's-area') { p = curve(T); m = /x = (-?\d+)、x = (-?\d+)/.exec(T); const l = m ? [+m[1], +m[2]] : zeros(p); need(l.length === 2, '区間'); is(area(p, l)); need(!m || [0, 0.25, 0.5, 0.75, 1].every(s => at(p, l[0] + (l[1] - l[0]) * s) > 0), 'x 軸より 上'); }
+    else if (id === 's-area2' && !pp) { const l = shown(T); need(l.length === 2 && l[0].b === l[1].a && l[0].v * l[1].v < 0 && l.every(i => i.a < i.b && Math.abs(i.v) <= 15), '片方だけ 負'); is(Math.abs(l[0].v) + Math.abs(l[1].v)); }
+    else if (id === 's-area2') { p = curve(T); const z = zeros(p).concat(+/直線 x = (-?\d+)/.exec(T)[1]).sort((x, y) => x - y); need(z.length === 3, '区間'); is(area(p, z)); need(/^S = -?∫\S+ \([^()]+\) dx [+-] ∫\S+ \([^()]+\) dx$/.test(q.explain[0]), '解説に いらない かっこが ない'); const l = ints(q.explain[0]), sg = [/^S = -/.test(q.explain[0]) ? -1 : 1, / dx - ∫/.test(q.explain[0]) ? -1 : 1]; need(l.length === 2 && nearB(l.reduce((s, i, j) => s + sg[j] * simp(fnOf(i.e), i.a, i.b), 0), v[0]), '解説の 式'); }
+    else if (id === 'c-cubic') { p = mkPoly(/曲線 y = (.+?) と/.exec(T)[1]); need(zeros(p).length === 3, '交点'); is(area(p, zeros(p))); }
+    else if (id === 'c-curves' || id === 'w9-calc' || id === 'w9-set') { m = /(?:放物線|直線) y = (.+?) と (?:放物線|直線) y = (.+?) で 囲まれた/.exec(T); const f = mkPoly(m[1]), g = mkPoly(m[2]), d = f.map((x, i) => x - g[i]), z = zeros(d); need(z.length === 2, '交点'); if (id !== 'w9-set') is(area(d, z)); else { const e = fnOf(/∫\((.+)\) dx/.exec(fill(q.form, q.answers))[1]); need(v.slice(0, 2).sort((x, y) => x - y).join() === z.join() && XS.every(x => nearB(e(x), at(d, x))), '積分する 式'); } }
+    return bad.length ? [...new Set(bad)].join('・') : true;
+  };
+  const kinds = {}, kindP = { join: 0, swap: 0, zero: 0 };
+  Object.keys(used).forEach(function (k) {
+    const set = {}, stop = fails, one = W.steps[k] === 1 && /^s-/.test(k) && ['s-indef', 's-ddx'].indexOf(k) < 0;
+    for (let i = 0; i < 2000 && fails - stop < 5; i++) {
+      const q = M.buildQuestion(C, used[k], U.makeRng(i * 7351 + 29)), tag = k + ' #' + i + '「' + q.text + (q.expr || '') + '」', scr = [q.text, q.expr || '', q.form || '', q.hint].concat(q.explain); set[M.qSig(q)] = 1;
+      const c = tryDo(tag, () => check(k, q)); ok(c === true, tag + ': ' + c + ' 答え ' + J(q.answers));
+      ok(!/[a-z] - \(-|[a-z] - 0(?![\d.])|[+-] -|\+ \(-?∫/.test(scr.join(' ; ')), tag + ': (x - (-3)) や いらない かっこの 書き方「' + q.explain.join(' / ') + '」');
+      (scr.join(' ').match(/\d+(?=\)?\^2)/g) || []).forEach(x => ok(+x <= 15, tag + ': 2乗する 数が 大きい ' + x)); (q.answers || []).forEach(x => { const d = /\/(\d+)$/.exec(x); ok(!d || +d[1] <= 12, tag + ': 答えの 分母が 大きい ' + x); });
+      if (one) {
+        ok(q.explain.length === 2, tag + ': 1手の 解説は 2行'); ok(q.mistakes.length >= 1 && q.mistakes.length <= 3, tag + ': 誤答は 1〜3つ(' + q.mistakes.length + ')'); ok(q.answers.every(a => /^-?\d+$/.test(a)), tag + ': 答えは 整数'); ok(([q.text, q.expr || ''].concat(q.answers).join(' ').match(/\d+/g) || []).every(x => +x <= 30), tag + ': 大きい 数');
+        q.mistakes.forEach(x => ok(/直そう$/.test(x.msg) && !x.msg.includes('。') && !(q.answers.length === 1 && (x.msg.match(/-?\d+/g) || []).indexOf(q.answers[0]) >= 0), tag + ': ひとことは 1文で、答えを 書かない「' + x.msg + '」'));
+      }
+    }
+    kinds[k] = Object.keys(set).length; ok(W.few[k] ? kinds[k] === W.few[k] : kinds[k] >= 15, k + ': 種類が 15 以上(' + kinds[k] + ')');
+  });
+  ok(kindP.join > 700 && kindP.swap > 700 && kindP.zero > 300, 's-prop の 1手: 3つの 形が まざる ' + J(kindP));
+  // 計算用紙の 問題は、前の 版と 同じ(昨年度の 数を 止めた ところと、z-coef の 極値の 範囲だけが ちがう)
+  const print = l => { let h = 2166136261; l.forEach(t => { for (let j = 0; j < t.length; j++) h = Math.imul(h ^ t.charCodeAt(j), 16777619); }); return (h >>> 0).toString(36); }, build = (id, i) => { const q = M.buildQuestion(C, P1(id), U.makeRng(i * 6271 + 17)); return id === 's-area2' ? J([q.text, q.form, q.answers, q.keys, q.hint, q.mistakes, q.fig]) : J(q); };
+  Object.keys(W.same).forEach(id => { const s = W.same[id], l = []; for (let i = 0; i < s[1]; i++) if (s[2].indexOf(i) < 0) l.push(build(id, i)); ok(print(l) === s[0], id + ': paper が 前の 版の 問題と ちがう'); });
+  Object.keys(W.only).forEach(id => ok(print(W.only[id][1].map(i => build(id, i))) === W.only[id][0], id + ': paper が 前の 版の 問題と ちがう'));
   if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
 })();
 
