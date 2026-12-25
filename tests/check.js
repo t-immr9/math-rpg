@@ -1955,6 +1955,49 @@ const WEIGHT = {
   if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
 })();
 
+/* 数学A 学年末の 草原(2026-12-25 先生の承認ずみ): 30 までの 数が 中心の、いちばん 基本の 問題。
+ * 数の 範囲・負の 数と 分数・種類の 数・昨年度の 数・答えを、画面に 出る 文字だけから 調べる(答えは 1から 順に ためす・引き算と 足し算を くり返す などで 出し直す) */
+(function grassTestsA() {
+  const cid = 'suuA-3gakki-gakunenmatsu', C = M.courses[cid], IDS = ['yaku-list', 'kouyaku', 'gcd-small', 'div-small', 'soinsuu', 'lcm-small', 'fx-sub'], n0 = fails, J = JSON.stringify, kinds = {}, idOf = r => typeof r === 'string' ? r : r.type;
+  section('問題の 重さ: ' + cid + '(草原の 7つの 型)');
+  const used = {}; Object.keys(C.zones).forEach(z => C.zones[z].enemies.forEach(e => C.enemies[e].types.forEach(r => { used[idOf(r)] = 1; }))); ok(J(Object.keys(used).sort()) === J(IDS.slice().sort()), '草原に 出る 型は この 7つ ' + J(Object.keys(used)));
+  // 昨年度の 数は ここには 書かない(コースの 表を 読む)
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'courses', cid + '.js'), 'utf8'), LAST = {}, STEP = {}; ((/const NG_PAIRS = \[([^\]]*)\]/.exec(src) || [])[1] || '').split("', '").forEach(x => { let [a, b] = x.match(/\d+/g).map(Number).sort((p, q) => q - p); LAST[a + ',' + b] = LAST[b + ',' + a] = 1; while (b > 0) { STEP[a + ',' + b] = 1; let r = a; while (r >= b) r -= b; a = b; b = r; } });
+  const LAST1 = (/n !== (\d+) && n !== (\d+)/.exec(src) || []).slice(1).map(Number); ok(Object.keys(LAST).length >= 28 && LAST1.length === 2, '昨年度の 数の 表が 読める');
+  const divs = n => { const o = []; for (let k = 1; k <= n; k++) { let r = n; while (r >= k) r -= k; if (!r) o.push(k); } return o; }, commons = (a, b) => divs(a).filter(k => divs(b).indexOf(k) >= 0), prime = p => divs(p).length === 2, same = (a, b) => J(a) === J(b);
+  const LO = { 'yaku-list': 10, soinsuu: 10 }, nums = t => (String(t).match(/\d+/g) || []).map(Number);
+  IDS.forEach(function (id) {
+    const set = {}, stop = fails;
+    for (let i = 0; i < 3000 && fails - stop < 5; i++) {
+      const q = M.buildQuestion(C, id, U.makeRng(i * 6271 + 17)), tag = id + ' #' + i + '「' + q.text + '」', t = nums(q.text), a = (q.answers || []).map(Number), pick = q.input === 'choice', bad = [], need = (c, w) => { if (!c) bad.push(w); };
+      const hit = pick ? q.choice.filter(c => c.ok).map(c => +c.text).sort((x, y) => x - y) : [], miss = pick ? q.choice.filter(c => !c.ok).map(c => +c.text) : [];
+      set[(id === 'kouyaku' || id === 'gcd-small' ? t.slice().sort((x, y) => x - y) : t).join()] = 1;      // 種類は 問題文の 数で 数える(選択肢だけの ちがいと、2つの 数の 入れかえは 数えない)
+      need(!/[-−/√]/.test([q.text, q.expr || '', q.form || '', (q.answers || []).join(' '), (q.choice || []).map(c => c.text).join(' ')].join(' ')), '負の 数・分数'); need(pick || a.every(x => Number.isInteger(x) && x >= 1), '答えは 正の 整数');
+      need(!/[-−]|\{/.test(q.explain.join(' ').replace(/\d+ - \d+ = \d+/g, '')), '解説に 負の 数・分数'); need(q.explain.length >= 2 && q.explain.length <= 3, '解説は 2〜3行');
+      if (pick) need(q.multi && miss.length >= 2 && q.choice.length <= 12 && new Set(q.choice.map(c => c.text)).size === q.choice.length, 'すべて 選ぶ 形で、まちがいが 2つ 以上'); else need(q.mistakes.length >= 1 && q.mistakes.length <= 3 && q.mistakes.every(x => x.answers.every(v => /^\d+$/.test(v) && +v >= 1)), '誤答は 1〜3つで、正の 整数');
+      if (id === 'yaku-list') { const d = divs(t[0]); need(t[0] >= 6 && t[0] <= 30 && d.length >= 3 && d.length <= 8, '範囲'); need(same(hit, d) && miss.every(k => d.indexOf(k) < 0), '約数'); }
+      else if (id === 'kouyaku') { const d = commons(t[0], t[1]); need(t[0] !== t[1] && Math.max(t[0], t[1]) <= 30 && d.length >= 2 && d.length <= 4, '範囲'); need(same(hit, d) && miss.every(k => d.indexOf(k) < 0), '公約数'); need(!LAST[t[0] + ',' + t[1]], '昨年度の 組'); }
+      else if (id === 'gcd-small') { const g = commons(t[0], t[1]).pop(); need(t[0] !== t[1] && Math.max(t[0], t[1]) <= 30 && g >= 2 && g <= 10, '範囲'); need(same(a, [g]), '最大公約数 ' + g); need(!LAST[t[0] + ',' + t[1]], '昨年度の 組'); }
+      else if (id === 'div-small') { let k = 0, r = t[0]; while (r >= t[1]) { r -= t[1]; k++; } need(t[1] >= 2 && t[1] <= 9 && k >= 2 && k <= 9 && r >= 1, '範囲'); need(same(a, [k, r]), '商と 余り ' + k + ',' + r); need(!LAST[t[0] + ',' + t[1]] && !STEP[t[0] + ',' + t[1]], '昨年度の 数'); }
+      else if (id === 'soinsuu') {
+        const n = t[0], ps = divs(n).filter(prime); let j = 0, v = 1; const body = q.form.replace(/□/g, () => q.answers[j++]).split(' = ')[1].split(' × ').map(nums); body.forEach(x => { for (let e = 0; e < (x.length > 1 ? x[1] : 1); e++) v *= x[0]; });
+        need(n >= 12 && n <= 60 && (ps.length === 2 || ps.length === 3) && ps.every(p => p <= 7), '範囲'); need(v === n && same(body.map(x => x[0]).sort((x, y) => x - y), ps), '素因数分解'); need(LAST1.indexOf(n) < 0, '昨年度の 数');
+        if (/÷/.test(q.explain[0])) q.explain[0].split('、').forEach(x => { const l = nums(x); need(l[1] * l[2] === l[0], '解説の 割り算'); }); else need(/同じ素数/.test(q.explain[1]) === /\^/.test(q.form), '「同じ素数を」は 指数の ある ときだけ');
+      } else if (id === 'lcm-small') { let m = t[1]; while (divs(m).indexOf(t[0]) < 0) m += t[1]; need(t[0] !== t[1] && Math.min(t[0], t[1]) >= 2 && Math.max(t[0], t[1]) <= 15 && m <= 30, '範囲'); need(same(a, [m]), '最小公倍数 ' + m); need(!LAST[t[0] + ',' + t[1]], '昨年度の 組'); }
+      else {
+        const m = /^x = (\d) のとき、方程式 (\d)x \+ (\d)y = (\d+) を満たす y を 求めよ。$/.exec(q.text); need(!!m, 'ax + by = c の 形');
+        if (m) {
+          const [x, p, r, c] = m.slice(1).map(Number), ys = []; for (let y = -60; y <= 60; y++) { let s = 0; for (let k = 0; k < x; k++) s += p; if (s + r * y === c) ys.push(y); }
+          need([p, r].every(k => k >= 2 && k <= 5) && p !== r && x >= 1 && x <= 5 && ys[0] >= 1 && ys[0] <= 5, '範囲'); need(ys.length === 1 && same(a, ys), 'y = ' + ys); need(!LAST[p + ',' + r], '昨年度の 組');
+        }
+      }
+      ok(!bad.length, tag + ': ' + bad.join('・') + ' 答え ' + J(pick ? hit : q.answers));
+    }
+    kinds[id] = Object.keys(set).length; ok(kinds[id] >= (LO[id] || 15), id + ': 種類が ' + (LO[id] || 15) + ' 以上(' + kinds[id] + ')');
+  });
+  if (fails === n0) console.log('  種類の 数: ' + IDS.map(k => k + ' ' + kinds[k]).join('、'));
+})();
+
 /* 画面の 式(3x^2 - {5/2}x、2(x - 1)^2、√3 など)→ 数。V = 文字の 値。読めない 式は エラー */
 function mkVal(src, V) {
   const t = String(src).replace(/−/g, '-').replace(/ /g, ''); let i = 0; const bad = () => { throw new Error('読めない 式「' + src + '」'); };
