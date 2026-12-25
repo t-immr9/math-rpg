@@ -40,12 +40,15 @@ function isInt(v) { return typeof v === 'number' && isFinite(v) && Math.abs(v - 
 function sgOf(r) { return r === '+' ? 1 : r === '-' ? -1 : 0; }
 /* 昨年度の考査の数(組)。この組は 出さない */
 const NG_PAIRS = ['24,40', '48,180', '68,187', '12,30', '299,368', '795,1219', '8,9', '5,30', '18,19', '119,572', '5,2', '7,2', '37,32', '49,34'];
-function ngPair(a, b) { return NG_PAIRS.indexOf(Math.min(a, b) + ',' + Math.max(a, b)) >= 0; }
+/* 表は どちらの 順に 書いても よい(大きい順の 組が 見つからず、出ていた。2026-12-25 に 直した) */
+const NG_SET = {};
+NG_PAIRS.forEach(function (k) { const p = k.split(',').map(Number); NG_SET[Math.min(p[0], p[1]) + ',' + Math.max(p[0], p[1])] = 1; });
+function ngPair(a, b) { return !!NG_SET[Math.min(a, b) + ',' + Math.max(a, b)]; }
 /* 昨年度の 組を 互除法で 解いた ときの 途中の 割り算(割られる数,割る数)。1つの 式だけを 見せる 型で 出さない */
 const NG_STEPS = {};
 NG_PAIRS.forEach(function (k) { const p = k.split(',').map(Number); steps(Math.max(p[0], p[1]), Math.min(p[0], p[1])).forEach(function (s) { NG_STEPS[s[0] + ',' + s[1]] = 1; }); });
 function ngStep(a, b) { return !!NG_STEPS[a + ',' + b]; }
-/* 重さの 分け方(2026-12-25 先生の承認ずみ。約数の森・互除法の洞窟の 6つの型と、互いに素の塔の 3つの型): opt なし = ザコ用の 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(魔王の城) */
+/* 重さの 分け方(2026-12-25 先生の承認ずみ。約数の森・互除法の洞窟の 6つの型、互いに素の塔の 3つの型、不定方程式の神殿の fx-three・fx-general・fx-euclid): opt なし = 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(不定方程式の神殿と 魔王の城) */
 function paper(opt) { return !!(opt && opt.paper); }
 function boss(opt) { return !!(opt && opt.boss); }
 /* 互いに素な m, n(lo〜hi、m ≠ n) */
@@ -160,7 +163,7 @@ types['soinsuu'] = facType('素因数分解(3けたまで・小さい素数)', 0
 types['lcm-small'] = {
   name: '最小公倍数(倍数を 並べる)', level: 0,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(2, 20), R.int(2, 20)]; }, function (v) { const l = v[0] * v[1] / gcd(v[0], v[1]); return v[0] < v[1] && v[1] % v[0] !== 0 && l <= 120 && (gcd(v[0], v[1]) > 1 || l <= 60); }, [6, 9]);
+    const v = pickUntil(function () { return [R.int(2, 20), R.int(2, 20)]; }, function (v) { const l = v[0] * v[1] / gcd(v[0], v[1]); return v[0] < v[1] && v[1] % v[0] !== 0 && !ngPair(v[0], v[1]) && l <= 120 && (gcd(v[0], v[1]) > 1 || l <= 60); }, [6, 9]);
     const a = v[0], b = v[1], g = gcd(a, b), l = a * b / g;
     let lm = b; while (lm % a) lm += b;
     const ml = function (x, k) { return Array.from({ length: k }, function (_, i) { return x * (i + 1); }).join(', '); };
@@ -175,7 +178,7 @@ types['lcm-small'] = {
 types['fx-sub'] = {
   name: '1次不定方程式に 代入して y を求める', level: 0,
   gen: function (R) {
-    const p = coprimePair(R, 2, 9), a = p[0], b = p[1], s = R.pick([1, -1]), sol = smallSol(a, b, s, 1), t = R.int(0, 2), x = sol[0] + b * t, y = (1 - a * x) / (s * b);
+    const p = pickUntil(function () { return coprimePair(R, 2, 9); }, function (q) { return !ngPair(q[0], q[1]); }, [5, 3]), a = p[0], b = p[1], s = R.pick([1, -1]), sol = smallSol(a, b, s, 1), t = R.int(0, 2), x = sol[0] + b * t, y = (1 - a * x) / (s * b);
     return {
       text: 'x = ' + x + ' のとき、方程式 ' + eqStr(a, s, b, 1) + ' を満たす y を 求めよ。', form: 'y = □', answers: [N(y)], num: [(1 - a * x) / (s * b)],
       hint: 'x = ' + x + ' を 代入して、y の 1次方程式を 解く',
@@ -260,7 +263,7 @@ types['div-eq'] = {
   name: '割り算の式 a = b × q + r(2けたで 割る)', level: 1,
   gen: function (R, opt) {
     const pp = paper(opt);
-    const v = pp ? pickUntil(function () { const b = R.int(11, 99), q = R.int(2, 9), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] >= 100 && v[0] <= 999; }, [323, 133, 2, 57])
+    const v = pp ? pickUntil(function () { const b = R.int(11, 99), q = R.int(2, 9), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] >= 100 && v[0] <= 999 && !ngPair(v[0], v[1]); }, [323, 133, 2, 57])
       : pickUntil(function () { const b = R.int(11, 30), q = R.int(2, 6), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return v[0] <= 100 && !ngPair(v[0], v[1]) && !ngStep(v[0], v[1]); }, [83, 25, 3, 8]);
     const a = v[0], b = v[1], q = v[2], r = v[3];
     return {
@@ -282,13 +285,15 @@ function gjLight(R, lo, hi, safe) {
   return pickUntil(function () { const g = R.int(2, 30), p = coprimePair(R, 2, 20); return [g * Math.max(p[0], p[1]), g * Math.min(p[0], p[1]), g]; },
     function (v) { const s = steps(v[0], v[1]), L = s.length; return v[0] <= 100 && v[1] >= 10 && L >= lo && L <= hi && s[L - 1][2] !== v[2] && !ngPair(v[0], v[1]) && !ngStep(v[0], v[1]); }, safe);
 }
+/* 2段目から先の 割り算が 昨年度の 組に なる ものも 出さない(自分で 計算する 所なので) */
+function gjFillOk(v) { return steps(v[0], v[1]).every(function (s) { return !ngPair(s[0], s[1]); }); }
 types['gj-fill'] = {
   name: '互除法の つづきの 式', level: 2,
   gen: function (R, opt) {
-    if (paper(opt)) return gjFillAll(pickUntil(function () { return gjPair(R, 3, 3, 999, 30); }, function (v) { return steps(v[0], v[1]).length === 3 && v[0] >= 100; }, [323, 133, 19]), false);
-    if (boss(opt)) return gjFillAll(gjLight(R, 3, 3, [70, 50, 10]), true);
+    if (paper(opt)) return gjFillAll(pickUntil(function () { return gjPair(R, 3, 3, 999, 30); }, function (v) { return steps(v[0], v[1]).length === 3 && v[0] >= 100 && gjFillOk(v); }, [323, 133, 19]), false);
+    if (boss(opt)) return gjFillAll(pickUntil(function () { return gjLight(R, 3, 3, [70, 50, 10]); }, gjFillOk, [70, 50, 10]), true);
     /* 1手: 1段目の 式を 見て、つぎの 割り算を 答える */
-    const v = gjLight(R, 2, 4, [84, 36, 12]), a = v[0], b = v[1], s = steps(a, b)[0], q = s[2], r = s[3];
+    const v = pickUntil(function () { return gjLight(R, 2, 4, [84, 36, 12]); }, gjFillOk, [84, 36, 12]), a = v[0], b = v[1], s = steps(a, b)[0], q = s[2], r = s[3];
     return {
       text: '互除法で ' + a + ' と ' + b + ' の 最大公約数を 求める。1段目の 式の つぎに する 割り算を 答えよ。', expr: eqMk(s), form: 'つぎは □ ÷ □', answers: [N(b), N(r)], num: [(a - r) / q, a - b * Math.floor(a / b)],
       hint: '1段目の 式で、どの数が 割る数で、どの数が 余りかを 見る',
@@ -506,23 +511,35 @@ function genExplain(a, b, s, x0, y0) {
     a + ' と ' + b + ' は 互いに素だから ' + lin('x', x0) + ' = ' + b + 'k、' + lin('y', y0) + ' = ' + py + 'k',
     'x = ' + b + 'k ' + sgn(x0) + ' ' + Math.abs(x0) + '、y = ' + py + 'k ' + sgn(y0) + ' ' + Math.abs(y0) + '(k は整数)'];
 }
+/* 1手だけ: x = 1、2、3 の どれかで 解が 見つかる 方程式 */
 types['fx-one'] = {
   name: '1次不定方程式の 整数解を 1つ(係数 1けた)', level: 1,
   gen: function (R) {
-    const p = coprimePair(R, 2, 9), a = p[0], b = p[1], s = R.chance(0.6) ? 1 : -1, sol = smallSol(a, b, s, 1), x0 = sol[0], y0 = sol[1], acc = solAcc(a, b, s, 1), ans = [N(x0), N(y0)];
+    const p = pickUntil(function () { const q = coprimePair(R, 2, 9); return [q[0], q[1], R.chance(0.6) ? 1 : -1]; }, function (q) { return !ngPair(q[0], q[1]) && smallSol(q[0], q[1], q[2], 1)[0] <= 3; }, [5, 3, -1]), a = p[0], b = p[1], s = p[2], sol = smallSol(a, b, s, 1), x0 = sol[0], y0 = sol[1], acc = solAcc(a, b, s, 1), ans = [N(x0), N(y0)];
     return {
       text: '方程式 ' + eqStr(a, s, b, 1) + ' の 整数解を 1つ 求めよ。', form: 'x = □, y = □', answers: ans, accept: acc,
       verify: function (vals) { return acc(vals); },
-      hint: 'x に 1, 2, 3, … を 順に代入して、y が 整数になるものを さがす',
+      hint: 'x に 1, 2, 3 を 順に 代入して、y が 整数に なるものを さがす',
       explain: ['x = ' + x0 + ' のとき ' + (s > 0 ? '' : '-') + b + 'y = 1 - ' + (a * x0) + ' = ' + (1 - a * x0), 'y = ' + y0 + '(ほかの 整数解を 答えても 正解)'],
-      mistakes: dropAccepted(acc, U.mistakes(ans, [{ answers: [N(x0), N(-y0)], tag: 'fx-sign', msg: 'y の符号に 注意。代入して 1 になるか 確かめよう' }, { answers: [N(y0), N(x0)], tag: 'fx-swap', msg: 'x と y が 入れかわっていないかな' }]))
+      mistakes: dropAccepted(acc, U.mistakes(ans, [{ answers: [N(x0), N(-y0)], tag: 'fx-sign', msg: 'y の 値の 符号を、もとの 式に 代入して 見直そう' }, { answers: [N(y0), N(x0)], tag: 'fx-swap', msg: 'x と y が 入れかわって いないか 見直そう' }]))
     };
   }
 };
 types['fx-three'] = {
-  name: 'ax − by = 1 の 整数解を 3つ', level: 1,
-  gen: function (R) {
+  name: 'ax − by = 1 の 整数解を つぎつぎに 求める', level: 1,
+  gen: function (R, opt) {
     const p = pickUntil(function () { return coprimePair(R, 2, 9); }, function (q) { return !ngPair(q[0], q[1]); }, [5, 3]), a = p[0], b = p[1], s = -1, sol = smallSol(a, b, s, 1), x0 = sol[0], y0 = sol[1];
+    /* 1手: 解を 1つ 見て、x が つぎに 大きい 解の y を 答える(答えは 1つ) */
+    if (!paper(opt)) {
+      const x1 = x0 + b, y1 = y0 + a;
+      return {
+        text: '方程式 ' + eqStr(a, s, b, 1) + ' の 整数解の 1つは (x, y) = (' + x0 + ', ' + y0 + ') である。x が つぎに 大きい 整数解の y を 答えよ。', form: '(' + x1 + ', □)', answers: [N(y1)],
+        verify: function (v) { let x = x0 + 1; while ((a * x - 1) % b !== 0) x++; return x === x1 && a * x - b * v[0] === 1; },
+        hint: 'x が ' + b + ' ふえたとき、式の 値を 1 の ままに するには、y を いくつ ふやすかを 考える',
+        explain: ['x を ' + b + ' ふやすと y は ' + a + ' ふえる', 'x = ' + x0 + ' + ' + b + ' = ' + x1 + '、y = ' + y0 + ' + ' + a + ' = ' + y1],
+        mistakes: U.mistakes([N(y1)], [m1(y0 + b, 'gen-swap', 'y の ふえる 数を、x と y の どちらの 係数から きめるか 見直そう'), m1(y0 - a, 'fx-sign', 'x が ふえたとき、y が ふえるか へるか 見直そう')])
+      };
+    }
     const ans = [0, 1, 2].reduce(function (o, k) { return o.concat([N(x0 + b * k), N(y0 + a * k)]); }, []);
     const acc = function (v) { if (v.length !== 6 || !v.every(isInt)) return false; const ps = [[v[0], v[1]], [v[2], v[3]], [v[4], v[5]]]; return ps.every(function (q) { return a * q[0] - b * q[1] === 1; }) && new Set(ps.map(function (q) { return q.join(','); })).size === 3; };
     return {
@@ -537,8 +554,20 @@ types['fx-three'] = {
 };
 types['fx-general'] = {
   name: '1次不定方程式の 一般解(係数 1けた)', level: 2,
-  gen: function (R) {
+  gen: function (R, opt) {
     const p = pickUntil(function () { return coprimePair(R, 2, 9); }, function (q) { return !ngPair(q[0], q[1]); }, [4, 7]), a = p[0], b = p[1], s = R.chance(0.7) ? 1 : -1, sol = smallSol(a, b, s, 1), x0 = sol[0], y0 = sol[1];
+    /* 1手: 解と x の 式を 見て、y の k の 係数だけを 答える(x の 式を 決めて あるので 答えは 1つ) */
+    if (!paper(opt)) {
+      const py = -s * a;
+      return {
+        text: '方程式 ' + eqStr(a, s, b, 1) + ' の 整数解の 1つは x = ' + x0 + '、y = ' + y0 + ' である。すべての 整数解を k で 表すとき、空欄に 入る 数を 符号も ふくめて 答えよ(k は整数)。',
+        form: 'x = ' + b + 'k + ' + x0 + ', y = □k ' + sgn(y0) + ' ' + Math.abs(y0), answers: [N(py)],
+        verify: function (v) { return [-3, -2, -1, 0, 1, 2, 3].every(function (k) { return a * (b * k + x0) + s * b * (v[0] * k + y0) === 1; }); },
+        hint: 'もとの 式に 代入したとき、k の 項が 打ち消し合うように する',
+        explain: [genExplain(a, b, s, x0, y0)[1], 'y = ' + py + 'k ' + sgn(y0) + ' ' + Math.abs(y0) + ' なので、k の 係数は ' + py],
+        mistakes: U.mistakes([N(py)], [m1(-py, 'gen-sign', 'もとの 式に 代入したとき、k の 項が 消えるか 見直そう'), m1(-s * b, 'gen-swap', 'y の k の 係数を、x と y の どちらの 係数から 作るか 見直そう')])
+      };
+    }
     const acc = genAcc(a, b, s, 1), ans = genAnswers(b, x0, -s * a, y0);
     return {
       text: '方程式 ' + eqStr(a, s, b, 1) + ' の 整数解を すべて求めよ(k は整数)。', form: GEN_FORM, answers: ans, keys: ['+'], accept: acc, verify: function (v, r) { return acc(v, r); },
@@ -553,9 +582,19 @@ function euclidPair(R) {
   return pickUntil(function () { return [R.int(20, 60), R.int(12, 59)]; }, function (v) { const L = v[0] > v[1] ? steps(v[0], v[1]).length : 0; return L >= 3 && L <= 5 && gcd(v[0], v[1]) === 1 && !ngPair(v[0], v[1]); }, [38, 27]);
 }
 types['fx-euclid'] = {
-  name: '互除法を 逆にたどって 整数解を 1つ(係数 2けた)', level: 2,
-  gen: function (R) {
+  name: '1次不定方程式の 整数解を 1つ(係数 2けた)', level: 2,
+  gen: function (R, opt) {
     const v = euclidPair(R), a = v[0], b = v[1], e = egcd(a, b), X = e[0], Y = e[1], s = steps(a, b).filter(function (t) { return t[3] > 0; }), acc = solAcc(a, b, 1, 1), ans = [N(X), N(Y)];
+    /* 1手: 互除法を 逆に たどった あとの 式から 解を 読み取る */
+    if (!paper(opt)) {
+      const eq = a + ' × ' + par(X) + ' + ' + b + ' × ' + par(Y) + ' = 1';
+      return {
+        text: eq + ' である。方程式 ' + eqStr(a, 1, b, 1) + ' の 整数解を 1つ 答えよ。', form: 'x = □, y = □', answers: ans, accept: acc, verify: function (w) { return acc(w); },
+        hint: '2つの 式を ならべて、x と y の ところに ある 数を くらべる',
+        explain: [eq + ' と ' + eqStr(a, 1, b, 1) + ' を くらべる', 'x = ' + X + '、y = ' + Y + '(ほかの 整数解でも 正解)'],
+        mistakes: dropAccepted(acc, U.mistakes(ans, [{ answers: [N(Math.abs(X)), N(Math.abs(Y))], tag: 'fx-sign', msg: 'かっこの 中の 符号も ふくめて 答えたか 見直そう' }, { answers: [N(Y), N(X)], tag: 'fx-swap', msg: 'x と y が 入れかわって いないか 見直そう' }, { answers: [N(a), N(b)], tag: 'fx-coef', msg: 'x と y の 係数を 答えて いないか 見直そう' }]))
+      };
+    }
     return {
       text: '方程式 ' + eqStr(a, 1, b, 1) + ' の 整数解を 1つ 求めよ。', form: 'x = □, y = □', answers: ans, accept: acc, verify: function (w) { return acc(w); },
       hint: a + ' と ' + b + ' に 互除法を 使い、余りを 式で表して 逆にたどる',
@@ -640,7 +679,7 @@ types['hx-gcd3'] = {
   name: '[発展] 3つの数の 最大公約数', level: 5,
   gen: function (R) {
     const v = pickUntil(function () { const g = R.int(3, 30), m = [R.int(2, 15), R.int(2, 15), R.int(2, 15)]; return [g * m[0], g * m[1], g * m[2], g]; },
-      function (v) { const g3 = gcd(gcd(v[0], v[1]), v[2]); return g3 === v[3] && v[0] <= 450 && v[1] <= 450 && v[2] <= 450 && new Set(v.slice(0, 3)).size === 3 && gcd(v[0], v[1]) !== v[3]; }, [84, 126, 210, 42]);
+      function (v) { const g3 = gcd(gcd(v[0], v[1]), v[2]); return g3 === v[3] && v[0] <= 450 && v[1] <= 450 && v[2] <= 450 && new Set(v.slice(0, 3)).size === 3 && gcd(v[0], v[1]) !== v[3] && !ngPair(v[0], v[1]) && !ngPair(v[1], v[2]) && !ngPair(v[0], v[2]); }, [84, 126, 210, 42]);
     const a = v[0], b = v[1], c = v[2], g = v[3], g2 = gcd(a, b);
     return {
       text: '3つの数 ' + a + '、' + b + '、' + c + ' の 最大公約数を 求めよ。', form: '□', answers: [N(g)], num: [gcdSub(gcdSub(a, b), c)],
@@ -655,7 +694,7 @@ types['hx-nosol'] = {
   gen: function (R) {
     const eqs = pickUntil(function () {
       return [0, 1, 2, 3].map(function () { const d = R.pick([1, 2, 3, 4, 5, 6]), p = coprimePair(R, 2, 12); return [d * p[0], d * p[1], R.int(2, 30)]; });
-    }, function (es) { const no = es.filter(function (e) { return e[2] % gcd(e[0], e[1]) !== 0; }).length; return no >= 1 && no <= 3 && new Set(es.map(function (e) { return e.join(','); })).size === 4; }, [[6, 9, 4], [4, 7, 5], [10, 15, 25], [8, 12, 6]]);
+    }, function (es) { const no = es.filter(function (e) { return e[2] % gcd(e[0], e[1]) !== 0; }).length; return no >= 1 && no <= 3 && !es.some(function (e) { return ngPair(e[0], e[1]); }) && new Set(es.map(function (e) { return e.join(','); })).size === 4; }, [[6, 9, 4], [4, 7, 5], [10, 15, 25], [8, 12, 6]]);
     const has = function (e) { for (let x = -60; x <= 60; x++) if ((e[2] - e[0] * x) % e[1] === 0) return true; return false; };
     return {
       text: '次の 方程式のうち、整数解を もたないものを すべて選べ。',
@@ -796,18 +835,20 @@ const enemies = {
   t_boss: { name: '塔の王ソナキング', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王ソナキング。最大公約数 1 の 真の意味、見せてもらおう!', swap: { Y: 'T', B: 'V', b: 'v' },
     types: [{ type: 'coprime-list', opt: { boss: 1 } }, { type: 'coprime-select', opt: { boss: 1 } }, { type: 'coprime-count', opt: { boss: 1 } }, { type: 'gj-gcd', opt: { boss: 1 } }] },
   // 不定方程式の神殿
-  s_rei: zako('ふていレイス', 'rei', ['fx-one', 'fx-three'], { level: 10, hp: 1, atk: 1 }),
-  s_madou: zako('いっぱんかい魔道士', 'madoushi', ['fx-general', 'fx-one'], { level: 11, hp: 1.2, atk: 1 }),
-  s_knight: zako('ぎゃくさん騎士', 'knight', ['fx-euclid', 'fx-general'], { level: 12, hp: 1.3, atk: 1, swap: { C: 'T', W: 'W', G: 'C', g: 'B' } }),
+  s_rei: zako('ふていレイス', 'rei', ['fx-one', 'fx-three', 'fx-general'], { level: 10, hp: 1, atk: 1 }),
+  s_madou: zako('いっぱんかい魔道士', 'madoushi', ['fx-one', 'fx-general', { type: 'fx-three', opt: { paper: 1 } }, { type: 'fx-general', opt: { paper: 1 } }], { level: 11, hp: 1.2, atk: 1 }),
+  s_knight: zako('ぎゃくさん騎士', 'knight', ['fx-euclid', { type: 'fx-general', opt: { paper: 1 } }, { type: 'fx-euclid', opt: { paper: 1 } }], { level: 12, hp: 1.3, atk: 1, swap: { C: 'T', W: 'W', G: 'C', g: 'B' } }),
   s_boss: { name: '神殿の主フテイホウテイ', sprite: 'b_poly', boss: true, level: 14, hp: 7, atk: 1.2, line: 'われは 神殿の主フテイホウテイ。解は 無数に ある。そのすべてを 言い表せるか。', swap: { T: 'P', t: 'p' },
-    types: ['fx-three', 'fx-general', 'fx-euclid', 'fx-general-big'] },
+    types: [{ type: 'fx-three', opt: { paper: 1 } }, { type: 'fx-general', opt: { paper: 1 } }, { type: 'fx-euclid', opt: { paper: 1 } }, 'fx-general-big'] },
   // 魔王の城(各エリアの上位種)
   g_bat: zako('城の衛兵・ブラッドバット', 'komori', [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'kouyaku-big', opt: { paper: 1 } }, { type: 'soinsuu-big', opt: { paper: 1 } }], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
   g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', [{ type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'div-eq', opt: { paper: 1 } }], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
   g_ring: zako('城の衛兵・ダークリング', 'ring', [{ type: 'coprime-select', opt: { paper: 1 } }, { type: 'coprime-count', opt: { paper: 1 } }], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
-  g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['fx-general', 'fx-euclid', 'fx-general-big'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
+  g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', [{ type: 'fx-three', opt: { paper: 1 } }, { type: 'fx-general', opt: { paper: 1 } }, { type: 'fx-euclid', opt: { paper: 1 } }, 'fx-general-big'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '整数魔王セイスウガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 整数魔王セイスウガルド。割り切れるか、割り切れぬか……すべては わが手の中!', swap: { v: 'n', V: 'N' },
-    types: [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'coprime-select', opt: { paper: 1 } }, { type: 'coprime-count', opt: { paper: 1 } }, 'fx-three', 'fx-general', 'fx-general-big'],
+    /* 第1形態: 軽い 問題(1手)と 考査の 流れの 問題を 半分ずつ(2026-12-25 先生の承認ずみ) */
+    types: ['fac-gcd', 'gj-fill', 'gj-gcd', 'coprime-count', 'fx-three',
+      { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'coprime-select', opt: { paper: 1 } }, { type: 'coprime-count', opt: { paper: 1 } }, { type: 'fx-general', opt: { paper: 1 } }, 'fx-general-big'],
     phase2: { name: '真・整数魔王セイスウガルド', line: '互除法を 逆にたどれる者は 少ない……ここからが 本当の 学年末考査だ!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['gyaku-order', 'gyaku-fill', 'gyaku-c'] } },
   // 隠し
   h_rei: zako('三つ子の約数霊', 'rei', ['hx-gcd3', 'hx-lcm-gj'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
@@ -855,8 +896,8 @@ const dungeons = {
   cave: { name: '互除法の洞窟', unit: '割り算の式・ユークリッドの互除法', level: 5, theme: 'cave', boss: 'c_boss', floors: [{ enemies: ['c_kani', 'c_golem'] }, { enemies: ['c_golem', 'c_robo'] }],
     hidden: { need: ['boss:maou'], to: 'meikyu', openText: '互除法の洞窟の 奥で、封印の扉が ひらく 音がした……。' } },
   tower: { name: '互いに素の塔', unit: '互いに素・互いに素な数の個数', level: 8, theme: 'tower', boss: 't_boss', floors: [{ enemies: ['t_ring'] }, { enemies: ['t_ring', 't_knight'] }, { enemies: ['t_knight', 't_gar'] }] },
-  shinden: { name: '不定方程式の神殿', unit: '1次不定方程式(整数解・一般解)', level: 10, theme: 'shinden', boss: 's_boss', floors: [{ enemies: ['s_rei'] }, { enemies: ['s_rei', 's_madou'] }, { enemies: ['s_madou', 's_knight'] }] },
-  castle: { name: '魔王の城', unit: '全範囲の総合(考査本番レベル。魔王は 互除法の逆算)', level: 20, theme: 'castle', boss: 'maou', need: SEAL4,
+  shinden: { name: '不定方程式の神殿', unit: '1次不定方程式(整数解・一般解)', level: 10, theme: 'shinden', paper: true, boss: 's_boss', floors: [{ enemies: ['s_rei'] }, { enemies: ['s_rei', 's_madou'] }, { enemies: ['s_madou', 's_knight'] }] },
+  castle: { name: '魔王の城', unit: '全範囲の総合(考査本番レベル。魔王は 互除法の逆算)', level: 20, theme: 'castle', paper: true, boss: 'maou', need: SEAL4,
     needText: '城門は 4つの封印で とざされている。\n4つの ダンジョンの ボスを すべて たおすと ひらくようだ。', openText: '4つの封印が 解けた! 北の 魔王の城の 門が ひらいた!',
     floors: [{ enemies: ['g_bat', 'g_golem'] }, { enemies: ['g_ring', 'g_madou'] }, { enemies: ['g_bat', 'g_golem', 'g_ring', 'g_madou'] }] },
   meikyu: { name: '失われた整数の地下迷宮', unit: '教科書の先(3つの数の最大公約数・解をもたない方程式・文章題 など)', level: 25, theme: 'meikyu', boss: 'guard', extra: true,
@@ -910,6 +951,8 @@ M.registerCourse({
   },
   cardOf: { 'gyaku-order': ['cave', 'shinden'], 'gyaku-fill': ['cave', 'shinden'], 'gyaku-c': 'shinden', 'gcd-small': 'mori' },
   noRepeat: true,                                    // 戦闘で 同じ問題(数字まで 同じ)を 2回 続けて 出さない(engine.js の freshQuestion)
+  /* 重い問題(計算用紙で 3手 以上)。同じ 戦闘で 3問 続けて 出さない(engine.js の HEAVY。2026-12-25 先生の承認ずみ)。第2形態では gyaku-c が 軽い 問題 */
+  heavy: ['gj-gcd{"paper":1}', 'gj-fill{"paper":1}', 'coprime-count{"paper":1}', 'fx-general{"paper":1}', 'fx-euclid{"paper":1}', 'fx-general-big', 'gyaku-order', 'gyaku-fill'],
   title: '数学A 学年末クエスト',
   subtitle: '整数の性質(約数・最大公約数・互除法・互いに素・1次不定方程式)',
   start: { map: 'town', x: 7, y: 9 },
