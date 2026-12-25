@@ -2000,6 +2000,52 @@ function mkPoly(src) {
   if (fails === n0) console.log('  微分の 式を 調べた 型: ' + Object.keys(seen).join('、'));
 })();
 
+/* 数学II 学年末の 草原(2026-12-25 先生の承認ずみ): 公式を 1回 使えば できる 基本の 問題。
+ * 負の 数と 分数・数の 範囲・種類の 数・昨年度の 数・答えを、画面に 出る 文字だけから 調べる(答えは 数値での 傾きと、細かく 分けた 面積で 出し直す) */
+(function grassTestsB() {
+  const cid = 'suu2-3gakki-gakunenmatsu', C = M.courses[cid], IDS = ['g-pow', 'g-fa', 'g-int', 'g-def'], n0 = fails, J = JSON.stringify, kinds = {}, idOf = r => typeof r === 'string' ? r : r.type, refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []);
+  section('問題の 重さ: ' + cid + '(草原の 4つの 型)');
+  const grass = [].concat(...Object.keys(C.zones).map(z => C.zones[z].enemies)), used = {};
+  Object.keys(C.enemies).forEach(e => refsOf(C.enemies[e]).forEach(r => { const g = grass.indexOf(e) >= 0; if (g) used[idOf(r)] = 1; ok(g === (IDS.indexOf(idOf(r)) >= 0), e + ': 草原の 型 ' + idOf(r) + ' は 草原だけ、草原には 草原の 型だけ'); }));
+  IDS.forEach(id => ok(!!used[id], id + ': 草原の 敵が 出す'));
+  // 昨年度の 数は ここには 書かない(コースの NG_ の 表を 読む)
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'courses', cid + '.js'), 'utf8'), NG = {}; src.replace(/\bNG_(\w+) = (\[[^\]]*\])/g, (m, n, a) => { NG[n] = JSON.parse(a.replace(/'/g, '"')); return m; });
+  ok(['TAN', 'FROM', 'CUBIC', 'LINE', 'FA', 'DIFF', 'T', 'INDEF', 'DEF'].every(n => NG[n] && NG[n].length), '昨年度の 数の 表が 読める');
+  const fnOf = s => s.split('|')[0], pastFn = [].concat(NG.TAN, NG.FROM, NG.CUBIC, NG.LINE, NG.FA, NG.DIFF, NG.T).map(fnOf), keyP = c => { const d = c.slice(); while (d.length > 1 && d[0] === 0) d.shift(); return d.join(); };
+  const area = (f, b) => { let s = 0; for (let i = 0; i < 4000; i++) s += f((i + 0.5) * b / 4000) * b / 4000; return s; }, fill = q => { let i = 0; return q.form.replace(/□/g, () => q.answers[i++]); };
+  IDS.forEach(function (id) {
+    const set = {}, part = [0, 0, 0]; let one = 0;
+    for (let i = 0; i < 3000; i++) {
+      const q = M.buildQuestion(C, id, U.makeRng(i * 6271 + 17)), X = q.expr || '', tag = id + ' #' + i + '「' + q.text + X + '」', bare = X.replace(/^∫(_\{0\}\^\{\d\})?/, ''); let m;
+      set[M.qSig(q)] = 1;
+      ok(!/[-−/√]/.test([q.text, X, q.answers.join(' '), q.form].join(' ')), tag + ': 負の 数・分数を 出さない ' + q.answers); ok(q.answers.every(a => /^\d+$/.test(a) && +a >= 1), tag + ': 答えは 正の 整数 ' + q.answers);
+      ok(!/(^|[^\d.])1x|\+ 0(?!\d)|x\^\{?1\}?(?!\d| -)/.test([q.text, X, fill(q)].concat(q.explain).join(' ; ')), tag + ': 1x・+ 0・x^1 の ような 書き方「' + fill(q) + ' / ' + q.explain.join(' / ') + '」');
+      ok(q.mistakes.length >= 1 && q.mistakes.length <= 3 && q.mistakes.every(x => /見直そう$/.test(x.msg) && x.msg.indexOf('。') < 0), tag + ': 誤答は 1〜3つ、ひとことは「…見直そう」の 1文'); ok(q.explain.length <= 2, tag + ': 解説は 2行まで');
+      if (id === 'g-pow') {
+        ok(!!(m = /^y = (\d?)x\^(\d)(?: \+ (\d))?$/.exec(X)), tag + ': 式の 形'); if (!m) continue; const k = +(m[1] || 1), n = +m[2];
+        ok(m[3] || k > 1 ? k <= 5 && n >= 2 && n <= 3 : n >= 2 && n <= 5, tag + ': 数の 範囲'); part[m[3] ? 2 : k > 1 ? 1 : 0]++;
+        ok(q.answers.length === (n === 2 ? 1 : 2), tag + ': 答えが □x の ときは 指数の 空欄を 出さない'); const f = x => mkVal(X.slice(4), { x: x }), g = fill(q).split(' = ')[1];
+        ok([0.5, 1.7, 2.4].every(x => nearB(mkVal(g, { x: x }), slopeAt(f, x))), tag + ': 答え ' + g + ' が 傾きと 合わない'); const p = [0, 0, 0, 0]; if (n <= 3) { p[3 - n] = k; p[3] = +(m[3] || 0); ok(pastFn.indexOf(keyP(p)) < 0, tag + ': 昨年度の 問題'); }
+      } else if (id === 'g-fa') {
+        ok(!!(m = /^f'\(x\) = (\d)x \+ (\d) のとき、f'\((\d)\) を 求めよ。$/.exec(q.text)), tag + ': 微分した 式を 見せて 代入する'); if (!m) continue;
+        ok(+m[3] >= 1 && +m[3] <= 5 && +q.answers[0] <= 30, tag + ': 数の 範囲'); let s = +m[2]; for (let j = 0; j < +m[3]; j++) s += +m[1]; ok(+q.answers[0] === s, tag + ': 答え ' + q.answers + ' が ' + s + ' と 合わない');
+      } else {
+        const f = x => mkVal(bare.replace(/ dx$/, ''), { x: x }), p = mkPoly(bare.replace(/ dx$/, '')), k = p && keyP(p);
+        if (id === 'g-int') {
+          const F = fill(q).replace(/ \+ C$/, ''), c = /^(\d*)x/.exec(F); ok(c && c[1] !== '1' && +(c[1] || 1) <= 5, tag + ': 係数は 5 まで。1 は 書かせない ' + F); if (F[0] === 'x') one++;
+          ok([0.5, 1.7, 2.4].every(x => nearB(slopeAt(u => mkVal(F, { x: u }), x), f(x))), tag + ': 答え ' + F + ' を 微分しても もどらない'); ok(!k || NG.INDEF.indexOf(k) < 0, tag + ': 昨年度の 問題');
+        } else {
+          ok(!!(m = /^∫_\{0\}\^\{([123])\} /.exec(X)), tag + ': 下端は 0、上端は 1〜3'); if (!m) continue; ok(+q.answers[0] <= 30, tag + ': 答えは 30 まで');
+          ok(Math.abs(area(f, +m[1]) - +q.answers[0]) < 1e-3, tag + ': 答え ' + q.answers + ' が 面積と 合わない'); ok(!!k && NG.DEF.indexOf(k + '|0,' + m[1]) < 0 && (/x/.test(bare.replace(/dx$/, '')) || NG.INDEF.indexOf(k) < 0), tag + ': 昨年度の 問題');
+        }
+      }
+    }
+    kinds[id] = Object.keys(set).length; ok(kinds[id] >= 15, id + ': 種類が 15 以上(' + kinds[id] + ')');
+    if (id === 'g-pow') ok(part.every(x => x > 850 && x < 1150), 'g-pow: 3つの 形を 同じくらい 出す(' + part + ')'); if (id === 'g-int') ok(one > 0, 'g-int: x^□ + C の 形も 出る');
+  });
+  if (fails === n0) console.log('  種類の 数: ' + IDS.map(k => k + ' ' + kinds[k]).join('、'));
+})();
+
 /* 数学II 学年末の 微分の森・接線の洞窟・極値の塔(2026-12-25 先生の承認ずみ)。
  * 出る 場所・数の 範囲・昨年度の 数・答えを、画面に 出る 文字だけから 調べる(答えは 値の 差・数値での 傾き・重解・総当たりで 出し直す) */
 (function weightTestsB() {
