@@ -239,54 +239,63 @@ function moved(d, e) { return 'x は ' + d + ' 増え、f(x) は ' + Math.abs(e)
 
 const types = {};
 
+/* ---------- 草原(2026-12-25 先生の承認ずみ): 公式を 1回 使えば できる、いちばん 基本の 問題。問題にも 答えにも、負の 数と 分数を 出さない ---------- */
+const TOP = function (k, n) { return Pl([k].concat(new Array(n).fill(0))); };                                           // kx^n
+const LOOK = { minus1: '指数を 1 へらしたか 見直そう', mul: 'x の 前の 数と 代入した 数を かけたか 見直そう', last: '最後の 数まで 足したか 見直そう', twice: 'もう 1回 微分して いないか 見直そう',
+  div: 'x の 前の 数を、新しい 指数で わったか 見直そう', plus1: '指数を 1 ふやしたか 見直そう', which: '微分と 積分の どちらを したか 見直そう', first: '代入する 前に 積分したか 見直そう', top: '上端の 数を 代入したか 見直そう' };
+
 /* ==================== 東の草原(微分の超基本) ==================== */
 types['g-pow'] = {
-  name: 'kxⁿ の 導関数', level: 0,
+  name: 'xⁿ・kxⁿ の 微分', level: 0,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.pick([1, 2, 3, 4, 5, -1, -2, -3]), R.int(3, 6)]; }, function (v) { return !isPast(Pl([v[0]].concat(new Array(v[1]).fill(0)))); }   /* 昨年度の 問題は 出さない */, [2, 3]), k = v[0], n = v[1], c = k * n;
+    const kind = R.int(1, 3), v = pickUntil(function () { return kind === 1 ? [1, R.int(2, 5), 0] : kind === 2 ? [R.int(2, 5), R.int(2, 3), 0] : [R.int(1, 5), R.int(2, 3), R.int(1, 9)]; }, function (v) { const p = TOP(v[0], v[1]); p[0] = Q(v[2]); return !isPast(p); }   /* 昨年度の 問題は 出さない */, [2, 3, 0]);
+    const k = v[0], n = v[1], c = k * n, p = TOP(k, n), one = n === 2, ans = one ? [N(c)] : [N(c), N(n - 1)]; p[0] = Q(v[2]);      // 答えが 6x の ときは 指数の 空欄を 出さない
     return {
-      text: 'つぎの 関数を 微分せよ。', expr: 'y = ' + pstr(Pl([k].concat(new Array(n).fill(0)))), form: "y' = □x^{□}", answers: [N(c), N(n - 1)], keys: [],
-      num: [c, n - 1], hint: "(x^n)' = nx^{n - 1}、定数倍は そのまま 前に",
-      explain: ["(x^n)' = nx^{n - 1}", "y' = " + k + ' × ' + n + 'x^{' + n + ' - 1} = ' + pstr(Pl([c].concat(new Array(n - 1).fill(0))))],
-      mistakes: U.mistakes([N(c), N(n - 1)], [{ answers: [N(k), N(n - 1)], tag: 'pow-coef', msg: '指数の n を 前に 出して かけよう' }, { answers: [N(c), N(n)], tag: 'pow-minus1', msg: '指数は 1 へらす' }])
+      text: 'つぎの 関数を 微分せよ。', expr: 'y = ' + pstr(p), form: one ? "y' = □x" : "y' = □x^{□}", answers: ans, keys: [],
+      verify: function (w) { return [0.7, 1.3, 2.1].every(function (x) { return close(w[0] * Math.pow(x, one ? 1 : w[1]), nder(function (t) { return pev(p, t); }, x)); }); },
+      hint: '指数を 前に 出して かけ、指数を 1 へらす' + (v[2] ? '。定数の 微分は 0' : ''),
+      explain: ["(x^n)' = nx^{n - 1}" + (v[2] ? '、定数の 微分は 0' : ''), "y' = " + (k > 1 ? k + ' × ' : '') + n + 'x^{' + n + ' - 1} = ' + pstr(TOP(c, n - 1))],
+      mistakes: U.mistakes(ans, [{ answers: one ? [N(k)] : [N(k), N(n - 1)], tag: 'pow-coef', msg: SAY.pow }].concat(one ? [] : [{ answers: [N(c), N(n)], tag: 'pow-minus1', msg: LOOK.minus1 }]))
     };
   }
 };
 types['g-fa'] = {
-  name: "簡単な f'(a)", level: 0,
+  name: "f'(x) に 代入", level: 0,
   gen: function (R) {
-    const b = R.pick([-4, -3, -2, -1, 1, 2, 3, 4, 5]), c = R.int(-3, 5), a = R.pick([-2, -1, 1, 2, 3]), p = Pl([1, b, c]), d = 2 * a + b;
+    const v = pickUntil(function () { return [R.pick([2, 4, 6]), R.int(1, 9), R.int(1, 5)]; }, function (v) { return v[0] * v[2] + v[1] <= 30; }, [2, 1, 3]), m = v[0], b = v[1], a = v[2], p = Pl([m, b]), d = pev(p, a);
     return {
-      text: 'f(x) = ' + pstr(p) + " のとき、f'(" + a + ') を 求めよ。', form: "f'(" + a + ') = □', answers: [N(d)], keys: [],
-      num: [nder(function (x) { return pev(p, x); }, a)], hint: "まず f'(x) を 求めて、x = " + a + ' を 代入',
-      explain: ["f'(x) = " + pstr(pder(p)), "f'(" + a + ') = 2 × ' + pm(Q(a)) + ' + ' + pm(Q(b)) + ' = ' + d],
-      mistakes: U.mistakes([N(d)], [{ answers: [N(pev(p, a))], tag: 'fa-value', msg: "f(" + a + ') ではなく、微分した f\'(x) に 代入しよう' }])
+      text: "f'(x) = " + pstr(p) + " のとき、f'(" + a + ') を 求めよ。', form: "f'(" + a + ') = □', answers: [N(d)], keys: [],
+      num: [nder(function (x) { return m * x * x / 2 + b * x; }, a)], hint: "f'(x) の x に " + a + ' を 代入',
+      explain: ['x に ' + a + ' を 代入する。', "f'(" + a + ') = ' + m + ' × ' + a + ' + ' + b + ' = ' + d],
+      mistakes: U.mistakes([N(d)], [{ answers: [N(10 * m + a + b)], tag: 'fa-mul', msg: LOOK.mul }, { answers: [N(m * a)], tag: 'fa-last', msg: LOOK.last }, { answers: [N(m)], tag: 'fa-twice', msg: LOOK.twice }])
     };
   }
 };
 /* ==================== 西の草原(積分の超基本) ==================== */
+const INDEF_G = [[2, 1], [4, 1], [6, 1], [8, 1], [10, 1], [3, 2], [6, 2], [9, 2], [4, 3], [8, 3], [12, 3], [16, 3], [5, 4], [10, 4], [3, 0], [4, 0]];      // 積分する kx^n の [k, n]。定数の 2 と 5 は 昨年度の 問題なので 入れない
 types['g-int'] = {
-  name: 'kxⁿ の 不定積分', level: 0,
+  name: 'kxⁿ・定数の 不定積分', level: 0,
   gen: function (R) {
-    const z = pickUntil(function () { return [R.int(1, 3), R.pick([1, 2, 3, -1, -2])]; }, function (z) { return NG_INDEF.indexOf(key([z[1] * (z[0] + 1)].concat(new Array(z[0]).fill(0)))) < 0; }   /* 昨年度の 問題は 出さない */, [2, 1]), n = z[0], m = z[1], k = m * (n + 1);
+    const z = pickUntil(function () { return R.pick(INDEF_G); }, function (z) { return NG_INDEF.indexOf(pkey(TOP(z[0], z[1]))) < 0; }   /* 昨年度の 問題は 出さない */, [6, 2]), k = z[0], n = z[1], m = k / (n + 1), e = pstr(TOP(k, n)), F = pstr(TOP(m, n + 1));
+    const ans = n === 0 ? [N(m)] : m === 1 ? [N(n + 1)] : [N(m), N(n + 1)], put = function (c, x) { return m === 1 ? [N(x)] : [N(c), N(x)]; };      // 係数が 1 の ときは 1 を 書かせない
     return {
-      text: 'つぎの 不定積分を 求めよ。C は 積分定数とする。', expr: '∫' + pstr(Pl([k].concat(new Array(n).fill(0)))) + ' dx', form: '□x^{□} + C', answers: [N(m), N(n + 1)], keys: [],
-      num: [m, n + 1], hint: '∫x^n dx = {1/n + 1}x^{n + 1} + C',
-      explain: ['∫x^n dx = {1/n + 1}x^{n + 1} + C', '∫' + pstr(Pl([k].concat(new Array(n).fill(0)))) + ' dx = ' + k + ' × {1/' + (n + 1) + '}x^' + (n + 1) + ' + C = ' + pstr(Pl([m].concat(new Array(n + 1).fill(0)))) + ' + C'],
-      mistakes: U.mistakes([N(m), N(n + 1)], [{ answers: [N(k), N(n + 1)], tag: 'int-div', msg: 'n + 1 で わるのを 忘れて いないかな' }, { answers: [N(k * n), N(n - 1)], tag: 'int-diff', msg: 'それは 微分。積分は 指数を 1 ふやして わる' }])
+      text: 'つぎの 不定積分を 求めよ。C は 積分定数とする。', expr: '∫' + e + ' dx', form: n === 0 ? '□x + C' : m === 1 ? 'x^{□} + C' : '□x^{□} + C', answers: ans, keys: [],
+      verify: function (w) { return [0.7, 1.3, 2.1].every(function (x) { return close(nder(function (t) { return n === 0 ? w[0] * t : m === 1 ? Math.pow(t, w[0]) : w[0] * Math.pow(t, w[1]); }, x), k * Math.pow(x, n)); }); },
+      hint: n ? '指数を 1 ふやして、新しい 指数で わる' : '微分すると ' + k + ' に なる 関数を 考えよう',
+      explain: n ? ['∫x^n dx = {1/n + 1}x^{n + 1} + C', '∫' + e + ' dx = ' + k + ' × {1/' + (n + 1) + '}x^' + (n + 1) + ' + C = ' + F + ' + C'] : ['∫k dx = kx + C(k は 定数)', '∫' + e + ' dx = ' + F + ' + C'],
+      mistakes: U.mistakes(ans, n === 0 ? [{ answers: ['0'], tag: 'int-diff', msg: LOOK.which }] : (m === 1 ? [] : [{ answers: put(k, n + 1), tag: 'int-div', msg: LOOK.div }]).concat([{ answers: put(m, n), tag: 'int-plus1', msg: LOOK.plus1 }], n > 1 ? [{ answers: put(k * n, n - 1), tag: 'int-diff', msg: LOOK.which }] : []))
     };
   }
 };
 types['g-def'] = {
-  name: '∫₀ᵃ kxⁿ dx', level: 0,
+  name: '0 から a までの 定積分', level: 0,
   gen: function (R) {
-    const z = pickUntil(function () { const n = R.int(1, 3), m = R.pick([1, 2, 3]); return [n, m, n === 3 ? R.pick([1, 2]) : R.pick([1, 2, 3])]; }, function (z) { return !isPastDef(Pl([z[1] * (z[0] + 1)].concat(new Array(z[0]).fill(0))), 0, z[2]); }   /* 昨年度の 問題は 出さない */, [2, 1, 2]), n = z[0], m = z[1], a = z[2], k = m * (n + 1), v = m * Math.pow(a, n + 1);
-    const e = pstr(Pl([k].concat(new Array(n).fill(0))));
+    const z = pickUntil(function () { const n = R.pick([0, 0, 1, 1, 2, 2, 3]); return [n ? (n + 1) * R.int(1, n === 1 ? 3 : n === 2 ? 2 : 1) : R.pick([3, 4, 6]), n, R.int(1, 3)]; }, function (z) { return z[0] / (z[1] + 1) * Math.pow(z[2], z[1] + 1) <= 30 && !isPastDef(TOP(z[0], z[1]), 0, z[2]); }   /* 昨年度の 問題は 出さない */, [3, 2, 2]), k = z[0], n = z[1], a = z[2], m = k / (n + 1), v = m * Math.pow(a, n + 1), e = pstr(TOP(k, n));
     return {
       text: 'つぎの 定積分を 求めよ。', expr: '∫_{0}^{' + a + '} ' + e + ' dx', form: '□', answers: [N(v)], keys: [],
-      num: [nint(function (x) { return k * Math.pow(x, n); }, 0, a)], hint: 'まず 不定積分 F(x) を 求め、F(' + a + ') - F(0)',
-      explain: ['∫_{0}^{' + a + '} ' + e + ' dx = [' + pstr(Pl([m].concat(new Array(n + 1).fill(0)))) + ']_{0}^{' + a + '}', '= ' + v + ' - 0 = ' + v],
-      mistakes: U.mistakes([N(v)], [{ answers: [N(k * Math.pow(a, n + 1))], tag: 'int-div', msg: 'n + 1 で わるのを 忘れて いないかな' }, { answers: [N(k * n * Math.pow(a, n - 1))], tag: 'int-diff', msg: 'それは 微分。積分は 指数を 1 ふやして わる' }])
+      num: [nint(function (x) { return k * Math.pow(x, n); }, 0, a)], hint: '積分してから、上端の 値 - 下端の 値',
+      explain: ['∫_{0}^{' + a + '} ' + e + ' dx = [' + pstr(TOP(m, n + 1)) + ']_{0}^{' + a + '}', '= ' + (m > 1 ? m + ' × ' : '') + a + (n ? '^' + (n + 1) : '') + ' - 0 = ' + v],
+      mistakes: U.mistakes([N(v)], n ? [{ answers: [N(k * Math.pow(a, n + 1))], tag: 'int-div', msg: LOOK.div }, { answers: [N(k * Math.pow(a, n))], tag: 'def-first', msg: LOOK.first }] : [{ answers: [N(k)], tag: 'def-top', msg: LOOK.top }, { answers: ['0'], tag: 'int-diff', msg: LOOK.which }])
     };
   }
 };
