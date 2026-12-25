@@ -77,14 +77,22 @@ function facForm(n) {
 
 const types = {};
 
+/* 草原の 7つの型は、いちばん 基本の 問題だけに する(2026-12-25 先生の承認ずみ): 30 までの 数が 中心で、負の 数と 分数は 出さない */
+/* 30 までの、ちがう 2つの 数。最大公約数は 2〜10 で、片方が もう片方の 倍数に なる 組は 出さない */
+function smallPair(R) {
+  return pickUntil(function () { const g = R.pick([2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 8, 9, 10]), p = coprimePair(R, 2, Math.min(9, Math.floor(30 / g))); return [g * p[0], g * p[1], g]; },
+    function (v) { return v[0] <= 30 && v[1] <= 30 && !ngPair(v[0], v[1]); }, [12, 18, 6]);
+}
+
 /* ==================== 東の草原(約数・最大公約数・割り算) ==================== */
-const YN = [12, 18, 20, 28, 30, 32, 36, 42, 44, 45, 50, 52, 54, 56, 63, 64, 66, 70, 75, 78, 81, 98, 99];
+const YN = Array.from({ length: 25 }, function (_, i) { return i + 6; }).filter(function (n) { const k = divisors(n).length; return k >= 3 && k <= 8; });
 types['yaku-list'] = {
-  name: '正の約数を すべて選ぶ(2けた)', level: 0,
+  name: '正の約数を すべて選ぶ(30 まで)', level: 0,
   gen: function (R) {
     const n = R.pick(YN), d = divisors(n);
-    const cand = R.shuffle(Array.from({ length: n - 2 }, function (_, i) { return i + 2; }).filter(function (k) { return n % k !== 0 && gcd(k, n) > 1; }));
-    const dis = cand.slice(0, Math.max(3, 12 - d.length)).slice(0, 12 - d.length);
+    const no = R.shuffle(Array.from({ length: n - 2 }, function (_, i) { return i + 2; }).filter(function (k) { return n % k !== 0; }));
+    const near = no.filter(function (k) { return gcd(k, n) > 1; }), far = no.filter(function (k) { return gcd(k, n) === 1; });
+    const dis = near.concat(far.slice(0, Math.max(0, 3 - near.length))).slice(0, 12 - d.length);      // 小さい 数で 近い 誤答が 3つ ないときは、ほかの 数を 足す
     return {
       text: n + ' の 正の約数を すべて選べ。', cols: 4,
       choices: d.map(function (k) { return chOk(N(k)); }).concat(dis.map(function (k) { return chNg(N(k), 'yaku-not', k + ' は ' + n + ' を 割り切れないよ(' + n + ' ÷ ' + k + ' = ' + Math.floor(n / k) + ' あまり ' + (n % k) + ')'); })),
@@ -96,10 +104,9 @@ types['yaku-list'] = {
   }
 };
 types['kouyaku'] = {
-  name: '2つの数の 公約数を すべて選ぶ(2けた)', level: 0,
+  name: '2つの数の 公約数を すべて選ぶ(30 まで)', level: 0,
   gen: function (R) {
-    const v = pickUntil(function () { const g = R.int(2, 12), p = coprimePair(R, 2, 9); return [g * p[0], g * p[1]]; }, function (v) { return v[0] <= 99 && v[1] <= 99 && !ngPair(v[0], v[1]); }, [18, 30]);
-    const a = v[0], b = v[1], g = gcd(a, b), com = divisors(g);
+    const v = smallPair(R), a = v[0], b = v[1], g = gcd(a, b), com = divisors(g);
     let only = R.shuffle(divisors(a).concat(divisors(b)).filter(function (k, i, arr) { return g % k !== 0 && arr.indexOf(k) === i; }));
     only = only.slice(0, 12 - com.length);
     return {
@@ -113,16 +120,14 @@ types['kouyaku'] = {
   }
 };
 types['gcd-small'] = {
-  name: '2けたの 2つの数の 最大公約数', level: 0,
+  name: '2つの数の 最大公約数(30 まで)', level: 0,
   gen: function (R) {
-    const co = R.chance(0.3);
-    const v = pickUntil(function () { const g = co ? 1 : R.int(2, 15), p = coprimePair(R, 2, 12); return [g * p[0], g * p[1], g]; }, function (v) { return v[0] >= 4 && v[1] >= 4 && v[0] <= 99 && v[1] <= 99 && !ngPair(v[0], v[1]); }, [28, 42, 14]);
-    const a = v[0], b = v[1], g = v[2], l = a * b / g;
-    const small = g > 1 && !isPrime(g) ? g / factor(g)[0][0] : null;
+    const v = smallPair(R), a = v[0], b = v[1], g = v[2], l = a * b / g;
+    const small = !isPrime(g) ? g / factor(g)[0][0] : null;
     return {
       text: a + ' と ' + b + ' の 最大公約数を 求めよ。', form: '□', answers: [N(g)], num: [gcdSub(a, b)],
-      hint: '2つの数を 素因数分解して、共通な素因数を かける(なければ 1)',
-      explain: [a + ' = ' + facMk(a) + '、' + b + ' = ' + facMk(b), g === 1 ? '共通な素因数が ないので 最大公約数は 1(互いに素)' : '共通な素因数を かけて ' + facMk(g) + (facMk(g) === N(g) ? '' : ' = ' + g)],
+      hint: '2つの数を 素因数分解して、共通な素因数を かける',
+      explain: [a + ' = ' + facMk(a) + '、' + b + ' = ' + facMk(b), '共通な素因数を かけて ' + facMk(g) + (facMk(g) === N(g) ? '' : ' = ' + g)],
       mistakes: U.mistakes([N(g)], [m1(l, 'gcd-lcm', 'それは 最小公倍数だよ。最大公約数は 両方を 割り切る数'), small ? m1(small, 'gcd-notmax', 'それは 公約数の 1つ。いちばん大きいものを 答えよう') : null])
     };
   }
@@ -130,7 +135,8 @@ types['gcd-small'] = {
 types['div-small'] = {
   name: '割り算の 商と余り(a = b × q + r)', level: 0,
   gen: function (R) {
-    const b = R.int(3, 9), q = R.int(3, 12), r = R.int(1, b - 1), a = b * q + r;
+    const v = pickUntil(function () { const b = R.int(2, 9), q = R.int(2, 9), r = R.int(1, b - 1); return [b * q + r, b, q, r]; }, function (v) { return !ngPair(v[0], v[1]) && !ngStep(v[0], v[1]); }, [23, 4, 5, 3]);
+    const a = v[0], b = v[1], q = v[2], r = v[3];
     return {
       text: a + ' を ' + b + ' で割った 商と 余りを 求め、空欄に 入る数を 答えよ。', form: a + ' = ' + b + ' × □ + □', answers: [N(q), N(r)], num: [Math.floor(a / b), a - b * Math.floor(a / b)],
       hint: '余りは 0 以上で、割る数 ' + b + ' より 小さい',
@@ -147,23 +153,28 @@ function facNum(R, primes, lo, hi) {
 }
 function facQ(n) {
   const F = facForm(n), mis = F.expMiss ? [{ answers: F.expMiss, tag: 'fac-exp', msg: '同じ素数が いくつ かけられているか、数え直そう' }] : [];
-  const fl = factor(n), le = fl[fl.length - 1][1];
+  const fl = factor(n), le = fl[fl.length - 1][1], flat = fl.every(function (x) { return x[1] === 1; });      // flat = 同じ 素数が ない(草原の 14 = 2 × 7 など)
   if (le >= 2) mis.push({ answers: F.answers.map(function (a, i) { return i === fl.length - 1 ? N(le - 1) : a; }), tag: 'fac-last', msg: '素数で 割っていって 最後に 残った 商も かけたか 見直そう' });
+  if (flat) mis.push({ answers: [N(1), N(fl[0][0] * fl[1][0])].concat(F.answers.slice(2)), tag: 'fac-notprime', msg: '1 や、まだ 割り切れる 数が 残っていないか 見直そう' });
   return {
     text: n + ' を 素因数分解せよ。', form: F.form, answers: F.answers, unordered: F.unordered, verify: F.verify,
     hint: '小さい素数(2, 3, 5, 7, …)で 割れるだけ 割っていく',
-    explain: [n + ' = ' + facFlat(n), '同じ素数を 指数で まとめて ' + n + ' = ' + facMk(n)],
+    explain: flat ? [divLine(n), '割った 素数と 最後に 残った 素数を かけて ' + n + ' = ' + facMk(n)] : [n + ' = ' + facFlat(n), '同じ素数を 指数で まとめて ' + n + ' = ' + facMk(n)],
     mistakes: U.mistakes(F.answers, mis, F.unordered)
   };
 }
-function facType(name, level, primes, lo, hi) {
-  return { name: name, level: level, gen: function (R) { return facQ(facNum(R, primes, lo, hi)); } };
-}
-types['soinsuu'] = facType('素因数分解(3けたまで・小さい素数)', 0, [2, 3, 5, 7], 20, 200);
+/* 小さい 素数で 順に 割った 式(30 ÷ 2 = 15、15 ÷ 3 = 5) */
+function divLine(n) { const o = []; factor(n).slice(0, -1).forEach(function (x) { o.push(n + ' ÷ ' + x[0] + ' = ' + n / x[0]); n /= x[0]; }); return o.join('、'); }
+/* 12〜60 で、素数(2, 3, 5, 7 だけ)が 2種類か 3種類の 数。昨年度の 考査の 数は のぞく */
+const FAC60 = Array.from({ length: 49 }, function (_, i) { return i + 12; }).filter(function (n) { const f = factor(n); return n !== 48 && (f.length === 2 || f.length === 3) && f.every(function (x) { return x[0] <= 7; }); });
+types['soinsuu'] = {
+  name: '素因数分解(60 まで・小さい素数)', level: 0,
+  gen: function (R) { return facQ(R.pick(FAC60)); }
+};
 types['lcm-small'] = {
   name: '最小公倍数(倍数を 並べる)', level: 0,
   gen: function (R) {
-    const v = pickUntil(function () { return [R.int(2, 20), R.int(2, 20)]; }, function (v) { const l = v[0] * v[1] / gcd(v[0], v[1]); return v[0] < v[1] && v[1] % v[0] !== 0 && !ngPair(v[0], v[1]) && l <= 120 && (gcd(v[0], v[1]) > 1 || l <= 60); }, [6, 9]);
+    const v = pickUntil(function () { return [R.int(2, 15), R.int(2, 15)]; }, function (v) { return v[0] < v[1] && v[1] % v[0] !== 0 && !ngPair(v[0], v[1]) && v[0] * v[1] / gcd(v[0], v[1]) <= 30; }, [6, 9]);
     const a = v[0], b = v[1], g = gcd(a, b), l = a * b / g;
     let lm = b; while (lm % a) lm += b;
     const ml = function (x, k) { return Array.from({ length: k }, function (_, i) { return x * (i + 1); }).join(', '); };
@@ -178,12 +189,12 @@ types['lcm-small'] = {
 types['fx-sub'] = {
   name: '1次不定方程式に 代入して y を求める', level: 0,
   gen: function (R) {
-    const p = pickUntil(function () { return coprimePair(R, 2, 9); }, function (q) { return !ngPair(q[0], q[1]); }, [5, 3]), a = p[0], b = p[1], s = R.pick([1, -1]), sol = smallSol(a, b, s, 1), t = R.int(0, 2), x = sol[0] + b * t, y = (1 - a * x) / (s * b);
+    const p = pickUntil(function () { return coprimePair(R, 2, 5); }, function (q) { return !ngPair(q[0], q[1]); }, [5, 3]), a = p[0], b = p[1], x = R.int(1, 5), y = R.int(1, 5), c = a * x + b * y;
     return {
-      text: 'x = ' + x + ' のとき、方程式 ' + eqStr(a, s, b, 1) + ' を満たす y を 求めよ。', form: 'y = □', answers: [N(y)], num: [(1 - a * x) / (s * b)],
+      text: 'x = ' + x + ' のとき、方程式 ' + eqStr(a, 1, b, c) + ' を満たす y を 求めよ。', form: 'y = □', answers: [N(y)], num: [(c - a * x) / b],
       hint: 'x = ' + x + ' を 代入して、y の 1次方程式を 解く',
-      explain: [a + ' × ' + x + ' ' + (s > 0 ? '+' : '-') + ' ' + b + 'y = 1', (s > 0 ? '' : '-') + b + 'y = ' + (1 - a * x), 'y = ' + y],
-      mistakes: U.mistakes([N(y)], [m1(-y, 'fx-sign', '移項したときの 符号に 注意しよう')])
+      explain: [a + ' × ' + x + ' + ' + b + 'y = ' + c, b + 'y = ' + (c - a * x), 'y = ' + y],
+      mistakes: U.mistakes([N(y)], [m1(b * y, 'fx-div', '最後に y の 係数で 割ったか 見直そう'), 2 * x % b === 0 ? m1((c + a * x) / b, 'fx-sign', '移項したときの 符号に 注意しよう') : null])
     };
   }
 };
