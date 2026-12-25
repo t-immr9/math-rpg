@@ -44,9 +44,17 @@ function checkBattles(C, res, ok) {
     return r;
   };
   const same = function (r, i) { return r.asked.length > i + 1 && r.asked[i].t === r.asked[i + 1].t && r.asked[i].s !== r.asked[i + 1].s; };
+  /* 重い問題(コースの heavy)が 2問 続いた あとの リベンジも 重い ときは、軽い問題を 1問 はさんでから 出る(3問 続けない 決まり)。
+     重い型は かならず はさむ、重くない型は かならず すぐ 出る。軽い・重いの 両方が ある 型(ID では 見分けられない)は どちらでも よい */
+  const afterTwo = function (r, i) {
+    const id = function (x) { return x.type || x; }, refs = C.enemies[r.eid].types, a = r.asked, t = a[i].t, mine = refs.filter(function (x) { return id(x) === t; }), heavy = mine.filter(function (x) { return M.heavy.is(C, x); }).length;
+    const light = refs.filter(function (x) { return !M.heavy.is(C, x); }).map(id);
+    const put = a.length > i + 2 && light.indexOf(a[i + 1].t) >= 0 && a[i + 2].t === t && a[i + 2].s !== a[i].s;
+    return !heavy || !light.length ? same(r, i) : heavy === mine.length ? put : same(r, i) || put;
+  };
   // その戦闘の 中
   let r = won('ザコ', 1, 1); ok(same(r, 0) && count(r.evs, NEXT) === 1 && r.revenge === null, L + ': まちがえた 次は 同じ型の 数字ちがいが「' + NEXT + '」で 出る。成功したら 持ちこさない');
-  r = won('くりかえし', 1, 2); ok(same(r, 0) && same(r, 1) && count(r.evs, NEXT) === 2, L + ': リベンジ問題も まちがえたら もう一度 出る。上乗せは 1回だけ');
+  r = won('くりかえし', 1, 2); ok(same(r, 0) && afterTwo(r, 1) && count(r.evs, NEXT) === 2, L + ': リベンジ問題も まちがえたら もう一度 出る。上乗せは 1回だけ');
   won('ボス', 1, 1); won('ボス2回', 2, 2);
   // 負けた → 次の 戦闘の 1問目に 1回だけ
   const carried = function (from, to) {
@@ -62,7 +70,7 @@ function checkBattles(C, res, ok) {
   r = won('持ちこして まちがえる', 0, 1); ok(count(r.evs, NEXT) === 0 && H.typesB.indexOf(r.asked[1].t) >= 0, L + ': 持ちこした 問題を まちがえたら、2問目からは いつもの 敵の 問題'); none('もう 出ない');
   // 持ちこした 問題を 見て にげる
   carried('にげる2', '持ちこして にげる'); ok(by['持ちこして にげる'].result === 'flee' && by['持ちこして にげる'].xp === 0, L + ': 持ちこした 戦闘から にげる'); none('もう 出ない2');
-  r = won('にげるのに 失敗', 1, 1); ok(same(r, 0) && count(r.evs, NEXT) === 2, L + ': にげるのに 失敗したら、答えていない リベンジ問題が もう一度 出る');
+  r = won('にげるのに 失敗', 1, 1); ok(afterTwo(r, 0) && count(r.evs, NEXT) === 2, L + ': にげるのに 失敗したら、答えていない リベンジ問題が もう一度 出る');
   // にがて特訓
   const t = by['特訓'], tx = R.xpOf({ level: 10, hp: 1 });
   ok(t.result === 'win' && t.xp === tx && count(t.evs, WIN) === 1, L + ': にがて特訓は 演出だけで 上乗せが ない(' + t.xp + ' / ' + tx + ')');

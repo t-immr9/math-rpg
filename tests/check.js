@@ -1755,6 +1755,7 @@ const WEIGHT = {
     one: ['soinsuu-big', 'kouyaku-big', 'fac-gcd', 'div-eq', 'gj-fill', 'gj-gcd', 'coprime-list', 'coprime-select', 'coprime-count'],
     many: ['soinsuu-big{"boss":1}', 'kouyaku-big{"boss":1}', 'gj-fill{"boss":1}', 'gj-gcd{"boss":1}', 'coprime-list{"boss":1}', 'coprime-select{"boss":1}', 'coprime-count{"boss":1}'], bossOne: ['fac-gcd', 'div-eq'],      // bossOne: ボスも 同じ 問題で よい 型
     paper: ['soinsuu-big{"paper":1}', 'kouyaku-big{"paper":1}', 'fac-gcd{"paper":1}', 'div-eq{"paper":1}', 'gj-fill{"paper":1}', 'gj-gcd{"paper":1}', 'coprime-select{"paper":1}', 'coprime-count{"paper":1}'],
+    maouOne: ['fac-gcd', 'gj-fill', 'gj-gcd', 'coprime-count'],      // 魔王の 第1形態には 1手の 問題も 出す
     same: {'coprime-select':'8s3u5u','coprime-count':'ddr4s1'},      // 前の 版(2026-12-25 の 直す 前)の opt なしと 同じ 問題か(500 問の 指紋)
     light: ['mori', 'cave', 'tower'], last: 'castle'
   }
@@ -1848,7 +1849,7 @@ const WEIGHT = {
   // 出る 場所
   const used = {}, see = (e, list, where) => refsOf(C.enemies[e]).filter(r => W.one.indexOf(idOf(r)) >= 0).forEach(r => { used[keyOf(r)] = r; ok(list.indexOf(keyOf(r)) >= 0, e + '(' + where + ')に 出さない 重さの 型 ' + keyOf(r)); });
   W.light.forEach(d => { C.dungeons[d].floors.forEach(f => f.enemies.forEach(e => see(e, W.one, 'ザコ'))); see(C.dungeons[d].boss, W.many.concat(W.bossOne), 'ボス'); });
-  C.dungeons[W.last].floors.forEach(f => f.enemies.forEach(e => see(e, W.paper, '城の ザコ'))); see(C.dungeons[W.last].boss, W.paper, '魔王');
+  C.dungeons[W.last].floors.forEach(f => f.enemies.forEach(e => see(e, W.paper, '城の ザコ'))); see(C.dungeons[W.last].boss, W.paper.concat(W.maouOne), '魔王');
   const seen = {}; W.light.concat(W.last).forEach(d => C.dungeons[d].floors.forEach(f => f.enemies.concat(C.dungeons[d].boss).forEach(e => { seen[e] = 1; })));
   Object.keys(C.enemies).filter(e => !seen[e]).forEach(e => ok(!refsOf(C.enemies[e]).some(r => W.one.indexOf(idOf(r)) >= 0), e + ': 9つの型は 森・洞窟・塔・城だけに 出す'));
   W.one.concat(W.many, W.paper).forEach(k => ok(!!used[k], k + ': どこかの 敵が 出す'));
@@ -1930,7 +1931,24 @@ const PAPER = {
       'tr-R{"paper":1}': 2, 'tr-sine{"paper":1}': 2, 'tr-cside{"paper":1}': 2, 'tr-cang{"paper":1}': 2, 'tr-s1{"paper":1}': 2, 'ac-ratio': 2, survey: 2,
       'tr-area3': 3, quad: 3, bisect: 3, 'survey{"exam":1}': 3, 'rel-sc{"big":1}': 3, 'ob-rel{"big":1}': 3, 'quad{"exam":1}': 4 },
     half: 'shinden', last: 'castle', flow: ['tt-order', 'tt-bh', 'tt-ah', 'tt-vol'], bigDen: ['rel-sc{"big":1}', 'ob-rel{"big":1}']
+  },
+  /* 数学A(整数)は 図も √ も ないので、下の paperTestsA で 調べる(own) */
+  'suuA-3gakki-gakunenmatsu': {
+    own: true, half: 'shinden', last: 'castle', phase2: ['gyaku-order', 'gyaku-fill', 'gyaku-c'],
+    steps: { 'fx-one': 1, 'fx-three': 1, 'fx-general': 1, 'fx-euclid': 1, 'fac-gcd': 1, 'gj-fill': 1, 'gj-gcd': 1, 'coprime-count': 1,
+      'fx-three{"paper":1}': 2, 'fac-gcd{"paper":1}': 2, 'kouyaku-big{"paper":1}': 2, 'soinsuu-big{"paper":1}': 2, 'div-eq{"paper":1}': 2, 'coprime-select{"paper":1}': 2, 'gyaku-c': 2,
+      'gj-gcd{"paper":1}': 3, 'gj-fill{"paper":1}': 3, 'coprime-count{"paper":1}': 3, 'fx-general{"paper":1}': 3, 'fx-euclid{"paper":1}': 3, 'fx-general-big': 3, 'gyaku-order': 3, 'gyaku-fill': 3 }
   }
+};
+/* 戦闘の まね(出る 型だけ)。p: 正解の 割合。もどり値: 出た 型の 列。seen には 重い問題が 何問 続いたかを わたす */
+const paperFight = (C, R) => function (e, p, seen) {
+  const E = C.enemies[e], out = [], rev = []; let hp = M.rules.enemyMaxHp(E), last1 = null, run = 0, combo = 0, retry = null, ph = 1;
+  for (let i = 0; i < 60 && hp > 0; i++) {
+    const l = ph === 2 ? E.phase2.types : E.types, hold = retry && M.heavy.is(C, retry) && M.heavy.list(C, l, run) !== l ? retry : null; if (hold) retry = null;
+    const r = retry && l.indexOf(retry) >= 0 ? retry : M.pickRef(C, l, rev, last1, run, R.next()); retry = null; out.push(r); run = M.heavy.is(C, r) ? run + 1 : 0; last1 = r.type || r; if (seen) seen(run);
+    if (R.next() < p) { combo++; hp -= M.rules.playerDamage(E.level, combo, 'hero'); if (hold) retry = hold; const k = rev.indexOf(last1); if (k >= 0) rev.splice(k, 1); if (E.phase2 && ph === 1 && hp <= M.rules.enemyMaxHp(E) / 2) { ph = 2; retry = null; } } else { combo = 0; retry = r; rev.push(last1); }
+  }
+  return out;
 };
 (function paperTests() {
   const J = JSON.stringify, RD = Math.PI / 180, near = (a, b) => Math.abs(a - b) < 1e-7 * Math.max(1, Math.abs(b));
@@ -1995,7 +2013,7 @@ const PAPER = {
     if (/^cos/.test(f)) { const K = f[4], o = other3(T, K), d = angAt(T[K], T[o[0]], T[o[1]]); return same([Math.cos(d * RD), d]); }
     if (/^S = /.test(f)) return same([shoe([T.A, T.B, T.C])]); if (/^R = /.test(f)) return same([circum(T)]); return same([side(T, f[0])]);
   };
-  Object.keys(PAPER).forEach(function (cid) {
+  Object.keys(PAPER).filter(cid => !PAPER[cid].own).forEach(function (cid) {
     const C = M.courses[cid], W = PAPER[cid], n0 = fails, key = M.heavy.key, refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []), half = C.dungeons[W.half], last = C.dungeons[W.last];
     section('計算用紙の ダンジョン: ' + cid);
     ok(Object.keys(C.dungeons).filter(d => C.dungeons[d].paper).join() === [W.half, W.last].join(), '計算用紙の 知らせ(paper)は 神殿と 城だけ');
@@ -2011,15 +2029,7 @@ const PAPER = {
     ok(J(C.heavy.slice().sort()) === J(Object.keys(W.steps).filter(k => W.steps[k] >= 3).sort()), 'heavy は 3手 以上の 型と 同じ ' + J(C.heavy));
     Object.keys(C.enemies).forEach(e => { const E = C.enemies[e]; [E.types, E.phase2 ? E.phase2.types : null].forEach(l => { if (l) ok(l.some(r => !M.heavy.is(C, r)), e + ': 重くない 型が ある'); }); });
     // 戦闘の まね: 神殿は 1手と 2手が 半分ずつ・重い問題は 3問 続かない・魔王は 重い問題が 半分くらい
-    const R = U.makeRng(20261224), battle = function (e, p, seen) {      // p: 正解の 割合。もどり値: 出た 型
-      const E = C.enemies[e], out = [], rev = []; let hp = M.rules.enemyMaxHp(E), last1 = null, run = 0, combo = 0, retry = null, ph = 1;
-      for (let i = 0; i < 60 && hp > 0; i++) {
-        const l = ph === 2 ? E.phase2.types : E.types, hold = retry && M.heavy.is(C, retry) && M.heavy.list(C, l, run) !== l ? retry : null; if (hold) retry = null;
-        const r = retry && l.indexOf(retry) >= 0 ? retry : M.pickRef(C, l, rev, last1, run, R.next()); retry = null; out.push(r); run = M.heavy.is(C, r) ? run + 1 : 0; last1 = r.type || r; if (seen) seen(run);
-        if (R.next() < p) { combo++; hp -= M.rules.playerDamage(E.level, combo, 'hero'); if (hold) retry = hold; const k = rev.indexOf(last1); if (k >= 0) rev.splice(k, 1); if (E.phase2 && ph === 1 && hp <= M.rules.enemyMaxHp(E) / 2) { ph = 2; retry = null; } } else { combo = 0; retry = r; rev.push(last1); }
-      }
-      return out;
-    };
+    const R = U.makeRng(20261224), battle = paperFight(C, R);
     [1, 0.7].forEach(function (p) {
       let one = 0, all = 0; for (let k = 0; k < 1500; k++) half.floors.forEach(f => { for (let i = 0; i < 3; i++) battle(R.pick(f.enemies), p).forEach(r => { all++; if (step(r) === 1) one++; }); });
       ok(one / all >= 0.4 && one / all <= 0.6, '神殿の ザコ(正解 ' + p * 100 + '%): 1手の 問題が 半分くらい ' + (one / all).toFixed(2));
@@ -2045,6 +2055,68 @@ const PAPER = {
     if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
   });
   Object.keys(M.courses).filter(id => !PAPER[id]).forEach(id => { const C = M.courses[id]; ok(!C.heavy && Object.keys(C.dungeons).every(d => !C.dungeons[d].paper), id + ': 計算用紙の しくみを 使っていない'); });
+})();
+
+/* 数学A 学年末の 不定方程式の神殿と 魔王の城(2026-12-25 先生の承認ずみ)。
+ * 出る 場所・軽い 問題と 重い 問題の 割合・答え・昨年度の 組を、画面に 出る 文字だけから 調べる(答えは x を 1つずつ ためして 出し直す) */
+(function paperTestsA() {
+  const cid = 'suuA-3gakki-gakunenmatsu', C = M.courses[cid], W = PAPER[cid], n0 = fails, J = JSON.stringify, key = M.heavy.key, half = C.dungeons[W.half], last = C.dungeons[W.last], step = r => W.steps[key(r)];
+  section('計算用紙の ダンジョン: ' + cid);
+  const foes = d => [...new Set([].concat(...d.floors.map(f => f.enemies)))], z1 = foes(half), z2 = foes(last), all = z1.concat(half.boss, z2, last.boss), refsOf = E => E.types.concat(E.phase2 ? E.phase2.types : []), used = {};
+  ok(Object.keys(C.dungeons).filter(d => C.dungeons[d].paper).join() === [W.half, W.last].join(), '計算用紙の 知らせ(paper)は 神殿と 城だけ');
+  all.forEach(e => refsOf(C.enemies[e]).forEach(r => { used[key(r)] = r; ok(!!step(r), e + ': ' + key(r) + ' の 手の 数が 表に ある'); }));
+  Object.keys(W.steps).forEach(k => ok(!!used[k], k + ': 表に ある 型は どこかの 敵が 出す'));
+  ok(J(C.heavy.slice().sort()) === J(Object.keys(W.steps).filter(k => W.steps[k] >= 3).sort()), 'heavy は 3手 以上の 型と 同じ ' + J(C.heavy));
+  Object.keys(C.enemies).forEach(e => { const E = C.enemies[e]; [E.types, E.phase2 ? E.phase2.types : null].forEach(l => { if (l) ok(l.some(r => !M.heavy.is(C, r)), e + ': 重くない 型が ある'); }); });
+  [half.boss].concat(z2).forEach(e => C.enemies[e].types.forEach(r => ok(step(r) >= 2, e + '(神殿の ボス・城の ザコ): 1手の 型は 出さない ' + key(r))));
+  const B = C.enemies[last.boss]; ok(B.types.filter(r => step(r) === 1).length * 2 === B.types.length, '魔王: 1手の 型と 考査の 流れの 型が 半分ずつ'); ok(J(B.phase2.types) === J(W.phase2), '魔王の 第2形態は 互除法の 逆算');
+  // 戦闘の まね
+  const R = U.makeRng(20261225), battle = paperFight(C, R);
+  [1, 0.7].forEach(function (p) {
+    let one = 0, sum = 0, run = 0, m1 = 0, mn = 0; for (let k = 0; k < 1500; k++) half.floors.forEach(f => { for (let i = 0; i < 3; i++) battle(R.pick(f.enemies), p).forEach(r => { sum++; if (step(r) === 1) one++; }); });
+    ok(one / sum >= 0.4 && one / sum <= 0.7, '神殿の ザコ(正解 ' + p * 100 + '%): 1手の 問題が だいたい 半分 ' + (one / sum).toFixed(2));
+    for (let k = 0; k < 1500; k++) all.forEach(e => { const o = battle(e, p, x => { run = Math.max(run, x); }); if (e === last.boss) o.filter(r => W.phase2.indexOf(key(r)) < 0).forEach(r => { mn++; if (step(r) === 1) m1++; }); });
+    ok(run === 2, '重い問題は 2問までしか 続かない(正解 ' + p * 100 + '%。いちばん 長くて ' + run + ' 問)'); ok(m1 / mn >= 0.4 && m1 / mn <= 0.62, '魔王(第1形態): 1手の 問題が 半分くらい ' + (m1 / mn).toFixed(2));
+    if (fails === n0) console.log('  正解 ' + p * 100 + '% の とき: 神殿の ザコの 1手 ' + (one / sum).toFixed(2) + '、魔王(第1形態)の 1手 ' + (m1 / mn).toFixed(2));
+  });
+  // 1問ずつ
+  const eqOf = t => { const m = /(\d+)x ([+-]) (\d+)y = (\d+)/.exec(t); return { a: +m[1], b: (m[2] === '-' ? -1 : 1) * m[3], c: +m[4] }; }, on = (E, x, y) => Number.isInteger(x) && Number.isInteger(y) && E.a * x + E.b * y === E.c, right = (q, l) => M.judgeAny(q, l.map(String)).result === 'correct';
+  const yOf = (E, x) => { for (let y = -400; y <= 400; y++) if (E.a * x + E.b * y === E.c) return y; return null; };
+  const check = function (k, q) {
+    const bad = [], need = (c, t) => { if (!c) bad.push(t); }, E = eqOf(q.text), v = (q.answers || []).map(Number), B1 = Math.abs(E.b), da = E.b > 0 ? -E.a : E.a, small = E.a <= 9 && B1 <= 9;      // 解は (x + B1·t, y + da·t)
+    const gen = (px, x, py, y) => right(q, [px, x < 0 ? '-' : '+', Math.abs(x), py, y < 0 ? '-' : '+', Math.abs(y)]);
+    if (k === 'fx-one') { need(small, '係数 1けた'); need([1, 2, 3].some(x => yOf(E, x) !== null), 'x = 1、2、3 で 見つかる'); need(on(E, v[0], v[1]) && v[0] >= 1 && v[0] <= 3, '解'); need(right(q, [v[0] + B1, v[1] + da]) && right(q, [v[0] - 2 * B1, v[1] - 2 * da]) && !right(q, [v[0], v[1] + 1]), 'どの 整数解でも 正解'); }
+    else if (k === 'fx-three') { const m = /\(x, y\) = \((\d+), (\d+)\)/.exec(q.text); let x = +m[1] + 1; while (yOf(E, x) === null) x++; need(small && on(E, +m[1], +m[2]), '見せる 解'); need(q.form === '(' + x + ', □)' && v.length === 1 && on(E, x, v[0]), 'つぎの 解'); need(!right(q, [v[0] + 1]), '答えは 1つ'); }
+    else if (k === 'fx-general') { const m = /^x = (\d+)k \+ (\d+), y = □k ([+-]) (\d+)$/.exec(q.form), w = +(m[3] + m[4]); const fit = c => [-2, -1, 0, 1, 2].every(t => on(E, m[1] * t + +m[2], c * t + w)); need(small && v.length === 1 && fit(v[0]), '一般解'); for (let c = -20; c <= 20; c++) if (c !== v[0]) need(!fit(c), '答えは 1つ'); for (let x = +m[2] + 1; x < +m[2] + +m[1]; x++) need(yOf(E, x) === null, '間に ほかの 解が ない'); need(new RegExp('x = ' + m[2] + '、y = ' + w + ' ').test(q.text), '見せる 解'); }
+    else if (k === 'fx-euclid') { const m = /^(\d+) × \(?(-?\d+)\)? \+ (\d+) × \(?(-?\d+)\)? = 1 /.exec(q.text); need(m && +m[1] === E.a && +m[3] === E.b && on(E, +m[2], +m[4]), '見せる 式'); need(v[0] === +m[2] && v[1] === +m[4], '読み取る 解'); need(right(q, [v[0] + B1, v[1] + da]) && !right(q, [v[1], v[0]]), 'どの 整数解でも 正解'); }
+    else if (k === 'fx-three{"paper":1}') { need(small && on(E, v[0], v[1]) && on(E, v[2], v[3]) && on(E, v[4], v[5]) && new Set([v[0], v[2], v[4]]).size === 3, '3つの 解'); need(right(q, [v[4], v[5], v[0] - B1, v[1] - da, v[0], v[1]]) && !right(q, [v[0], v[1], v[0], v[1], v[2], v[3]]), 'どの 3つでも 正解'); }
+    else if (/^fx-general/.test(k)) { const x = +(q.answers[1] + v[2]), y = +(q.answers[4] + v[5]); need(small === (k !== 'fx-general-big') && on(E, x, y) && on(E, x + v[0], y + v[3]) && Math.abs(v[0]) === B1, '一般解'); need(gen(v[0], x, v[3], y) && gen(v[0], x + v[0], v[3], y + v[3]) && gen(-v[0], x, -v[3], y) && !gen(v[0], x, -v[3], y), 'どの k の 取り方でも 正解'); }
+    else { need(on(E, v[0], v[1]) && E.c === (k === 'gyaku-c' ? E.c : 1), '解'); need(right(q, [v[0] - B1, v[1] - da]) && !right(q, [v[0] + 1, v[1]]), 'どの 整数解でも 正解'); }
+    return bad.length ? [...new Set(bad)].join('・') : true;
+  };
+  const kinds = {};
+  Object.keys(used).forEach(function (k) {
+    const set = {}, fx = /^fx-|^gyaku-c/.test(k), stop = fails;
+    for (let i = 0; i < 2000 && fails - stop < 5; i++) {
+      const q = M.buildQuestion(C, used[k], U.makeRng(i * 7351 + 29)), tag = k + ' #' + i + '「' + q.text + '」'; set[M.qSig(q)] = 1; if (!fx) continue;
+      const c = tryDo(tag, () => check(k, q)); ok(c === true, tag + ': ' + c + ' 答え ' + J(q.answers));
+      if (step(used[k]) === 1) { ok(q.explain.length === 2, tag + ': 1手の 解説は 2行'); ok(q.mistakes.length >= 1 && q.mistakes.length <= 3, tag + ': 誤答は 1〜3つ'); q.mistakes.forEach(x => ok(/直そう$/.test(x.msg) && !x.msg.includes('。') && !/\d/.test(x.msg), tag + ': ひとことは 1文で、数を 書かない「' + x.msg + '」')); }
+    }
+    kinds[k] = Object.keys(set).length; ok(kinds[k] >= 15, k + ': 種類が 15 以上(' + kinds[k] + ')');
+  });
+  // 昨年度の 組は、草原・隠しダンジョンも ふくめて どの 型にも 出ない(組は コースの 表から 読む。書く 順番に 関係なく)。「組」= 問題の 2つの 数(A と B・A を B で 割る・Ax + By・A = B × q + r の 1行目 など)
+  const srcA = require('fs').readFileSync(require('path').join(__dirname, '..', 'courses', cid + '.js'), 'utf8'), LAST = {}; ((/const NG_PAIRS = \[([^\]]*)\]/.exec(srcA) || [])[1] || '').split("', '").forEach(x => { const p = x.match(/\d+/g); LAST[p[0] + ',' + p[1]] = LAST[p[1] + ',' + p[0]] = 1; });
+  ok(Object.keys(LAST).length >= 28, '昨年度の 組の 表が 読める');
+  const pairs = function (q) {
+    const o = [], X = (q.expr || '').split('\n'), F = (q.form || '').split('\n'), T = [q.text, X[0], F[0]].concat((q.choice || []).map(c => c.text)), add = (t, re) => { let m; while ((m = re.exec(t))) { o.push(m[1] + ',' + m[2]); re.lastIndex = m.index + 1; } };
+    T.forEach(t => { add(t, /(?<!\d)(\d+) ?(?:と|、|を) ?(\d+)(?!\d)/g); add(t, /(?<!\d)(\d+)x [+-] (\d+)y/g); add(t, /(?<!\d)(\d+) × \(?-?[\d□]+\)? [+-] (\d+) ×/g); add(t, /^(\d+) = (\d+) × [\d□]+ \+/g); });
+    if (q.type === 'fac-gcd') o.push(X.map(x => x.split(' = ')[0]).join()); if (q.type === 'hx-gcd3') { const n = q.text.match(/\d+/g); o.push(n[1] + ',' + n[3]); } if (q.type === 'gj-fill') (q.input === 'form' ? U.fillForm(q.form, q.answers) : '').replace(/^.*つぎは /, '').split('\n').forEach(l => add(l, /(?<!\d)(\d+) (?:÷|=) (\d+)(?!\d)/g));
+    if (q.type === 'coprime-list') { const n = /(\d+) と/.exec(q.text)[1]; q.choice.forEach(c => o.push(c.text + ',' + n)); }
+    return o;
+  };
+  const read = {}; M.allRefs(C).forEach(function (r) { let hit = 0; for (let i = 0; i < 6000; i++) { const l = pairs(M.buildQuestion(C, r, U.makeRng(i * 4177 + 3))); if (l.length) read[M.heavy.key(r)] = 1; if (l.some(p => LAST[p])) hit++; } ok(hit === 0, key(r) + ': 昨年度の 組が 出た(6000 問の うち ' + hit + ' 問)'); });
+  Object.keys(C.types).filter(t => !/^(yaku-list|soinsuu|soinsuu-big|coprime-count|hx-word)$/.test(t)).forEach(t => ok(read[t], t + ': 問題の 2つの 数を 読めて いない'));
+  if (fails === n0) console.log('  種類の 数: ' + Object.keys(kinds).map(k => k + ' ' + kinds[k]).join('、'));
 })();
 
 /* ============================================================
