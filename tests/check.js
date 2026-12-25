@@ -1852,6 +1852,27 @@ const WEIGHT = {
     if (fails === n0) console.log('  種類の 数: ' + all.map(k => k + ' ' + kindsOf[k]).join('、') + '\n  √ の ない 割合: ' + ids.map(id => id + ' ' + (plain[id] || 0).toFixed(2)).join('、'));
   });
   ok(Object.keys(M.courses).every(id => !!M.courses[id].noRepeat === !!WEIGHT[id]), 'noRepeat は 重さを 直した コースだけ');
+  /* 数学I 学年末の 草原の g-ratio・g-area(2026-12-25 先生の承認ずみ):公式を 1回 使えば できる、やさしい 数か。画面に 出る 文字と 図だけから 調べる */
+  (function grassTests() {
+    const C = M.courses['suu1-3gakki-gakunenmatsu'], N = 3000, n0 = fails, INT = ['3,4,5', '5,12,13', '8,15,17'], kr = {}, ka = {}, angs = { 30: 0, 90: 0, 150: 0 }; let whole = 0;
+    section('草原の 基本問題: suu1-3gakki-gakunenmatsu(g-ratio・g-area)');
+    for (let i = 0; i < N; i++) {
+      const q = M.buildQuestion(C, 'g-ratio', U.makeRng(i * 6271 + 17)), tag = 'g-ratio #' + i, s = sidesOf(q.fig), f = (/、(sin|cos|tan) A/.exec(q.text) || [])[1], figT = q.fig.items.filter(x => x.t === 'text').map(x => x.s).join(' ');
+      ok(['BC', 'CA', 'AB'].every(k => s[k] > 0) && near(s.BC * s.BC + s.CA * s.CA, s.AB * s.AB), tag + ': 直角三角形の 3辺 ' + figT);
+      const all = [q.text, figT, q.hint, q.explain.join(' '), q.answers.join(' '), J(q.mistakes)].join(' '), key = [s.BC, s.CA].sort((a, b) => a - b).concat(s.AB).join();
+      ok((all.match(/√\{?\d+/g) || []).every(r => r.replace('{', '') === '√3'), tag + ': √ は √3 だけ「' + all + '」');
+      if (INT.indexOf(key) >= 0) { whole++; ok(all.indexOf('√') < 0, tag + ': 整数の 三角形に √'); } else ok(near(s.AB, 2) && near(Math.min(s.BC, s.CA), 1), tag + ': √ の ある 三角形は 辺が 1、√3、2 だけ ' + figT);
+      ok(f !== 'tan' || s.CA % 1 === 0, tag + ': tan は 隣辺が 整数の ときだけ'); kr[f + s.BC.toFixed(3) + ',' + s.CA.toFixed(3)] = 1;
+      const p = M.buildQuestion(C, 'g-area', U.makeRng(i * 6271 + 17)), t = /a = (\d+)、b = (\d+)、C = (\d+)° /.exec(p.text), tagA = 'g-area #' + i + '「' + p.text + '」'; ok(!!t, tagA + ': 問題文が 読める'); if (!t) continue;
+      const a = +t[1], b = +t[2], c = +t[3]; angs[c]++; ka[[Math.min(a, b), Math.max(a, b), c]] = 1;      // a と b の 入れかえは 同じ 種類と 数える
+      ok(p.answers.length === 1 && /^[1-9]\d*$/.test(p.answers[0]) && near(+p.answers[0], a * b * Math.sin(c * Math.PI / 180) / 2), tagA + ': 答えは いつも 整数 ' + p.answers);
+      ok(a >= 2 && a <= 9 && b >= 2 && b <= 9 && c in angs && !(c === 30 && a * b === 12), tagA + ': a・b・C の 範囲');
+    }
+    const nr = Object.keys(kr).length, na = Object.keys(ka).length;
+    ok(whole / N >= 0.7, 'g-ratio: 整数の 三角形が 7割 以上(' + (whole / N).toFixed(2) + ')'); ok(nr >= 15, 'g-ratio: 種類が 15 以上(' + nr + ')'); ok(na >= 15, 'g-area: 種類が 15 以上(' + na + ')');
+    ok(Object.keys(angs).every(c => angs[c] / N >= 0.25), 'g-area: 3つの 角を 同じ くらい 出す ' + J(angs));
+    if (fails === n0) console.log('  種類の 数: g-ratio ' + nr + '、g-area ' + na + '(a と b の 入れかえは 同じと 数える)\n  整数の 三角形の 割合: ' + (whole / N).toFixed(2) + '、角: ' + J(angs));
+  })();
 })();
 
 /* 数学A 学年末の 約数の森・互除法の洞窟・互いに素の塔(2026-12-25 先生の承認ずみ)。
