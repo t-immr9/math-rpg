@@ -45,7 +45,7 @@ function ngPair(a, b) { return NG_PAIRS.indexOf(Math.min(a, b) + ',' + Math.max(
 const NG_STEPS = {};
 NG_PAIRS.forEach(function (k) { const p = k.split(',').map(Number); steps(Math.max(p[0], p[1]), Math.min(p[0], p[1])).forEach(function (s) { NG_STEPS[s[0] + ',' + s[1]] = 1; }); });
 function ngStep(a, b) { return !!NG_STEPS[a + ',' + b]; }
-/* 重さの 分け方(2026-12-25 先生の承認ずみ。約数の森と 互除法の洞窟の 6つの型): opt なし = ザコ用の 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(魔王の城) */
+/* 重さの 分け方(2026-12-25 先生の承認ずみ。約数の森・互除法の洞窟の 6つの型と、互いに素の塔の 3つの型): opt なし = ザコ用の 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(魔王の城) */
 function paper(opt) { return !!(opt && opt.paper); }
 function boss(opt) { return !!(opt && opt.boss); }
 /* 互いに素な m, n(lo〜hi、m ≠ n) */
@@ -339,65 +339,147 @@ function gjGcdAll(v, light) {
 }
 
 /* ==================== 互いに素の塔 ==================== */
+/* 重さ(2026-12-25 先生の承認ずみ): opt なし = ザコ用の 1手 / boss = ボス用の 2〜3手 / paper = 計算用紙の 問題(魔王の城。前からの 問題の まま) */
+/* 素因数で 割り切れるかで 互いに素を きめる(gcd を 使わない。検算は gcdSub) */
+function primesOf(n) { return factor(n).map(function (x) { return x[0]; }); }
+function sharesNo(k, ps) { return ps.every(function (p) { return k % p !== 0; }); }
 types['coprime-list'] = {
   name: 'N と 互いに素な数を すべて選ぶ', level: 1,
-  gen: function (R) {
-    const Nn = R.pick([6, 8, 9, 10, 12, 14, 15, 18, 20]), hi = Math.min(Nn, 12), ps = factor(Nn).map(function (x) { return x[0]; });
-    const list = Array.from({ length: hi }, function (_, i) { return i + 1; });
-    return {
-      text: '1 から ' + hi + ' までの 自然数のうち、' + Nn + ' と 互いに素な数を すべて選べ。', cols: 4,
-      choices: list.map(function (k) { const g = gcd(k, Nn); return g === 1 ? chOk(N(k)) : chNg(N(k), 'cp-share', k + ' と ' + Nn + ' は どちらも ' + factor(g)[0][0] + ' で 割り切れるよ'); }),
-      verify: function () { return list.every(function (k) { return (gcdSub(k, Nn) === 1) === (gcd(k, Nn) === 1); }); },
-      missingMsg: 'えらんだものは 合っている。まだ ほかにも あるよ(1 は どの数とも 互いに素)',
-      hint: Nn + ' を 素因数分解して、その素数で 割り切れない数を 選ぶ',
-      explain: [Nn + ' = ' + facMk(Nn) + ' だから、' + ps.join(' でも ') + ' でも 割り切れない数', '互いに素なのは ' + list.filter(function (k) { return gcd(k, Nn) === 1; }).join(', ')]
-    };
+  gen: function (R, opt) {
+    /* ボス: 1 から 12 まで(N が 12 より 小さいときは N まで)から すべて 選ぶ */
+    if (boss(opt)) { const Nn = R.pick([6, 8, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 26, 27, 28]), hi = Math.min(Nn, 12); return coprimeListQ(Nn, Array.from({ length: hi }, function (_, i) { return i + 1; }), '1 から ' + hi + ' までの 自然数のうち、' + Nn + ' と 互いに素な数を すべて選べ。', 4); }
+    /* 1手: 6個の 数から 選ぶ(正解は 2〜4個)。N の 約数では ないのに 互いに素で ない 数を 1つは 入れる */
+    const v = pickUntil(function () {
+      const Nn = R.pick([6, 8, 9, 10, 12, 14, 15, 16, 18, 20, 21, 22, 24, 25, 26, 27, 28, 30]), ps = primesOf(Nn), c = R.int(2, 4), all = [];
+      for (let k = 2; k <= 20; k++) if (k !== Nn && !ngPair(k, Nn)) all.push(k);
+      return [Nn, R.shuffle(all.filter(function (k) { return sharesNo(k, ps); })).slice(0, c).concat(R.shuffle(all.filter(function (k) { return !sharesNo(k, ps); })).slice(0, 6 - c))];
+    }, function (w) { return w[1].length === 6 && w[1].some(function (k) { return w[0] % k !== 0 && gcd(k, w[0]) > 1; }); }, [15, [2, 4, 7, 6, 9, 10]]);
+    return coprimeListQ(v[0], v[1].sort(function (a, b) { return a - b; }), '次の 数のうち、' + v[0] + ' と 互いに素な数を すべて選べ。', 3);
   }
 };
+/* Nn と 互いに素な数を list から すべて選ぶ */
+function coprimeListQ(Nn, list, text, cols) {
+  const ps = primesOf(Nn);
+  return {
+    text: text, cols: cols, multi: true,
+    choices: list.map(function (k) { return sharesNo(k, ps) ? chOk(N(k)) : chNg(N(k), 'cp-share', k === Nn ? k + ' と ' + Nn + ' の 最大公約数が 1 に なるか 見直そう' : k + ' と ' + Nn + ' の 両方を 割り切る 素数が ないか 見直そう'); }),
+    verify: function () { return list.every(function (k) { return (gcdSub(k, Nn) === 1) === sharesNo(k, ps); }); },
+    missingMsg: 'えらんだものは 合っている。いちばん 小さい 数から 順に、ぜんぶ たしかめたか 見直そう',
+    hint: Nn + ' を 素因数分解して、その素数で 割り切れない数を 選ぶ',
+    explain: [Nn + ' = ' + facMk(Nn) + ' だから、' + (ps.length > 1 ? ps.join(' でも ') + ' でも' : ps[0] + ' で') + ' 割り切れない数', '互いに素なのは ' + list.filter(function (k) { return sharesNo(k, ps); }).join(', ')]
+  };
+}
 types['coprime-select'] = {
-  name: '互いに素である組を すべて選ぶ(5組)', level: 2,
-  gen: function (R) {
-    const make = {
-      next: function () { const k = R.int(11, 98); return [k, k + 1]; },
-      even: function () { const p = coprimePair(R, 2, 20); return [2 * p[0], 2 * p[1]]; },
-      hidden: function () { const g = R.pick([11, 13, 17, 19, 23]), p = pickUntil(function () { return coprimePair(R, 3, 21); }, function (q) { return q[0] % 2 && q[1] % 2 && g * Math.max(q[0], q[1]) <= 999 && g * Math.max(q[0], q[1]) >= 100; }, [5, 13]); return [g * p[0], g * p[1]]; },
-      big: function () { return pickUntil(function () { return [R.int(100, 999), R.int(100, 999)]; }, function (q) { return q[0] !== q[1] && gcd(q[0], q[1]) === 1 && q[0] % 2 && q[1] % 3 && steps(Math.max(q[0], q[1]), Math.min(q[0], q[1])).length >= 4; }, [437, 105]); },
-      multi: function () { const k = R.int(3, 15); return [k, k * R.int(2, 6)]; },
-      prime: function () { return pickUntil(function () { return [R.pick([2, 3, 5, 7, 11, 13]), R.int(10, 60)]; }, function (q) { return q[1] % q[0] !== 0; }, [7, 15]); },
-      three: function () { const p = coprimePair(R, 2, 25); return [3 * p[0], 3 * p[1]]; }
-    };
-    const set = pickUntil(function () {
-      const ks = R.shuffle(['next', 'even', 'hidden', 'big', 'multi', 'prime', 'three']).slice(0, 5);
-      return ks.map(function (k) { const p = make[k](); return [p[0], p[1], k]; });
-    }, function (st) { const ok = st.filter(function (p) { return gcd(p[0], p[1]) === 1; }).length; const keys = st.map(function (p) { return Math.min(p[0], p[1]) + ',' + Math.max(p[0], p[1]); });
-      return ok >= 1 && ok <= 4 && st.every(function (p) { return p[0] !== p[1] && !ngPair(p[0], p[1]); }) && new Set(keys).size === 5; }, [[7, 15, 'prime'], [6, 27, 'three'], [20, 21, 'next'], [221, 85, 'hidden'], [437, 105, 'big']]);
-    const okList = set.filter(function (p) { return gcd(p[0], p[1]) === 1; }).map(function (p) { return p[0] + ' と ' + p[1]; });
-    return {
-      text: '次の 2つの数の組のうち、互いに素であるものを すべて選べ。',
-      choices: set.map(function (p) { const g = gcd(p[0], p[1]), t = p[0] + ' と ' + p[1]; return g === 1 ? chOk(t) : chNg(t, p[2] === 'hidden' ? 'cp-hidden' : 'cp-common', t + ' は ともに ' + g + ' で 割り切れる(最大公約数 ' + g + ')' + (p[2] === 'hidden' ? '。互除法で 確かめよう' : '')); }),
-      verify: function () { return set.every(function (p) { return (gcdSub(p[0], p[1]) === 1) === (gcd(p[0], p[1]) === 1); }); },
-      missingMsg: 'えらんだものは 合っている。まだ ほかにも あるよ(となり合う 2つの整数は いつも 互いに素)',
-      hint: '互いに素 ⇔ 最大公約数が 1。大きい数は 互除法で 調べる',
-      explain: ['互いに素 ⇔ 最大公約数が 1(3けたの組は 互除法で 調べる)', '互いに素なのは ' + okList.join('、')]
-    };
+  name: '互いに素である組を すべて選ぶ', level: 2,
+  gen: function (R, opt) {
+    if (paper(opt)) return coprimeSelectPaper(R);
+    if (boss(opt)) return coprimePairsQ(coprimeSet(R, 100, 5, R.int(2, 3), ['multi', 'three', 'five', 'even', 'hidden'], [[20, 21, 'next'], [16, 45, 'comp'], [15, 60, 'multi'], [35, 91, 'hidden'], [27, 48, 'three']]), '2・3・5・7・11・13 の どれかで、両方が 割り切れないか 調べる');
+    return coprimePairsQ(coprimeSet(R, 50, 3, R.int(1, 2), ['multi', 'three', 'five', 'even'], [[20, 21, 'next'], [9, 27, 'multi'], [10, 35, 'five']]), '1 の ほかに、両方を 割り切る 数が ないか 調べる');
   }
 };
+/* 2つの数の 組を n 組 作る(どの数も top 以下。互いに素な 組は c 組。作り方は 組ごとに かえる) */
+function coprimeSet(R, top, n, c, ngKinds, safe) {
+  const common = function (g, lo) { const p = coprimePair(R, lo, Math.floor(top / g)); return [g * p[0], g * p[1]]; };
+  const make = {
+    next: function () { const k = R.int(8, top - 1); return [k, k + 1]; },                                            // となり合う 数
+    prime: function () { return [R.pick([2, 3, 5, 7, 11, 13]), R.int(10, top)]; },                                    // 片方が 素数
+    comp: function () { const l = [4, 6, 8, 9, 10, 12, 14, 15, 16, 20, 21, 22, 25, 26, 27, 28, 32, 33, 35, 39, 44, 45, 49, 50, 55, 63, 64, 65, 77, 81, 91, 99].filter(function (x) { return x <= top; }); return [R.pick(l), R.pick(l)]; },      // どちらも 素数で ない
+    multi: function () { const k = R.int(3, 15); return [k, k * R.int(2, 6)]; },                                      // 片方が もう片方の 倍数
+    three: function () { return common(3, 2); }, five: function () { return common(5, 2); }, even: function () { return common(2, 3); },
+    hidden: function () { return common(R.pick([7, 11, 13]), 2); }                                                    // どちらも 7・11・13 で 割り切れる
+  };
+  const okKinds = ['next', 'prime', 'comp'], key = function (p) { return Math.min(p[0], p[1]) + ',' + Math.max(p[0], p[1]); };
+  return pickUntil(function () {
+    return R.shuffle(okKinds).slice(0, c).concat(R.shuffle(ngKinds).slice(0, n - c)).map(function (k) {
+      const p = pickUntil(make[k], function (q) { return q[0] !== q[1] && q[0] <= top && q[1] <= top && !ngPair(q[0], q[1]) && (gcd(q[0], q[1]) === 1) === (okKinds.indexOf(k) >= 0); }, [0, 0]);
+      return [p[0], p[1], k];
+    });
+  }, function (st) { return st.length === n && st.every(function (p) { return p[0] > 0; }) && new Set(st.map(key)).size === n; }, safe);
+}
+/* 互いに素である組を すべて選ぶ(1手と boss) */
+function coprimePairsQ(set, how) {
+  const show = function (p) { return p[0] + ' と ' + p[1]; }, isOk = function (p) { return sharesNo(p[1], primesOf(p[0])); };
+  return {
+    text: '次の 2つの数の組のうち、互いに素であるものを すべて選べ。', multi: true,
+    choices: set.map(function (p) { return isOk(p) ? chOk(show(p)) : p[2] === 'multi' ? chNg(show(p), 'cp-multi', show(p) + ' は、片方が もう片方の 倍数に なっていないか 見直そう') : chNg(show(p), p[2] === 'hidden' ? 'cp-hidden' : 'cp-common', show(p) + ' の 両方を 割り切る 素数が ないか 見直そう'); }),
+    verify: function () { return set.every(function (p) { return (gcdSub(p[0], p[1]) === 1) === isOk(p); }); },
+    missingMsg: 'えらんだものは 合っている。のこりの 組の 最大公約数も たしかめたか 見直そう',
+    hint: '互いに素 ⇔ 最大公約数が 1。' + how,
+    explain: ['互いに素 ⇔ 最大公約数が 1', '最大公約数は、' + set.filter(function (p) { return !isOk(p); }).map(function (p) { return show(p) + ' が ' + gcd(p[0], p[1]); }).join('、'), '互いに素なのは ' + set.filter(isOk).map(show).join('、')]
+  };
+}
+/* 計算用紙: 5組(3けたの 組も 出る) */
+function coprimeSelectPaper(R) {
+  const make = {
+    next: function () { const k = R.int(11, 98); return [k, k + 1]; },
+    even: function () { const p = coprimePair(R, 2, 20); return [2 * p[0], 2 * p[1]]; },
+    hidden: function () { const g = R.pick([11, 13, 17, 19, 23]), p = pickUntil(function () { return coprimePair(R, 3, 21); }, function (q) { return q[0] % 2 && q[1] % 2 && g * Math.max(q[0], q[1]) <= 999 && g * Math.max(q[0], q[1]) >= 100; }, [5, 13]); return [g * p[0], g * p[1]]; },
+    big: function () { return pickUntil(function () { return [R.int(100, 999), R.int(100, 999)]; }, function (q) { return q[0] !== q[1] && gcd(q[0], q[1]) === 1 && q[0] % 2 && q[1] % 3 && steps(Math.max(q[0], q[1]), Math.min(q[0], q[1])).length >= 4; }, [437, 105]); },
+    multi: function () { const k = R.int(3, 15); return [k, k * R.int(2, 6)]; },
+    prime: function () { return pickUntil(function () { return [R.pick([2, 3, 5, 7, 11, 13]), R.int(10, 60)]; }, function (q) { return q[1] % q[0] !== 0; }, [7, 15]); },
+    three: function () { const p = coprimePair(R, 2, 25); return [3 * p[0], 3 * p[1]]; }
+  };
+  const set = pickUntil(function () {
+    const ks = R.shuffle(['next', 'even', 'hidden', 'big', 'multi', 'prime', 'three']).slice(0, 5);
+    return ks.map(function (k) { const p = make[k](); return [p[0], p[1], k]; });
+  }, function (st) { const ok = st.filter(function (p) { return gcd(p[0], p[1]) === 1; }).length; const keys = st.map(function (p) { return Math.min(p[0], p[1]) + ',' + Math.max(p[0], p[1]); });
+    return ok >= 1 && ok <= 4 && st.every(function (p) { return p[0] !== p[1] && !ngPair(p[0], p[1]); }) && new Set(keys).size === 5; }, [[7, 15, 'prime'], [6, 27, 'three'], [20, 21, 'next'], [221, 85, 'hidden'], [437, 105, 'big']]);
+  const okList = set.filter(function (p) { return gcd(p[0], p[1]) === 1; }).map(function (p) { return p[0] + ' と ' + p[1]; });
+  return {
+    text: '次の 2つの数の組のうち、互いに素であるものを すべて選べ。',
+    choices: set.map(function (p) { const g = gcd(p[0], p[1]), t = p[0] + ' と ' + p[1]; return g === 1 ? chOk(t) : chNg(t, p[2] === 'hidden' ? 'cp-hidden' : 'cp-common', t + ' は ともに ' + g + ' で 割り切れる(最大公約数 ' + g + ')' + (p[2] === 'hidden' ? '。互除法で 確かめよう' : '')); }),
+    verify: function () { return set.every(function (p) { return (gcdSub(p[0], p[1]) === 1) === (gcd(p[0], p[1]) === 1); }); },
+    missingMsg: 'えらんだものは 合っている。まだ ほかにも あるよ(となり合う 2つの整数は いつも 互いに素)',
+    hint: '互いに素 ⇔ 最大公約数が 1。大きい数は 互除法で 調べる',
+    explain: ['互いに素 ⇔ 最大公約数が 1(3けたの組は 互除法で 調べる)', '互いに素なのは ' + okList.join('、')]
+  };
+}
 types['coprime-count'] = {
-  name: '2以上20以下で N と 互いに素な数の 個数(N は 4つの素数の積)', level: 2,
-  gen: function (R) {
-    const ps = pickUntil(function () { return R.shuffle([2, 3, 5, 7, 11, 13, 17, 19]).slice(0, 4).sort(function (x, y) { return x - y; }); }, function (q) { const n = q.reduce(function (s, x) { return s * x; }, 1); return n <= 9999 && n !== 1430; }, [2, 5, 7, 13]);
-    const Nn = ps.reduce(function (s, x) { return s * x; }, 1), list = [];
-    for (let k = 2; k <= 20; k++) if (gcd(k, Nn) === 1) list.push(k);
-    let c2 = 0; for (let k = 2; k <= 20; k++) if (gcdSub(k, Nn) === 1) c2++;
-    const primeOnly = list.filter(isPrime).length;
-    return {
-      text: '2 以上 20 以下の 自然数のうち、' + Nn + ' と 互いに素であるものの 個数を 求めよ。', form: '□ 個', answers: [N(list.length)], num: [c2],
-      hint: 'まず ' + Nn + ' を 素因数分解する。その素数の どれでも 割り切れない数を 数える',
-      explain: [Nn + ' = ' + facFlat(Nn), ps.join('、') + ' の どれでも 割り切れない数は ' + list.join(', '), '個数は ' + list.length],
-      mistakes: U.mistakes([N(list.length)], [primeOnly !== list.length ? m1(primeOnly, 'cp-prime-only', '素数だけでなく、9 や 15 のような 数も 調べよう') : null, m1(list.length + 1, 'cp-one', '数え直してみよう。2 から 20 まで、' + ps.join('、') + ' で 割り切れない数')])
-    };
+  name: 'N と 互いに素な数の 個数', level: 2,
+  gen: function (R, opt) {
+    if (paper(opt)) return coprimeCountPaper(R);
+    if (boss(opt)) {
+      /* 2〜3手: 自分で 素因数分解して、2 以上 20 以下で 数える */
+      const Nn = R.pick(COUNT_BOSS), ps = primesOf(Nn), list = [];
+      for (let k = 2; k <= 20; k++) if (sharesNo(k, ps)) list.push(k);
+      return coprimeCountQ(Nn, 2, 20, list, { text: '2 以上 20 以下の 自然数のうち、' + Nn + ' と 互いに素な数は 何個 あるか。', hint: 'まず ' + Nn + ' を 素因数分解する。その素数の どれでも 割り切れない数を 数える' },
+        [m1(list.filter(isPrime).length, 'cp-prime-only', '素数で ない 数も たしかめたか 見直そう'), m1(list.length + 1, 'cp-one', '数える 範囲が どの 数から 始まるか 見直そう'), m1(countFree(2, 20, ps.slice(0, -1)), 'cp-half', '素因数分解を さいごまで して、どの 素数の 倍数も のぞいたか 見直そう')]);
+    }
+    /* 1手: 素因数分解を 見て 数える */
+    const Nn = R.pick(COUNT_ONE), hi = R.pick([10, 12]), ps = primesOf(Nn), list = [];
+    for (let k = 1; k <= hi; k++) if (sharesNo(k, ps)) list.push(k);
+    let noDiv = 0; for (let k = 1; k <= hi; k++) if (k === 1 || Nn % k !== 0) noDiv++;
+    return coprimeCountQ(Nn, 1, hi, list, { text: '1 から ' + hi + ' までの 自然数のうち、' + Nn + ' と 互いに素な数は 何個 あるか。', expr: Nn + ' = ' + facMk(Nn), hint: ps.join(' でも ') + ' でも 割り切れない数を 数える' },
+      [m1(list.length - 1, 'cp-no1', 'いちばん 小さい 数も たしかめたか 見直そう'), m1(noDiv, 'cp-divisor', Nn + ' の 約数だけでなく、素因数の 倍数も すべて のぞいたか 見直そう'), m1(hi - list.length, 'cp-reverse', '互いに素な数と そうでない数の、どちらを 数えたか 見直そう')]);
   }
 };
+/* 1手: 50 以下で、素因数が 2・3・5・7 のうちの 2つか 3つの 数 / boss: 30 から 100 までで、ちがう 素因数(19 以下)が 2つか 3つの 数 */
+function countNs(lo, top, maxP) { const o = []; for (let n = lo; n <= top; n++) { const ps = primesOf(n); if (ps.length >= 2 && ps.length <= 3 && ps[ps.length - 1] <= maxP) o.push(n); } return o; }
+const COUNT_ONE = countNs(6, 50, 7), COUNT_BOSS = countNs(30, 100, 19);
+function countFree(lo, hi, ps) { let c = 0; for (let k = lo; k <= hi; k++) if (sharesNo(k, ps)) c++; return c; }
+/* 個数を 答える(1手と boss)。list = 互いに素な数。検算は 引き算だけの 最大公約数で 数え直す */
+function coprimeCountQ(Nn, lo, hi, list, o, miss) {
+  let c2 = 0; for (let k = lo; k <= hi; k++) if (gcdSub(k, Nn) === 1) c2++;
+  return Object.assign({
+    form: '□ 個', answers: [N(list.length)], num: [c2],
+    explain: [Nn + ' = ' + facMk(Nn) + ' だから、' + primesOf(Nn).join(' でも ') + ' でも 割り切れない数を 数える', list.join(', ') + ' の ' + list.length + ' 個'],
+    mistakes: U.mistakes([N(list.length)], miss)
+  }, o);
+}
+/* 計算用紙: 4つの 素数の 積 */
+function coprimeCountPaper(R) {
+  const ps = pickUntil(function () { return R.shuffle([2, 3, 5, 7, 11, 13, 17, 19]).slice(0, 4).sort(function (x, y) { return x - y; }); }, function (q) { const n = q.reduce(function (s, x) { return s * x; }, 1); return n <= 9999 && n !== 1430; }, [2, 5, 7, 13]);
+  const Nn = ps.reduce(function (s, x) { return s * x; }, 1), list = [];
+  for (let k = 2; k <= 20; k++) if (gcd(k, Nn) === 1) list.push(k);
+  let c2 = 0; for (let k = 2; k <= 20; k++) if (gcdSub(k, Nn) === 1) c2++;
+  const primeOnly = list.filter(isPrime).length;
+  return {
+    text: '2 以上 20 以下の 自然数のうち、' + Nn + ' と 互いに素であるものの 個数を 求めよ。', form: '□ 個', answers: [N(list.length)], num: [c2],
+    hint: 'まず ' + Nn + ' を 素因数分解する。その素数の どれでも 割り切れない数を 数える',
+    explain: [Nn + ' = ' + facFlat(Nn), ps.join('、') + ' の どれでも 割り切れない数は ' + list.join(', '), '個数は ' + list.length],
+    mistakes: U.mistakes([N(list.length)], [primeOnly !== list.length ? m1(primeOnly, 'cp-prime-only', '素数だけでなく、9 や 15 のような 数も 調べよう') : null, m1(list.length + 1, 'cp-one', '数え直してみよう。2 から 20 まで、' + ps.join('、') + ' で 割り切れない数')])
+  };
+}
 
 /* ==================== 不定方程式の神殿 ==================== */
 /* ax + s·by = c の 整数解か */
@@ -712,7 +794,7 @@ const enemies = {
   t_knight: zako('たがいにソナイト', 'knight', ['coprime-select', 'coprime-list'], { level: 9, hp: 1.2, atk: 1 }),
   t_gar: zako('かぞえガーゴイル', 'gargoyle', ['coprime-count', 'coprime-select'], { level: 10, hp: 1.3, atk: 1 }),
   t_boss: { name: '塔の王ソナキング', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王ソナキング。最大公約数 1 の 真の意味、見せてもらおう!', swap: { Y: 'T', B: 'V', b: 'v' },
-    types: ['coprime-list', 'coprime-select', 'coprime-count', { type: 'gj-gcd', opt: { boss: 1 } }] },
+    types: [{ type: 'coprime-list', opt: { boss: 1 } }, { type: 'coprime-select', opt: { boss: 1 } }, { type: 'coprime-count', opt: { boss: 1 } }, { type: 'gj-gcd', opt: { boss: 1 } }] },
   // 不定方程式の神殿
   s_rei: zako('ふていレイス', 'rei', ['fx-one', 'fx-three'], { level: 10, hp: 1, atk: 1 }),
   s_madou: zako('いっぱんかい魔道士', 'madoushi', ['fx-general', 'fx-one'], { level: 11, hp: 1.2, atk: 1 }),
@@ -722,10 +804,10 @@ const enemies = {
   // 魔王の城(各エリアの上位種)
   g_bat: zako('城の衛兵・ブラッドバット', 'komori', [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'kouyaku-big', opt: { paper: 1 } }, { type: 'soinsuu-big', opt: { paper: 1 } }], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
   g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', [{ type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'div-eq', opt: { paper: 1 } }], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
-  g_ring: zako('城の衛兵・ダークリング', 'ring', ['coprime-select', 'coprime-count'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
+  g_ring: zako('城の衛兵・ダークリング', 'ring', [{ type: 'coprime-select', opt: { paper: 1 } }, { type: 'coprime-count', opt: { paper: 1 } }], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
   g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['fx-general', 'fx-euclid', 'fx-general-big'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '整数魔王セイスウガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 整数魔王セイスウガルド。割り切れるか、割り切れぬか……すべては わが手の中!', swap: { v: 'n', V: 'N' },
-    types: [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, 'coprime-select', 'coprime-count', 'fx-three', 'fx-general', 'fx-general-big'],
+    types: [{ type: 'fac-gcd', opt: { paper: 1 } }, { type: 'gj-fill', opt: { paper: 1 } }, { type: 'gj-gcd', opt: { paper: 1 } }, { type: 'coprime-select', opt: { paper: 1 } }, { type: 'coprime-count', opt: { paper: 1 } }, 'fx-three', 'fx-general', 'fx-general-big'],
     phase2: { name: '真・整数魔王セイスウガルド', line: '互除法を 逆にたどれる者は 少ない……ここからが 本当の 学年末考査だ!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['gyaku-order', 'gyaku-fill', 'gyaku-c'] } },
   // 隠し
   h_rei: zako('三つ子の約数霊', 'rei', ['hx-gcd3', 'hx-lcm-gj'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
