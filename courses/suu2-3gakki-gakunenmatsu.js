@@ -4,7 +4,7 @@
  * 学年末考査は 昨年度と同じ型で 数値だけ変わる見込み。昨年度の考査・対策プリントの数値(NG_…)は 出さない。
  * 数は 答えから逆算して作る(極値・交点・端の値が 整数になる 関数を 係数から作る)。検算は 数値微分・数値積分・代入で 別に計算する。
  * 式の答えは 係数の空欄(2つ目からは 符号の空欄 + 数の空欄)。同じ式になる 別の入れ方(+ と −3 など)も accept で 正解にする。
- * 微分の森(d-)と 接線の洞窟(t-)の 型は 重さを 分けてある: opt なし = 1手 / boss = ボスの 2〜3手 / paper = 計算用紙(魔王の城)。塔・神殿・草原・隠しは まだ。
+ * 微分の森(d-)・接線の洞窟(t-)・極値の塔(z-)の 型は 重さを 分けてある: opt なし = 1手 / boss = ボスの 2〜3手 / paper = 計算用紙(魔王の城)。神殿・草原・隠しは まだ。
  * 魔王の第2形態は 昨年度の 大問9型(放物線と直線で 囲まれた 部分の面積)を、並べかえ・穴うめ・計算に 分けたもの。
  * 授業で扱っていない内容(1/6 の公式・文字定数・絶対値・接線と囲む面積 など)は 隠しダンジョン。
  * ============================================================ */
@@ -231,7 +231,7 @@ const types = {};
 types['g-pow'] = {
   name: 'kxⁿ の 導関数', level: 0,
   gen: function (R) {
-    const k = R.pick([1, 2, 3, 4, 5, -1, -2, -3]), n = R.int(3, 6), c = k * n;
+    const v = pickUntil(function () { return [R.pick([1, 2, 3, 4, 5, -1, -2, -3]), R.int(3, 6)]; }, function (v) { return !isPast(Pl([v[0]].concat(new Array(v[1]).fill(0)))); }   /* 昨年度の 問題は 出さない */, [2, 3]), k = v[0], n = v[1], c = k * n;
     return {
       text: 'つぎの 関数を 微分せよ。', expr: 'y = ' + pstr(Pl([k].concat(new Array(n).fill(0)))), form: "y' = □x^{□}", answers: [N(c), N(n - 1)], keys: [],
       num: [c, n - 1], hint: "(x^n)' = nx^{n - 1}、定数倍は そのまま 前に",
@@ -602,7 +602,7 @@ types['t-from'] = {
     };
     const w = pans(F1.lay, [Q(D.L[0][1] + 2 * D.L[0][0] * D.al[0]), Q(D.L[0][0])]);
     if (big) return {
-      text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = x^2 に 引いた 2本の 接線の 接点の x 座標は ' + D.al[0] + ' と ' + D.al[1] + ' である。2本の 接線の 方程式を 求めよ。(接点の x 座標の 小さい順)', fig: tanFig(D.p, D.s, [], [D.s, D.t]),
+      text: '点 (' + D.s + ', ' + D.t + ') から 放物線 y = x^2 に 引いた 2本の 接線の 接点の x 座標は ' + D.al[0] + ' と ' + D.al[1] + ' である。2本の 接線の 方程式を 求めよ。(接点の x 座標の 小さい順)',      /* 接点を 問題文で 見せるので、図は 出さない */
       form: 'y = ' + F1.form + '\ny = ' + F2.form, answers: ans, keys: ['+'], verify: okBoth, accept: accept,
       hint: 'f(x) = x^2 と すると、接点 (a, f(a)) での 接線の 傾きは f\'(a)。y - f(a) = f\'(a)(x - a) に 2つの a を 代入する',
       explain: ['f(x) = x^2 と すると', "f'(x) = 2x だから、傾きは f'(" + D.al[0] + ') = ' + D.L[0][0] + "、f'(" + D.al[1] + ') = ' + D.L[1][0], '接線の 式に 代入して y = ' + pstr(L1) + '、y = ' + pstr(L2)],
@@ -632,67 +632,165 @@ function fromOne(R) {
 }
 
 /* ==================== ③ 極値の塔(大問7・8) ==================== */
-/* 3次関数: f'(x) = 3k(x - p)(x - q)、係数が 整数になる 組(k(p + q) が 偶数) */
+/* 3次関数: f'(x) = 3k(x - p)(x - q)、係数が 整数になる 組(k(p + q) が 偶数)。計算用紙の 問題で 使う。c0: 定数項を あとで 決めなおす とき */
 function cubicPick(R, opt) {
   return pickUntil(function () { const k = R.pick(opt && opt.k1 ? [1, -1] : [1, -1, 1, -1, 2]), p = R.int(-3, 2), q = p + R.int(1, 4), c = R.int(-6, 8); return [k, p, q, c]; }, function (v) {
     if ((v[0] * (v[1] + v[2])) % 2) return false;
-    const f = cubic(v[0], v[1], v[2], v[3]), co = f.slice().reverse().map(qv);
-    return NG_CUBIC.indexOf(key(co)) < 0 && Math.abs(pev(f, v[1])) <= 40 && Math.abs(pev(f, v[2])) <= 40;
+    const f = cubic(v[0], v[1], v[2], v[3]);
+    return !(opt && opt.c0 ? NG_CUBIC.indexOf(pkey(f)) >= 0 : isPastCubic(f)) && Math.abs(pev(f, v[1])) <= 40 && Math.abs(pev(f, v[2])) <= 40;
   }, [1, -1, 1, 2]);
 }
+/* marks: true = 極値の点に 座標を 書く / 'dot' = 点だけ(座標は 書かない) */
 function cubicFig(f, p, q, marks) {
-  const lo = p - 1.6, hi = q + 1.6, fn = function (x) { return pev(f, x); }, yr = yrange([fn], p - 0.6, q + 0.6);
-  return graph({ x: [lo, hi], y: [yr[0] - 2, yr[1] + 2], fns: [{ p: f }], pts: marks ? [{ p: [p, fn(p)], label: '(' + p + ', ' + fn(p) + ')'.replace(/-/g, '−'), pos: fn(p) > fn(q) ? 'n' : 's' }, { p: [q, fn(q)], label: '(' + q + ', ' + fn(q) + ')', pos: fn(q) > fn(p) ? 'n' : 's' }].map(function (P) { P.label = P.label.replace(/-/g, '−'); return P; }) : [] });
+  const lo = p - 1.6, hi = q + 1.6, fn = function (x) { return pev(f, x); }, yr = yrange([fn], p - 0.6, q + 0.6), lab = function (x) { return marks === 'dot' ? '' : ('(' + x + ', ' + fn(x) + ')').replace(/-/g, '−'); };
+  return graph({ x: [lo, hi], y: [yr[0] - 2, yr[1] + 2], fns: [{ p: f }], pts: marks ? [{ p: [p, fn(p)], label: lab(p), pos: fn(p) > fn(q) ? 'n' : 's' }, { p: [q, fn(q)], label: lab(q), pos: fn(q) > fn(p) ? 'n' : 's' }] : [] });
 }
+/* 昨年度の 3次関数(大問7 は a の 値を 計算して もとの 関数に もどす)。PAST_D = その 導関数、PAST_EXT = その 極大値と 極小値 */
+const PAST_3 = NG_CUBIC.map(function (s) { return Pl(s.split(',').map(Number)); }), PAST_D = PAST_3.map(function (f) { return pkey(pder(f)); });
+NG_COEF.forEach(function (s) { const z = s.split('|'), c = z[0].split(',').map(Number), x = +z[1], a = -(3 * c[0] * x * x + 2 * c[1] * x); PAST_D.push(key([3 * c[0], 2 * c[1], a])); if (c.length > 2) PAST_3.push(Pl([c[0], c[1], a, c[2]])); });
+const PAST_EXT = PAST_3.map(function (f) { const d = pder(f), o = []; for (let x = -12; x <= 12; x++) if (pev(d, x) === 0) o.push(pev(f, x)); return key(o.sort(function (a, b) { return b - a; })); });
+function isPastCubic(f) { return PAST_3.some(function (g) { return pkey(g) === pkey(f); }); }
+function isPastD(k, p, q) { return PAST_D.indexOf(pkey(pder(cubic(k, p, q, 0)))) >= 0; }
+/* 3k(x - p)(x - q) を 因数分解した 形で: 3(x + 1)(x - 2)・-3x(x - 2) */
+function fac3(k, p, q) { const one = function (r) { return r ? '(' + pstr(Pl([1, -r])) + ')' : 'x'; }; return 3 * k + (q ? one(p) + one(q) : one(q) + one(p)); }
+/* 簡単な 3次関数 [k, p, q, 定数項の 候補]: x^3 の 係数が 1 か -1、極値を とる x が -3〜3、極値が -20〜20。昨年度の 関数は 入れない */
+const EASY3 = [];
+[1, -1].forEach(function (k) {
+  [[-3, -1], [-2, 0], [-1, 1], [0, 2], [1, 3], [-3, 1], [-2, 2], [-1, 3]].forEach(function (z) {
+    const m = z[1] - z[0] === 4 ? 15 : 6, cs = [];
+    for (let c = -m; c <= m; c++) { const f = cubic(k, z[0], z[1], c); if (Math.abs(pev(f, z[0])) <= 20 && Math.abs(pev(f, z[1])) <= 20 && !isPast(f)) cs.push(c); }
+    EASY3.push([k, z[0], z[1], cs]);
+  });
+});
+function easyPick(R, ok, fallback) { return pickUntil(function () { const z = R.pick(EASY3); return [z[0], z[1], z[2], R.pick(z[3])]; }, ok || function () { return true; }, fallback || [1, -1, 1, 3]); }
+/* 区間での 最大・最小 [k, p, q, c, A, B]。INTERVALS[0] = どちらも 極値、[1] = 片方だけ 極値、[2] = どちらも 区間の はし。同じ 値が 2か所に 出る ものは 入れない */
+const INTERVALS = [[], [], []];
+EASY3.forEach(function (z) {
+  z[3].forEach(function (c) {
+    const f = cubic(z[0], z[1], z[2], c), ext = [z[1], z[2]];
+    for (let A = -4; A <= 2; A++) for (let B = A + 2; B <= 4; B++) {
+      const inn = ext.filter(function (x) { return x > A && x < B; }); if (!inn.length || ext.indexOf(A) >= 0 || ext.indexOf(B) >= 0) continue;
+      const ys = [A].concat(inn, [B]).map(function (x) { return pev(f, x); }), mx = Math.max.apply(null, ys), mn = Math.min.apply(null, ys), one = function (v) { return ys.indexOf(v) === ys.lastIndexOf(v); }, end = function (v) { return v === ys[0] || v === ys[ys.length - 1] ? 1 : 0; };
+      if (mx <= 20 && mn >= -20 && one(mx) && one(mn)) INTERVALS[end(mx) + end(mn)].push([z[0], z[1], z[2], c, A, B]);
+    }
+  });
+});
+/* 実数解の 個数 → [k, p, q, c] */
+const ROOTS = { 1: [], 2: [], 3: [] };
+EASY3.forEach(function (z) {
+  for (let c = -20; c <= 20; c++) {
+    const f = cubic(z[0], z[1], z[2], c), a = pev(f, z[1]), b = pev(f, z[2]); if (Math.abs(a) > 20 || Math.abs(b) > 20 || isPast(f) || (a * b > 0 && Math.min(Math.abs(a), Math.abs(b)) > 6)) continue;
+    ROOTS[a * b > 0 ? 1 : a * b < 0 ? 3 : 2].push([z[0], z[1], z[2], c]);
+  }
+});
+/* 検算: 符号が かわる 所を 数え(0 に ごく近い 値は とばす)、x 軸に 接する 所(極値が 0)を 足す */
+function rootCount(fn, xs) {
+  let cnt = 0, prev = null;
+  for (let i = 0; i <= 1000; i++) { const y = fn(-10 + i * 0.02); if (Math.abs(y) < 1e-9) continue; if (prev !== null && prev * y < 0) cnt++; prev = y; }
+  xs.forEach(function (x) { if (Math.abs(fn(x)) < 1e-9) cnt++; }); return cnt;
+}
+const SAYZ = {
+  order: '答えを 書く 順番を 見直そう', sign: '因数分解した 式の 符号と、x の 値の 符号を 見直そう', pair: 'どの x の ときの y の 値か、組み合わせを 見直そう',
+  swap: "y' の 符号が + から - に 変わるのは どちらの x か 見直そう", xy: '極値が x の 値か y の 値か 見直そう',
+  end: '区間の 両はしの 値も くらべたか 見直そう', inner: "y' = 0 と なる x での 値も くらべたか 見直そう", out: '区間の 外の x での 値まで くらべて いないか 見直そう', yval: 'x の 値と y の 値の どちらを 答えるか 見直そう',
+  touch: 'グラフが x 軸に 接する ところの 共有点を 何個と 数えたか 見直そう', same: '極大値と 極小値の 符号が 同じか ちがうか 見直そう', ext: '極値の 個数では なく、グラフと x 軸の 共有点の 個数を 数えたか 見直そう',
+  move: 'a だけを 左辺に 残すときの 符号を 見直そう', neg: '負の数を 代入した 項の 符号を 見直そう', sq: '2乗するのは どの 数か 見直そう', zero: "f(x) と f'(x) の どちらを 0 と おいたか 見直そう"
+};
+
 types['z-table'] = {
-  name: '増減表の 空欄', level: 1,
-  gen: function (R) {
-    const v = cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
+  name: "y' = 0 と なる x・増減表の 空欄", level: 1,
+  gen: function (R, opt) {
+    if (!paper(opt) && !boss(opt)) return tableOne(R);
+    const big = boss(opt), v = big ? easyPick(R) : cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
     const s1 = up ? '+' : '-', s2 = up ? '-' : '+', ar = function (s) { return s === '+' ? '↗' : '↘'; };
     return {
       text: '関数 y = ' + pstr(f) + ' の 増減表の 空欄を うめよ。', keys: [],
       table: { rows: [['x', '…', { a: N(p) }, '…', { a: N(q) }, '…'], ["y'", s1, '0', s2, '0', s1], ['y', ar(s1), { a: N(fp) }, ar(s2), { a: N(fq) }, ar(s1)]] },
       verify: function (x) { const fn = function (t) { return pev(f, t); }; return close(nder(fn, x[0]), 0) && close(nder(fn, x[1]), 0) && x[0] < x[1] && close(fn(x[0]), x[2]) && close(fn(x[1]), x[3]); },
       hint: "y' = 0 と なる x を 求め、その x での y の 値を 計算",
-      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', 'x = ' + p + ' で y = ' + fp + '、x = ' + q + ' で y = ' + fq],
-      mistakes: U.mistakes([N(p), N(q), N(fp), N(fq)], [{ answers: [N(p), N(q), N(fq), N(fp)], tag: 'ext-swap', msg: 'x = ' + p + ' での 値と x = ' + q + ' での 値が 入れかわって いないかな' }])
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + fac3(v[0], p, q), 'x = ' + p + ' で y = ' + fp + '、x = ' + q + ' で y = ' + fq],
+      mistakes: U.mistakes([N(p), N(q), N(fp), N(fq)], [{ answers: [N(p), N(q), N(fq), N(fp)], tag: 'ext-swap', msg: big ? SAYZ.pair : 'x = ' + p + ' での 値と x = ' + q + ' での 値が 入れかわって いないかな' }, big && p + q !== 0 && { answers: [N(-q), N(-p), '*', '*'], tag: 'ext-sign', msg: SAYZ.sign }])
     };
   }
 };
+/* 1手: 因数分解した y' から y' = 0 と なる x を 読む(もとの 関数の 定数項は 見せないので、導関数が 昨年度と 同じ ものを 出さない) */
+function tableOne(R) {
+  const v = pickUntil(function () { const p = R.int(-5, 4); return [R.pick([1, -1, 1, -1, 2]), p, p + R.int(1, 6)]; }, function (v) { return v[2] <= 5 && (v[0] * (v[1] + v[2])) % 2 === 0 && !isPastD(v[0], v[1], v[2]); }, [1, -2, 4]);
+  const p = v[1], q = v[2], ans = [N(p), N(q)], g = fac3(v[0], p, q), zero = function (r) { return (r ? pstr(Pl([1, -r])) : 'x') + ' = 0'; };
+  return {
+    text: "関数 y = f(x) を 微分すると、次の 式に なった。y' = 0 と なる x の 値を、小さい順に 答えよ。", expr: "y' = " + g, form: 'x = □, □', answers: ans, keys: [],
+    verify: function (x) { const d = pder(cubic(v[0], p, q, 0)); return x[0] < x[1] && close(pev(d, x[0]), 0) && close(pev(d, x[1]), 0); },
+    hint: 'かけ算の 答えが 0 に なるのは、x を ふくむ 因数の どれかが 0 の とき',
+    explain: [zero(p) + ' または ' + zero(q), "y' = 0 より x = " + p + '、' + q],
+    mistakes: U.mistakes(ans, [{ answers: [N(q), N(p)], tag: 'ext-order', msg: SAYZ.order }, p + q !== 0 && { answers: [N(-q), N(-p)], tag: 'ext-sign', msg: SAYZ.sign, unordered: [[0, 1]] }])
+  };
+}
+/* 増減表(解説) */
+function incTable(v, fp, fq) { const up = v[0] > 0; return { head: ['x', '…', N(v[1]), '…', N(v[2]), '…'], rows: [["y'", up ? '+' : '-', '0', up ? '-' : '+', '0', up ? '+' : '-'], ['y', up ? '↗' : '↘', N(fp), up ? '↘' : '↗', N(fq), up ? '↗' : '↘']] }; }
 types['z-ext'] = {
-  name: '極大値・極小値と その x', level: 2,
-  gen: function (R) {
-    const v = cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
+  name: '極大値・極小値', level: 2,
+  gen: function (R, opt) {
+    if (!paper(opt) && !boss(opt)) return extOne(R);
+    const big = boss(opt), v = big ? easyPick(R) : cubicPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0;
     const xmax = up ? p : q, xmin = up ? q : p, ans = [N(xmax), N(pev(f, xmax)), N(xmin), N(pev(f, xmin))];
     return {
       text: '関数 y = ' + pstr(f) + ' の 極値を 求めよ。', form: 'x = □ で 極大値 □\nx = □ で 極小値 □', answers: ans, keys: [],
       verify: function (x) { const fn = function (t) { return pev(f, t); }; return close(nder(fn, x[0]), 0) && nder(fn, x[0] - 0.01) > 0 && nder(fn, x[0] + 0.01) < 0 && close(fn(x[0]), x[1]) && close(nder(fn, x[2]), 0) && nder(fn, x[2] - 0.01) < 0 && nder(fn, x[2] + 0.01) > 0 && close(fn(x[2]), x[3]); },
       hint: "y' = 0 と なる x を 求め、増減表を かく",
-      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '増減表より、x = ' + xmax + ' で 極大値 ' + pev(f, xmax) + '、x = ' + xmin + ' で 極小値 ' + pev(f, xmin)],
-      exTable: { head: ['x', '…', N(p), '…', N(q), '…'], rows: [["y'", up ? '+' : '-', '0', up ? '-' : '+', '0', up ? '+' : '-'], ['y', up ? '↗' : '↘', N(fp), up ? '↘' : '↗', N(fq), up ? '↗' : '↘']] },
-      mistakes: U.mistakes(ans, [{ answers: [ans[2], ans[3], ans[0], ans[1]], tag: 'ext-swap', msg: "y' が + から - に かわる ところが 極大" }])
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + fac3(v[0], p, q), '増減表より、x = ' + xmax + ' で 極大値 ' + pev(f, xmax) + '、x = ' + xmin + ' で 極小値 ' + pev(f, xmin)],
+      exTable: incTable(v, fp, fq),
+      mistakes: U.mistakes(ans, big ? [{ answers: [ans[2], ans[3], ans[0], ans[1]], tag: 'ext-swap', msg: SAYZ.swap }, p + q !== 0 && { answers: [N(-xmin), '*', N(-xmax), '*'], tag: 'ext-sign', msg: SAYZ.sign }] : [{ answers: [ans[2], ans[3], ans[0], ans[1]], tag: 'ext-swap', msg: "y' が + から - に かわる ところが 極大" }])
     };
   }
 };
+/* 1手: 因数分解した y' と、y' = 0 と なる x での y の 値から、極大値と 極小値を 見分ける */
+function extOne(R) {
+  const v = easyPick(R), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0, xmax = up ? p : q, xmin = up ? q : p, mx = up ? fp : fq, mn = up ? fq : fp, ans = [N(mx), N(mn)];
+  const g = function (x) { return 3 * v[0] * (x - p) * (x - q); }, turn = function (x) { return g(x - 0.01) > 0 && g(x + 0.01) < 0 ? 1 : g(x - 0.01) < 0 && g(x + 0.01) > 0 ? -1 : 0; };
+  return {
+    text: "関数 y = f(x) の 導関数と、y' = 0 と なる x での y の 値は、次の とおりである。極大値と 極小値を 求めよ。", expr: "y' = " + fac3(v[0], p, q) + '\nx = ' + p + ' のとき y = ' + fp + '\nx = ' + q + ' のとき y = ' + fq, form: '極大値 □、極小値 □', answers: ans, keys: [],
+    verify: function (x) { return close(fq - fp, nint(g, p, q)) && [[p, fp], [q, fq]].every(function (P) { return close(P[1], turn(P[0]) > 0 ? x[0] : x[1]); }) && turn(p) + turn(q) === 0 && turn(p) !== 0; },   /* y' の 符号の 変わり方と、y' の 積分で 確かめる */
+    hint: "y' の 符号が、+ から - に 変わる x で 極大、- から + に 変わる x で 極小",
+    explain: ["y' の 符号は、x = " + xmax + ' の 前後で + から - に、x = ' + xmin + ' の 前後で - から + に 変わる', '極大値 ' + mx + '、極小値 ' + mn], exTable: incTable(v, fp, fq),
+    mistakes: U.mistakes(ans, [{ answers: [ans[1], ans[0]], tag: 'ext-swap', msg: SAYZ.swap }, { answers: [N(xmax), N(xmin)], tag: 'ext-x', msg: SAYZ.xy }])
+  };
+}
 types['z-graph'] = {
   name: '3次関数の グラフを 選ぶ', level: 2,
-  gen: function (R) {
-    const v = pickUntil(function () { return cubicPick(R); }, function (v) { const f = cubic(v[0], v[1], v[2], v[3]); return v[1] + v[2] !== 0 && pev(f, v[1]) + pev(f, v[2]) !== 0; }, [1, 0, 2, 1]);
+  gen: function (R, opt) {
+    if (!paper(opt) && !boss(opt)) return graphOne(R);
+    const big = boss(opt), clear = function (v) { const f = cubic(v[0], v[1], v[2], v[3]); return v[1] + v[2] !== 0 && pev(f, v[1]) + pev(f, v[2]) !== 0; };
+    const v = big ? easyPick(R, clear, [1, 0, 2, 1]) : pickUntil(function () { return cubicPick(R); }, clear, [1, 0, 2, 1]);
     const f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q);
     const neg = pscale(f, -1), mir = f.map(function (c, k) { return k % 2 ? qneg(c) : c; }), swp = padd(pscale(f, -1), [Q(fp + fq)]);
     const fig = function (g, a, b) { return cubicFig(g, a, b, true); };
     return {
       text: '関数 y = ' + pstr(f) + ' の グラフを 選べ。',
-      choices: [{ fig: fig(f, p, q), ok: true }, { fig: fig(neg, p, q), tag: 'graph-flip', msg: '極値の y 座標を 計算して 確かめよう' }, { fig: fig(mir, -q, -p), tag: 'graph-mirror', msg: "y' = 0 と なる x の 値を 確かめよう" }, { fig: fig(swp, p, q), tag: 'graph-swap', msg: 'x^3 の 係数の 符号で、右はしが 上がるか 下がるかが 決まる' }],
+      choices: [{ fig: fig(f, p, q), ok: true }, { fig: fig(neg, p, q), tag: 'graph-flip', msg: big ? '極値の y 座標の 計算を 見直そう' : '極値の y 座標を 計算して 確かめよう' }, { fig: fig(mir, -q, -p), tag: 'graph-mirror', msg: big ? "y' = 0 と なる x の 値を 見直そう" : "y' = 0 と なる x の 値を 確かめよう" }, { fig: fig(swp, p, q), tag: 'graph-swap', msg: big ? 'x^3 の 係数の 符号と、グラフの 右はしの 向きを 見直そう' : 'x^3 の 係数の 符号で、右はしが 上がるか 下がるかが 決まる' }],
       cols: 2, verify: function () { const fn = function (t) { return pev(f, t); }; return close(nder(fn, p), 0) && close(nder(fn, q), 0); },
       hint: "y' = 0 と なる x と、そこでの y の 値を 求めて、増減表を かく",
-      explain: ["y' = " + pstr(pder(f)) + ' = ' + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '点 (' + p + ', ' + fp + ')、(' + q + ', ' + fq + ') で 極値']
+      explain: ["y' = " + pstr(pder(f)) + ' = ' + fac3(v[0], p, q), '点 (' + p + ', ' + fp + ')、(' + q + ', ' + fq + ') で 極値']
     };
   }
 };
+/* 1手: 極大に なる 点と 極小に なる 点の 位置から 選ぶ。図には 座標を 書かない(書くと 同じ 数字を さがすだけに なる)。
+   極大の点と 極小の点が 原点を はさんで 向かい合うと、原点で 回した 図と 見分けにくいので、x 座標の 符号が 逆の 組は 使わない */
+function graphOne(R) {
+  const v = easyPick(R, function (v) { const f = cubic(v[0], v[1], v[2], v[3]), a = pev(f, v[1]), b = pev(f, v[2]); return v[1] * v[2] >= 0 && a + b !== 0 && a * b !== 0 && Math.abs(a) <= 8 && Math.abs(b) <= 8; }, [1, 0, 2, 5]);
+  const f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], fp = pev(f, p), fq = pev(f, q), up = v[0] > 0, H = up ? p : q, L = up ? q : p, fig = function (g, a, b) { return cubicFig(g, a, b, 'dot'); };
+  const mir = f.map(function (c, k) { return k % 2 ? qneg(c) : c; }), rot = pscale(mir, -1), swp = padd(pscale(f, -1), [Q(fp + fq)]), at = function (x) { return '点 (' + x + ', ' + pev(f, x) + ')'; };
+  return {
+    text: '3次関数 y = f(x) は、' + at(H) + ' で 極大、' + at(L) + ' で 極小に なる。この 関数の グラフを 選べ。',
+    choices: [{ fig: fig(f, p, q), ok: true }, { fig: fig(swp, p, q), tag: 'graph-swap', msg: '極大の 点と 極小の 点の、左右の 位置を 見直そう' }, { fig: fig(mir, -q, -p), tag: 'graph-mirror', msg: '極大の 点と 極小の 点が、y 軸の 右か 左かを 見直そう' }, { fig: fig(rot, -q, -p), tag: 'graph-rot', msg: '極大の 点と 極小の 点の、x 座標と y 座標の 符号を 見直そう' }],
+    cols: 2, verify: function () { const fn = function (t) { return pev(f, t); }; return fn(H) > fn(H - 0.1) && fn(H) > fn(H + 0.1) && fn(L) < fn(L - 0.1) && fn(L) < fn(L + 0.1); },
+    hint: '極大は 山の てっぺん、極小は 谷の 底。それぞれ y 軸の 右か 左か、x 軸の 上か 下かを 見る',
+    explain: ['山の てっぺんが (' + H + ', ' + pev(f, H) + ')、谷の 底が (' + L + ', ' + pev(f, L) + ')', '極大の 点が、極小の 点の ' + (H < L ? '左' : '右') + 'に ある']
+  };
+}
 types['z-coef'] = {
-  name: '極値から 係数 a を 決め、極値を 求める', level: 3,
-  gen: function (R) {
+  name: '極値から 係数 a を 決める', level: 3,
+  gen: function (R, opt) {
+    if (!paper(opt)) return boss(opt) ? coefBoss(R) : coefOne(R);
     /* f(x) = k x^3 + B x^2 + a x + C(B は 3 の倍数で、もう1つの 極値の x も 整数) */
     const v = pickUntil(function () { return [R.pick([1, -1]), 3 * R.pick([-2, -1, 1, 2]), R.int(-2, 2), R.int(-3, 6)]; }, function (v) {
       const k = v[0], B = v[1], p = v[2], q = -2 * B / (3 * k) - p;
@@ -701,59 +799,108 @@ types['z-coef'] = {
     const k = v[0], B = v[1], p = v[2], C = v[3], a = -(3 * k * p * p + 2 * B * p), q = -2 * B / (3 * k) - p;
     const f = Pl([k, B, a, C]), fp = pev(f, p), fq = pev(f, q), pIsMax = (k > 0) === (p < q);
     const xmax = pIsMax ? p : q, xmin = pIsMax ? q : p, ans = [N(a), N(pev(f, xmax)), N(pev(f, xmin))];
-    const fs = (k > 0 ? '' : '-') + 'x^3 ' + (B < 0 ? '- ' : '+ ') + Math.abs(B) + 'x^2 + ax' + (C ? (C < 0 ? ' - ' : ' + ') + Math.abs(C) : '');
     const aWrong = -(k * p * p * p + B * p * p + C) / p;
     return {
-      text: '関数 f(x) = ' + fs + ' が x = ' + p + ' で 極' + (pIsMax ? '大' : '小') + '値を とるように 定数 a の 値を 定めよ。また、このときの 極値を 求めよ。',
+      text: '関数 f(x) = ' + coefStr(k, B, C) + ' が x = ' + p + ' で 極' + (pIsMax ? '大' : '小') + '値を とるように 定数 a の 値を 定めよ。また、このときの 極値を 求めよ。',
       form: 'a = □\n極大値 □、極小値 □', answers: ans, keys: [],
       verify: function (x) { const g = function (t) { return k * t * t * t + B * t * t + x[0] * t + C; }, xs = [p, q].sort(function (m, n) { return g(n) - g(m); });
         return close(nder(g, p), 0) && close(nder(g, q), 0) && close(g(xs[0]), x[1]) && close(g(xs[1]), x[2]) && (nder(g, p - 0.01) > 0) === pIsMax; },
       hint: "x = " + p + " で 極値を とるから f'(" + p + ') = 0。そのあと 増減表で 確かめる',
-      explain: ["f'(x) = " + pstr(Pl([3 * k, 2 * B, 0])) + ' + a、f\'(' + p + ') = 0 より a = ' + a, "このとき f'(x) = " + (3 * k) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', '極大値 f(' + xmax + ') = ' + pev(f, xmax) + '、極小値 f(' + xmin + ') = ' + pev(f, xmin)],
+      explain: ["f'(x) = " + pstr(Pl([3 * k, 2 * B, 0])) + ' + a、f\'(' + p + ') = 0 より a = ' + a, "このとき f'(x) = " + fac3(k, Math.min(p, q), Math.max(p, q)), '極大値 f(' + xmax + ') = ' + pev(f, xmax) + '、極小値 f(' + xmin + ') = ' + pev(f, xmin)],
       mistakes: U.mistakes(ans, [Number.isInteger(aWrong) && { answers: [N(aWrong), '*', '*'], tag: 'coef-value', msg: "極値を とる 条件は f'(" + p + ') = 0。f(' + p + ') = 0 では ない' }, { answers: [ans[0], ans[2], ans[1]], tag: 'ext-swap', msg: '極大値と 極小値が 入れかわって いないかな' }])
     };
   }
 };
+/* x^3 - 3x^2 + ax + 2(a は 文字の まま) */
+function coefStr(k, B, C) { return pstr(Pl([k, B, 0, 0])) + ' + ax' + (C ? (C < 0 ? ' - ' : ' + ') + Math.abs(C) : ''); }
+/* a を 求める ときの まちがい: 移項の 符号・負の数の 代入・(3x)^2 と する */
+function coefMiss(k, B, p, a) { return [m1(-a, 'coef-move', SAYZ.move), p < 0 && B ? m1(-(3 * k * p * p - 2 * B * p), 'coef-neg', SAYZ.neg) : null, Math.abs(p) > 1 ? m1(-(9 * k * p * p + 2 * B * p), 'coef-sq', SAYZ.sq) : null]; }
+/* 1手: f'(x) の 式に x を 代入して 0 と おく。定数項は 関係ないので、導関数が 昨年度と 同じ ものを 出さない */
+function coefOne(R) {
+  const v = pickUntil(function () { return [R.pick([1, -1]), R.pick([-6, -4, -2, 2, 4, 6]), R.pick(NZ(-3, 3))]; }, function (v) { const q = v[1] - v[2]; return q !== 0 && q !== v[2] && Math.abs(v[2] * q) <= 8 && !isPastD(v[0], Math.min(v[2], q), Math.max(v[2], q)); }, [1, 4, 1]);
+  const k = v[0], p = v[2], q = v[1] - p, B = -3 * k * v[1] / 2, a = 3 * k * p * q, h = Pl([3 * k, 2 * B, 0]), d = pstr(h) + ' + a';
+  return {
+    text: '関数 f(x) を 微分すると、次の 式に なった。f(x) が x = ' + p + ' で 極値を とるとき、定数 a の 値を 求めよ。', expr: "f'(x) = " + d, form: 'a = □', answers: [N(a)], keys: [],
+    num: [-nder(function (x) { return k * x * x * x + B * x * x; }, p)], hint: "極値を とる x では f'(x) = 0。x = " + p + ' を 代入して 0 と おく',
+    explain: ['x = ' + p + ' を 代入すると ' + pput(h, p) + ' + a = ' + (-a) + ' + a', "f'(" + p + ') = 0 より a = ' + a],
+    mistakes: U.mistakes([N(a)], coefMiss(k, B, p, a))
+  };
+}
+/* ボス: 微分して f'(x) = 0 から a だけを 求める(極値は きかない) */
+function coefBoss(R) {
+  const v = easyPick(R, function (v) { return v[1] * v[2] !== 0 && !isPastD(v[0], v[1], v[2]); }, [1, 1, 3, 2]), k = v[0], first = R.chance(0.5), p = first ? v[1] : v[2], B = -3 * k * (v[1] + v[2]) / 2, C = v[3], a = 3 * k * v[1] * v[2], h = Pl([3 * k, 2 * B, 0]);
+  const aWrong = -(k * p * p * p + B * p * p + C) / p, miss = coefMiss(k, B, p, a);
+  return {
+    text: '関数 f(x) = ' + coefStr(k, B, C) + ' が x = ' + p + ' で 極値を とるように、定数 a の 値を 定めよ。', form: 'a = □', answers: [N(a)], keys: [],
+    num: [-nder(function (x) { return k * x * x * x + B * x * x + C; }, p)], hint: "f'(x) を 求めて、f'(" + p + ') = 0 と おく',
+    explain: ["f'(x) = " + pstr(h) + ' + a', 'x = ' + p + ' を 代入すると ' + pput(h, p) + ' + a = ' + (-a) + ' + a', "f'(" + p + ') = 0 より a = ' + a],
+    mistakes: U.mistakes([N(a)], [miss[0], Number.isInteger(aWrong) ? m1(aWrong, 'coef-value', SAYZ.zero) : null, miss[1] || miss[2]])
+  };
+}
 types['z-max'] = {
   name: '区間での 最大値・最小値', level: 2,
-  gen: function (R) {
-    const v = cubicPick(R, { k1: true }), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], A = p - R.int(1, 2), B = q + R.int(0, 2);
+  gen: function (R, opt) {
+    if (!paper(opt) && !boss(opt)) return maxOne(R);
+    const big = boss(opt), v = big ? R.pick(INTERVALS[R.int(0, 2)]) : cubicPick(R, { k1: true }), f = cubic(v[0], v[1], v[2], v[3]), p = v[1], q = v[2], A = big ? v[4] : p - R.int(1, 2), B = big ? v[5] : q + R.int(0, 2);
     const fn = function (x) { return pev(f, x); }, xs = [A, p, q, B].filter(function (x, i, s) { return s.indexOf(x) === i && x >= A && x <= B; }), ys = xs.map(fn);
-    const mx = Math.max.apply(null, ys), mn = Math.min.apply(null, ys), ext = [fn(p), fn(q)], ans = [N(mx), N(mn)];
+    const mx = Math.max.apply(null, ys), mn = Math.min.apply(null, ys), ext = [fn(p), fn(q)], ans = [N(mx), N(mn)], out = [p, q].filter(function (x) { return x < A || x > B; });
     return {
       text: '関数 y = ' + pstr(f) + ' (' + A + ' ≦ x ≦ ' + B + ')の 最大値と 最小値を 求めよ。', form: '最大値 □、最小値 □', answers: ans, keys: [],
       verify: function (x) { const n = (B - A) * 840; let hi = -Infinity, lo = Infinity; for (let i = 0; i <= n; i++) { const y = fn(A + i / 840); hi = Math.max(hi, y); lo = Math.min(lo, y); } return close(hi, x[0]) && close(lo, x[1]); },   /* 1/840 きざみ(整数の 点を 必ず 通る) */
       hint: '極値と 区間の 両はしの 値を くらべる',
-      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(p)) + ')(x - ' + pm(Q(q)) + ')', xs.map(function (x) { return 'x = ' + x + ' のとき y = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
-      mistakes: U.mistakes(ans, [{ answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: '区間の 両はしの 値も くらべよう' },
-        { answers: [N(Math.max(fn(A), fn(B))), N(Math.min(fn(A), fn(B)))], tag: 'max-inner', msg: "区間の 両はしだけで なく、y' = 0 と なる x での 値も くらべたか 見直そう" }])
+      explain: ["y' = " + fac3(v[0], p, q) + (out.length ? '、x = ' + out[0] + ' は 区間に 入らない' : ''), xs.map(function (x) { return 'x = ' + x + ' のとき y = ' + fn(x); }).join('、'), '最大値 ' + mx + '、最小値 ' + mn],
+      mistakes: U.mistakes(ans, [out.length ? { answers: [N(Math.max(mx, fn(out[0]))), N(Math.min(mn, fn(out[0])))], tag: 'max-out', msg: SAYZ.out } : { answers: [N(Math.max(ext[0], ext[1])), N(Math.min(ext[0], ext[1]))], tag: 'max-end', msg: big ? SAYZ.end : '区間の 両はしの 値も くらべよう' },
+        { answers: [N(Math.max(fn(A), fn(B))), N(Math.min(fn(A), fn(B)))], tag: 'max-inner', msg: big ? SAYZ.inner : "区間の 両はしだけで なく、y' = 0 と なる x での 値も くらべたか 見直そう" }])
     };
   }
 };
+/* 1手: 表に 出ている 値を くらべる(どちらも 極値・片方だけ 極値・どちらも 区間の はし を 同じくらい 出す) */
+function maxOne(R) {
+  const v = R.pick(INTERVALS[R.int(0, 2)]), f = cubic(v[0], v[1], v[2], v[3]), A = v[4], B = v[5], fn = function (x) { return pev(f, x); }, inn = [v[1], v[2]].filter(function (x) { return x > A && x < B; }), xs = [A].concat(inn, [B]), ys = xs.map(fn), ei = inn.map(fn);
+  const mx = Math.max.apply(null, ys), mn = Math.min.apply(null, ys), ans = [N(mx), N(mn)], where = function (y) { return inn.indexOf(xs[ys.indexOf(y)]) >= 0 ? '極値' : '区間の はしの 値'; };
+  return {
+    text: '関数 y = f(x) (' + A + ' ≦ x ≦ ' + B + ")について、区間の 両はしと、y' = 0 と なる x での y の 値は、表の とおりである。最大値と 最小値を 求めよ。", fig: { type: 'table', head: ['x'].concat(xs.map(N)), rows: [["y'"].concat(xs.map(function (x) { return inn.indexOf(x) >= 0 ? '0' : ''; })), ['y'].concat(ys.map(N))] },
+    form: '最大値 □、最小値 □', answers: ans, keys: [],
+    verify: function (x) { let hi = -Infinity, lo = Infinity; for (let i = 0; i <= (B - A) * 60; i++) { const y = fn(A + i / 60); hi = Math.max(hi, y); lo = Math.min(lo, y); } return close(hi, x[0]) && close(lo, x[1]); },   /* 表では なく、もとの 関数を 細かく 調べて 確かめる */
+    hint: '表の y の 値を 全部 くらべて、いちばん 大きい ものと いちばん 小さい ものを えらぶ',
+    explain: ['y の 値は ' + ys.join('、'), '最大値は ' + mx + '(' + where(mx) + ')、最小値は ' + mn + '(' + where(mn) + ')'],
+    mistakes: U.mistakes(ans, [ei.length === 2 && { answers: [N(Math.max(ei[0], ei[1])), N(Math.min(ei[0], ei[1]))], tag: 'max-end', msg: SAYZ.end }, { answers: [N(Math.max(ys[0], ys[ys.length - 1])), N(Math.min(ys[0], ys[ys.length - 1]))], tag: 'max-inner', msg: SAYZ.inner },
+      { answers: [N(xs[ys.indexOf(mx)]), N(xs[ys.indexOf(mn)])], tag: 'max-x', msg: SAYZ.yval }])
+  };
+}
 types['z-root'] = {
   name: '3次方程式の 実数解の 個数', level: 1,
-  gen: function (R) {
+  gen: function (R, opt) {
     /* 答え(個数)を 先に 決め、定数項を 極値から 逆算する。昨年度の 大問8(3)・対策の 方程式は 出さない */
-    const want = R.pick([1, 2, 3]);
-    const pick = pickUntil(function () {
-      const v = cubicPick(R, { k1: true }), f0 = cubic(v[0], v[1], v[2], 0), e1 = pev(f0, v[1]), e2 = pev(f0, v[2]), hi = Math.max(e1, e2), lo = Math.min(e1, e2);
+    const want = R.pick([1, 2, 3]), big = boss(opt); if (!paper(opt) && !big) return rootOne(R, want);
+    const pick = big ? null : pickUntil(function () {
+      const v = cubicPick(R, { k1: true, c0: true }), f0 = cubic(v[0], v[1], v[2], 0), e1 = pev(f0, v[1]), e2 = pev(f0, v[2]), hi = Math.max(e1, e2), lo = Math.min(e1, e2);
       const c = want === 3 ? -R.int(lo + 1, hi - 1) : want === 2 ? -(R.chance(0.5) ? hi : lo) : (R.chance(0.5) ? -(hi + R.int(1, 4)) : -(lo - R.int(1, 4)));
       return [v, c];
-    }, function (w) { return NG_CUBIC.indexOf(key(padd(cubic(w[0][0], w[0][1], w[0][2], 0), [Q(w[1])]).slice().reverse().map(qv))) < 0; }, [[1, -1, 1, 0], want === 3 ? 0 : want === 2 ? -2 : -5]);
-    const v = pick[0], f = padd(cubic(v[0], v[1], v[2], 0), [Q(pick[1])]);
-    /* 検算: 符号が かわる 所を 数え(0 に ごく近い 値は とばす)、x 軸に 接する 所(極値が 0)を 足す */
-    const n = (function () { const fn = function (x) { return pev(f, x); }; let cnt = 0, prev = null;
-      for (let i = 0; i <= 1000; i++) { const y = fn(-10 + i * 0.02); if (Math.abs(y) < 1e-9) continue; if (prev !== null && prev * y < 0) cnt++; prev = y; }
-      [v[1], v[2]].forEach(function (x) { if (Math.abs(fn(x)) < 1e-9) cnt++; }); return cnt; })();
+    }, function (w) { return !isPastCubic(cubic(w[0][0], w[0][1], w[0][2], w[1])); }, [[1, -1, 1, 0], want === 3 ? 0 : want === 2 ? -2 : -5]);
+    const v = big ? R.pick(ROOTS[want]) : pick[0], f = cubic(v[0], v[1], v[2], big ? v[3] : pick[1]), n = rootCount(function (x) { return pev(f, x); }, [v[1], v[2]]);
     return {
       text: '3次方程式 ' + pstr(f) + ' = 0 の 異なる 実数解の 個数を 求めよ。', form: '□ 個', answers: [N(want)], keys: [],
       num: [n], hint: 'y = ' + pstr(f) + ' の グラフと x 軸の 共有点の 個数を 考える',
-      explain: ["y' = " + (3 * v[0]) + '(x - ' + pm(Q(v[1])) + ')(x - ' + pm(Q(v[2])) + ')、極値は ' + pev(f, v[1]) + ' と ' + pev(f, v[2]), want === 3 ? '極大値 > 0、極小値 < 0 だから 3個' : want === 2 ? '極値の 1つが 0 だから 2個' : '極大値と 極小値が 同じ符号だから 1個'],
-      mistakes: U.mistakes([N(want)], [want === 2 ? { answers: ['3'], tag: 'root-touch', msg: 'グラフが x 軸に 接する ところの 共有点を 何個と 数えたか 見直そう' } : { answers: ['3'], tag: 'root-3', msg: '3次方程式でも 実数解が 3個とは かぎらない。極値の 符号を 調べよう' },
+      explain: ["y' = " + fac3(v[0], v[1], v[2]) + '、極値は ' + pev(f, v[1]) + ' と ' + pev(f, v[2]), want === 3 ? '極大値 > 0、極小値 < 0 だから 3個' : want === 2 ? '極値の 1つが 0 だから 2個' : '極大値と 極小値が 同じ符号だから 1個'],
+      mistakes: big ? rootMiss(want) : U.mistakes([N(want)], [want === 2 ? { answers: ['3'], tag: 'root-touch', msg: 'グラフが x 軸に 接する ところの 共有点を 何個と 数えたか 見直そう' } : { answers: ['3'], tag: 'root-3', msg: '3次方程式でも 実数解が 3個とは かぎらない。極値の 符号を 調べよう' },
         { answers: ['2'], tag: 'root-ext', msg: '解の 個数は、極値の 個数では なく、極大値と 極小値の 符号から 考えよう' }])
     };
   }
 };
+function rootMiss(want) { return U.mistakes([N(want)], want === 2 ? [m1(3, 'root-touch', SAYZ.touch), m1(1, 'root-touch', SAYZ.touch)] : [m1(2, 'root-ext', SAYZ.ext), m1(want === 1 ? 3 : 1, 'root-same', SAYZ.same)]); }
+/* 1手: 極大値と 極小値の 符号から 個数を きめる(昨年度の 関数と 極値の 組が 同じ ものは 出さない) */
+function rootOne(R, want) {
+  const v = pickUntil(function () { const a = R.int(1, 12), b = R.int(1, 12), up = R.chance(0.5); return want === 3 ? [a, -b] : want === 2 ? (up ? [a, 0] : [0, -a]) : up ? [Math.max(a, b), Math.min(a, b)] : [-Math.min(a, b), -Math.max(a, b)]; }, function (v) { return v[0] > v[1] && PAST_EXT.indexOf(key(v)) < 0; }, want === 3 ? [5, -3] : want === 2 ? [4, 0] : [6, 2]);
+  const M1 = v[0], m = v[1], sg = function (y) { return y > 0 ? '正' : y < 0 ? '負' : '0'; };
+  return {
+    text: '3次関数 y = f(x) の 極大値は ' + M1 + '、極小値は ' + (m || '0') + ' である。方程式 f(x) = 0 の 異なる 実数解の 個数を 求めよ。', form: '□ 個', answers: [N(want)], keys: [],
+    num: [rootCount(function (x) { return (M1 - m) / 4 * (x * x * x - 3 * x) + (M1 + m) / 2; }, [-1, 1])],   /* その 極値を もつ 3次関数を 1つ 作って、解を 数える */
+    hint: '方程式 f(x) = 0 の 実数解は、グラフと x 軸の 共有点の x 座標。極大値と 極小値が x 軸の 上か 下かを 見る',
+    explain: ['極大値は ' + sg(M1) + '、極小値は ' + sg(m) + (want === 2 ? ' だから、グラフは x 軸に 接して、ほかの 1点で 交わる' : want === 3 ? ' だから、グラフは x 軸と 3点で 交わる' : ' だから、グラフは x 軸と 1点だけで 交わる'), '異なる 実数解は ' + want + ' 個'],
+    mistakes: rootMiss(want)
+  };
+}
 
 /* ==================== ④ 積分の神殿(大問4・5・6) ==================== */
 types['s-indef'] = {
@@ -1197,7 +1344,7 @@ const enemies = {
   t_knight: zako('きょくちナイト', 'knight', ['z-ext', 'z-graph', 'z-table'], { level: 9, hp: 1.2, atk: 1 }),
   t_gar: zako('さいだいガーゴイル', 'gargoyle', ['z-max', 'z-ext', 'z-root'], { level: 10, hp: 1.3, atk: 1 }),
   t_boss: { name: '塔の王キョクチダイショウ', sprite: 'b_twin', boss: true, level: 11, hp: 6, atk: 1.2, line: '塔の王キョクチダイショウ。山と 谷を 見ぬけ。はしの 値を 忘れた者から 落ちていくのだ!', swap: { Y: 'T', B: 'V', b: 'v' },
-    types: ['z-table', 'z-ext', 'z-graph', 'z-coef', 'z-max', 'z-root'] },
+    types: [OP('z-table', 'boss'), OP('z-ext', 'boss'), OP('z-graph', 'boss'), OP('z-coef', 'boss'), OP('z-max', 'boss'), OP('z-root', 'boss')] },
   // 積分の神殿
   s_rei: zako('せきぶんレイス', 'rei', ['s-indef', 's-def', 's-ddx'], { level: 10, hp: 1, atk: 1 }),
   s_madou: zako('ていせき魔道士', 'madoushi', ['s-F', 's-prop', 's-def'], { level: 11, hp: 1.2, atk: 1 }),
@@ -1206,11 +1353,11 @@ const enemies = {
     types: ['s-indef', 's-F', 's-def', 's-prop', 's-ddx', 's-area', 's-area2'] },
   // 魔王の城
   g_bat: zako('城の衛兵・ブラッドバット', 'komori', ['c-curves', OP('d-diff', 'paper'), OP('t-from', 'paper')], { level: 20, hp: 1.2, atk: 1, swap: { r: 'v', R: 'p' } }),
-  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['c-box', 'z-max', 's-area2'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
-  g_ring: zako('城の衛兵・ダークリング', 'ring', ['c-ineq', 'z-coef', 's-F'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
+  g_golem: zako('城の衛兵・アイアンゴーレム', 'golem', ['c-box', OP('z-max', 'paper'), 's-area2'], { level: 20, hp: 1.3, atk: 1, swap: { G: 'B', g: 'b' } }),
+  g_ring: zako('城の衛兵・ダークリング', 'ring', ['c-ineq', OP('z-coef', 'paper'), 's-F'], { level: 21, hp: 1.3, atk: 1, swap: { Y: 'R' } }),
   g_madou: zako('城の衛兵・シャドウ魔道士', 'madoushi', ['c-dint', 'c-cubic', 'c-rect', 'c-curves'], { level: 21, hp: 1.4, atk: 1, swap: { B: 'K', b: 'G' } }),
   maou: { name: '微積魔王ビセキガルド', sprite: 'b_maou', boss: true, level: 23, hp: 8, atk: 1.2, line: 'われこそは 微積魔王ビセキガルド。傾きも 面積も……すべて 計算しつくしてやろう!', swap: { v: 'n', V: 'N' },
-    types: [OP('d-rate', 'paper'), OP('d-diff', 'paper'), OP('d-fa', 'paper'), OP('t-on', 'paper'), OP('t-from', 'paper'), 'z-ext', 'z-coef', 'z-max', 'z-root', 's-indef', 's-def', 's-F', 's-area'],
+    types: [OP('d-rate', 'paper'), OP('d-diff', 'paper'), OP('d-fa', 'paper'), OP('t-on', 'paper'), OP('t-from', 'paper'), OP('z-ext', 'paper'), OP('z-coef', 'paper'), OP('z-max', 'paper'), OP('z-root', 'paper'), 's-indef', 's-def', 's-F', 's-area'],
     phase2: { name: '真・微積魔王ビセキガルド', line: '最後の 試練は 放物線と 直線の あいだ。囲まれた 面積を 求められるか……!', swap: { v: 'r', V: 'R', G: 'g', g: 'K', R: 'Y' }, types: ['w9-order', 'w9-set', 'w9-calc'] } },
   // 隠し
   h_rei: zako('六分の一の霊', 'rei', ['hx-sixth', 'hx-abs'], { level: 25, hp: 1.2, atk: 1, swap: { p: 'v', W: 'R' } }),
