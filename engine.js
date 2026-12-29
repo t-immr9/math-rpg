@@ -268,11 +268,59 @@ function escH(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /* x̄(文字 + 上につける横棒 U+0304)は 太字の日本語フォントで 横棒が ずれるので、上線(.mbar)で かく。ȳ は 1文字(U+0233)の場合も ある */
 function escM(t) { return escH(t).replace(/-/g, '−').replace(/ȳ/g, 'ȳ').replace(/Ȳ/g, 'Ȳ').replace(/([A-Za-z])̄/g, '<span class="mbar">$1</span>'); }
 const ROOT_SVG = '<svg class="ms" viewBox="0 0 10 20" preserveAspectRatio="none"><path d="M0.5 12 L2.5 11 L5.5 19 L9.5 1 L10 1"/></svg>';
+/* 記号の 大きさを ノートに 書く形に そろえる(2026-12-29 先生の指示。全コースと ペット)。
+   ・∫ は 式より 縦に 長く かき、上端・下端は 小さく 上と 下の はしに 置く。
+   ・分数や ∫ を 囲む ( ) [ ] | | は、中身の 高さに 合わせて のばす。[F(x)]_{a}^{b} は いつも 高い かっこ。後ろの 指数は かっこの 右上に 付ける。
+   ・日本語の 文を 囲む かっこは ふつうの 大きさの まま。書き方(マークアップ)は 変わらない。もとの 文字は 見えない 大きさで 残す(.mh) */
+const FENCE = { ')': '(', ']': '[' }, JPTEXT = /[ぁ-んァ-ヶ一-龠、。]/;
+const SIGN_SVG = {
+  '∫': '<svg class="mis" viewBox="0 0 20 46" preserveAspectRatio="none"><path d="M18 6C17.5 1.5 12.5 1 11.4 8L8.6 38C7.5 45 2.5 44.5 2 40"/></svg>',
+  '(': '<svg class="mfs" viewBox="0 0 10 40" preserveAspectRatio="none"><path d="M8 1C1.5 11 1.5 29 8 39"/></svg>',
+  ')': '<svg class="mfs" viewBox="0 0 10 40" preserveAspectRatio="none"><path d="M2 1C8.5 11 8.5 29 2 39"/></svg>',
+  '[': '<svg class="mfs" viewBox="0 0 10 40" preserveAspectRatio="none"><path d="M8 1H3V39H8"/></svg>',
+  ']': '<svg class="mfs" viewBox="0 0 10 40" preserveAspectRatio="none"><path d="M2 1H7V39H2"/></svg>',
+  '|': '<svg class="mfs" viewBox="0 0 10 40" preserveAspectRatio="none"><path d="M5 1V39"/></svg>'
+};
+function signHTML(c) { return '<span class="mh">' + c + '</span>' + SIGN_SVG[c]; }
+function isTall(n) {
+  if (n.t === 'frac' || n.t === 'int' || n.t === 'fence') return true;
+  if (n.t === 'text') return n.v.indexOf('∫') >= 0;
+  return (n.t === 'grp' || n.t === 'root') && n.c.some(isTall);
+}
+function hasJP(n) { return n.t === 'text' ? JPTEXT.test(n.v) : Array.isArray(n.c) && n.c.some(hasJP); }
+function balance(nodes) {
+  const items = [], st = [{ o: '', c: [] }];
+  const top = function () { return st[st.length - 1]; };
+  const put = function (list) { const c = top().c; list.forEach(function (n) { const l = c[c.length - 1]; if (n.t === 'text' && l && l.t === 'text') c[c.length - 1] = { t: 'text', v: l.v + n.v }; else c.push(n); }); };
+  const flat = function () { const f = st.pop(); put([{ t: 'text', v: f.o }].concat(f.c)); };      // 相手の ない かっこは ただの文字
+  nodes.forEach(function (n) { if (n.t === 'text') n.v.split(/([∫()[\]|])/).forEach(function (v) { if (v) items.push({ t: 'text', v: v }); }); else items.push(n); });
+  for (let i = 0; i < items.length; i++) {
+    const n = items[i], v = n.t === 'text' ? n.v : '', nx = items[i + 1];
+    if (v === '∫') { const lim = nx && nx.t === 'subsup' ? nx : null; if (lim) i++; put([{ t: 'int', lim: lim }]); continue; }
+    if (v === '(' || v === '[' || (v === '|' && top().o !== '|')) { st.push({ o: v, c: [] }); continue; }
+    if (v === ')' || v === ']' || v === '|') {
+      const o = FENCE[v] || '|';
+      while (top().o === '|' && o !== '|') flat();
+      if (top().o !== o) { if (st.length > 1) flat(); put([n]); continue; }
+      const f = st.pop(), lim = v === ']' && nx && nx.t === 'subsup' ? nx : null;
+      if (lim || (f.c.some(isTall) && !f.c.some(hasJP))) {
+        const sup = !lim && nx && nx.t === 'sup' ? nx : null; if (lim || sup) i++;
+        put([{ t: 'fence', o: o, e: v, c: f.c, lim: lim, sup: sup }]);
+      } else { put([{ t: 'text', v: o }]); put(f.c); put([n]); }
+      continue;
+    }
+    put([n]);
+  }
+  while (st.length > 1) flat();
+  return st[0].c;
+}
+function limHTML(n, ctx) { return n ? '<span class="mlm"><span>' + nodesHTML(n.p, ctx) + '</span><span>' + nodesHTML(n.b, ctx) + '</span></span>' : ''; }
 /* 分数・根号の すぐ前の マイナスと、「(= −{√2/2})」の かっこの 中は、とちゅうで 改行しない(−|1/√2 と 切れて 引き算に 見えるのを ふせぐ) */
 function nodesHTML(nodes, ctx) {
+  nodes = balance(nodes);
   let out = '', cut = 0;                       // cut: 次の 文字の はじめから もう 出した 数(とじかっこ)
   for (let i = 0; i < nodes.length; i++) {
-    const n = nodes[i], nx = nodes[i + 1], v = n.t === 'text' ? n.v.slice(cut) : '', m = nx && (nx.t === 'frac' || nx.t === 'root') ? /(\(= -?|-)$/.exec(v) : null;
+    const n = nodes[i], nx = nodes[i + 1], v = n.t === 'text' ? n.v.slice(cut) : '', m = nx && (nx.t === 'frac' || nx.t === 'root' || nx.t === 'fence' || nx.t === 'int') ? /(\(= -?|-)$/.exec(v) : null;
     cut = 0;
     if (n.t !== 'text') { out += nodeHTML(n, ctx); continue; }
     if (!m) { out += escM(v); continue; }
@@ -290,7 +338,9 @@ function nodeHTML(n, ctx) {
     case 'sup': return '<sup>' + nodesHTML(n.c, ctx) + '</sup>';
     case 'sub': return '<sub>' + nodesHTML(n.c, ctx) + '</sub>';
     case 'subsup': return '<span class="mss" style="display:inline-flex;flex-direction:column;vertical-align:middle;font-size:.62em;line-height:1.15;margin:0 2px 0 1px;text-align:left"><span>' + nodesHTML(n.p, ctx) + '</span><span>' + nodesHTML(n.b, ctx) + '</span></span>';
-    case 'lim': return '<span class="mlim" style="display:inline-flex;flex-direction:column;align-items:center;vertical-align:top;line-height:1.1;margin-right:2px">lim<span style="font-size:.62em">' + nodesHTML(n.c, ctx) + '</span></span>';
+    case 'lim': return '<span class="mlim">lim<span>' + nodesHTML(n.c, ctx) + '</span></span>';
+    case 'int': return '<span class="mint">' + signHTML('∫') + limHTML(n.lim, ctx) + '</span>';
+    case 'fence': return '<span class="mfe' + (n.lim ? ' mbl' : '') + '">' + signHTML(n.o) + '<span class="mfc">' + nodesHTML(n.c, ctx) + '</span>' + signHTML(n.e) + limHTML(n.lim, ctx) + (n.sup ? '<span class="msp">' + nodesHTML(n.sup.c, ctx) + '</span>' : '') + '</span>';
     case 'root': return '<span class="mr">' + (n.idx ? '<span class="mi">' + escM(n.idx) + '</span>' : '') + ROOT_SVG + '<span class="mb">' + nodesHTML(n.c, ctx) + '</span></span>';
     case 'blank': return ctx.blanks ? '<span class="blank" data-i="' + (ctx.n++) + '"></span>' : '□';
     case 'br': return '<br>';

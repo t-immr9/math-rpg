@@ -204,7 +204,13 @@ section('エンジン: 答えの判定');
   /* 有理化が いる所の 表示: 有理化した形が 最後。どこでも 正解の 1/√2 は そのまま。√ の ない「(= …)」は さわらない */
   ok(U.ratLast('sin A = {2/√5}(= {2√5/5}), cos A = -{1/2√2}(= -{√2/4})') === 'sin A = {2/√5} = {2√5/5}, cos A = -{1/2√2} = -{√2/4}' && U.ratLast('-{1/√2}(= -{√2/2})、∠BAC(= 180° - 60°)') === '-{1/√2}(= -{√2/2})、∠BAC(= 180° - 60°)', 'ratLast');
   /* 分数の 前の マイナスと かっこは 改行で 切れない */
-  const mh = U.mathHTML('A = -{1/√2}(= -{√2/2})、B'); ok(mh.split('white-space:nowrap').length === 3 && /nowrap">−<span class="mf">/.test(mh) && /nowrap">\(= −<span class="mf">.*<\/span>\)<\/span>、B$/.test(mh), 'マイナスの あとで 改行しない');
+  const mh = U.mathHTML('A = -{1/√2}(= -{√2/2})、B'); ok(mh.split('white-space:nowrap').length === 3 && /nowrap">−<span class="mf">/.test(mh) && /<span class="mfe">.*<span class="mfc">= <span style="white-space:nowrap">−<span class="mf">.*<\/svg><\/span>、B$/.test(mh), 'マイナスの あとで 改行しない');
+  /* 記号の 大きさ(2026-12-29 先生の指示): ∫・[ ]_{a}^{b}・分数を 囲む かっこは 高く かく。文字は 消さない。日本語の 文の かっこは ふつうの まま */
+  const plainT = s => U.mathHTML(s).replace(/<[^>]*>/g, ''), cnt = (s, c) => U.mathHTML(s).split('class="' + c).length - 1;
+  ok(cnt('∫_{1}^{3} (x^2 - 4x) dx', 'mint') === 1 && cnt('∫_{1}^{3} (x^2 - 4x) dx', 'mlm') === 1 && cnt('∫_{1}^{3} (x^2 - 4x) dx', 'mfe') === 0 && plainT('∫_{1}^{3} (x + 1) dx') === '∫31 (x + 1) dx', '∫ は 高く、上端・下端は はし');
+  ok(cnt('[x^3]_{0}^{2}', 'mfe mbl') === 1 && cnt('({1/2})^3 + |{1/2}|', 'mfe') === 2 && cnt('({1/2})^3', 'msp') === 1 && plainT('f((x + {1/2}))') === 'f((x + 12))' && cnt('f((x + {1/2}))', 'mfe') === 2, '分数を 囲む かっこは 高く');
+  ok(cnt('(半分の {1/2} の こと)', 'mfe') === 0 && cnt('(x + 1)(x - 2)、[発展]、|x|', 'mfe') === 0 && plainT('a) (b] |c [d') === 'a) (b] |c [d', 'ふつうの かっこ・相手の ない かっこは そのまま');
+  ok(U.mathHTML('∫_{0}^{□} ({□/2}) dx', true).replace(/[^]*?data-i="(\d+)"[^]*?(?=data-i|$)/g, '$1') === '01', '空欄の 番号は 左から');
   ok(U.mathHTML('3 - {1/2}').indexOf('nowrap') < 0 && U.mathHTML('(-√3, 1)').replace(/<[^>]*>/g, '') === '(−3, 1)' && U.mathHTML('a(= {1/2})b').replace(/<[^>]*>/g, '') === 'a(= 12)b', '引き算は そのまま・文字は 消えない');
   ok(U.fillForm('a = □, b = □', ['√2/2', '3'], ['{1/√2}(= {√2/2})', null]) === 'a = {1/√2}(= {√2/2}), b = 3', 'answerShow は 表示だけを 変える');
   ok(U.judge({ answers: ['5π/6'] }, ['5π/6']).result === 'correct', '5π/6');
